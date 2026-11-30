@@ -13,18 +13,10 @@ on:
         description: Attests artifacts.
         required: true
         type: boolean
-      prod:
-        description: Builds with the defaults of a production build.
-        required: true
-        type: boolean
       release-build:
         description: Builds and notarizes a release.
         required: true
         type: boolean
-      TAHOE_DEVELOPER_DIR:
-        description: Xcode developer directory for Tahoe.
-        required: true
-        type: string
 
     secrets:
       MACOS_NOTARIZATION_PASSWORD:
@@ -48,12 +40,6 @@ on:
         description: PKG artifact for macOS.
         value: ${{ jobs.tahoe.outputs.PKG_ARTIFACT_NAME }}
 
-env:
-  HOMEBREW_NO_ANALYTICS: '1'
-  HOMEBREW_NO_AUTO_UPDATE: '1'
-  HOMEBREW_NO_ENV_HINTS: '1'
-  HOMEBREW_NO_INSTALL_CLEANUP: '1'
-
 jobs:
   tahoe:
     runs-on: macos-26
@@ -63,103 +49,76 @@ jobs:
 
     outputs:
       DSYM_ARTIFACT_NAME: ${{ steps.archive-dsym.outputs.DSYM_ARTIFACT_NAME }}
-      PKG_ARTIFACT_NAME: ${{ steps.package-signed.outputs.PKG_ARTIFACT_NAME || steps.package-unsigned.outputs.PKG_ARTIFACT_NAME }}
+      PKG_ARTIFACT_NAME: ${{ steps.package.outputs.PKG_ARTIFACT_NAME }}
 
     env:
-      CMAKE_COMMAND: /opt/homebrew/bin/cmake
-      CTEST_COMMAND: /opt/homebrew/bin/ctest
-      DEVELOPER_DIR: ${{ inputs.TAHOE_DEVELOPER_DIR }}
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app
+
+      # CMake configurations
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      CMAKE_OSX_ARCHITECTURES: arm64;x86_64
 
     steps:
-      - name: Print macOS version
-        id: macos-version
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: |
-          printf 'MACOS_PRODUCT_VERSION=%s\n' "$(sw_vers -productVersion)" | tee -a "${GITHUB_OUTPUT:?}"
-
-      - name: Print Xcode version
-        id: xcode-version
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: |
-          printf 'XCODE_VERSION=%s\n' "$(xcodebuild -version | awk 'NR == 1 { print $2 }')" | tee -a "${GITHUB_OUTPUT:?}"
-          printf 'XCODE_BUILD_VERSION=%s\n' "$(xcodebuild -version | awk 'NR == 2 { print $3 }')" | tee -a "${GITHUB_OUTPUT:?}"
-
-      - name: Install OBS Studio (macOS)
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: brew install --cask obs && xattr -dr com.apple.quarantine /Applications/OBS.app
-
       - name: Checkout
         uses: actions/checkout@v7.0.1
         with:
-          persist-credentials: true
+          persist-credentials: false
+          submodules: true
 
-      - name: Checkout submodules (macOS)
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: git submodule update --init --filter=blob:none vendor/obsproject/obs-studio
+      - name: Get PLUGIN_VERSION
+        id: plugin-version
+        shell: bash
+        run: awk '{print "PLUGIN_VERSION=" $0 }' VERSION >>"${GITHUB_OUTPUT:?}"
 
-      - name: Load VERSION
-        id: version
-        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+      - name: Install OBS Studio (macOS)
+        if: "!inputs.release-build"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OBS_DMG: OBS-Studio-33.0.3-macOS-Apple.dmg
+          OBS_DMG_SHA256: 92212873b6f84c54285203cac3f846590ac00dfad76b312cf266100ff5edf0c8
+        working-directory: ${{ runner.temp }}
         run: |
-          $PLUGIN_VERSION = (Get-Content -Raw -LiteralPath VERSION).Trim()
-          "PLUGIN_VERSION=$PLUGIN_VERSION"
-          Add-Content -Value "PLUGIN_VERSION=$PLUGIN_VERSION" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          gh release download 33.0.3 --repo obsproject/obs-studio --pattern "${OBS_DMG:?}"
+          echo "${OBS_DMG_SHA256:?}  ${OBS_DMG:?}" | shasum -a 256 -c
+          mkdir obs-dmg
+          diskutil image attach --readOnly --nobrowse --mountPoint obs-dmg "${OBS_DMG:?}"
+          ditto obs-dmg/OBS.app /Applications/OBS.app
 
       - name: Configure (macOS)
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
-        env:
-          CMAKE_OSX_DEPLOYMENT_TARGET: "13.0"
-          PROD: ${{ inputs.prod && 'ON' || 'OFF' }}
+        shell: bash
         run: |
-          ENVS=(
-            DEVELOPER_DIR="${DEVELOPER_DIR:?}"
-            GITHUB_RUN_ID="${GITHUB_RUN_ID:?}"
-            HOME="${HOME:?}"
-            PATH="${PATH:?}"
-          )
-
-          /usr/bin/env -i "${ENVS[@]}" \
-            "${CMAKE_COMMAND:?}" -S . -B build -G Xcode \
-            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET="${CMAKE_OSX_DEPLOYMENT_TARGET:?}" \
-            -DPROD="${PROD:?}" \
-            "-DENABLE_UPDATE_CHECKER=ON"
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          /opt/homebrew/bin/cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_MAKE_PROGRAM=/opt/homebrew/bin/ninja \
+            "-DBUILD_TESTING=${{ inputs.release-build && 'OFF' || 'ON' }}" \
+            "-DENABLE_UBSAN=${{ inputs.release-build && 'OFF' || 'ON' }}" \
+            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DOBS_TEST_MACOS_GRAPHICS_MODULE=libobs-metal"
 
       - name: Build (macOS)
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
+        shell: bash
         run: |
-          ENVS=(
-            DEVELOPER_DIR="${DEVELOPER_DIR:?}"
-            HOME="${HOME:?}"
-            PATH="${PATH:?}"
-          )
-
-          /usr/bin/env -i "${ENVS[@]}" "${CMAKE_COMMAND:?}" --build build --config RelWithDebInfo --parallel
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          /opt/homebrew/bin/cmake --build build --config RelWithDebInfo
 
       - name: Test (macOS)
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
+        if: "!inputs.release-build"
+        env:
+          DYLD_FRAMEWORK_PATH: /Applications/OBS.app/Contents/Frameworks
+          DYLD_LIBRARY_PATH: /Applications/OBS.app/Contents/Frameworks
         run: |
-          ENVS=(
-            DEVELOPER_DIR="${DEVELOPER_DIR:?}"
-            DYLD_FRAMEWORK_PATH=/Applications/OBS.app/Contents/Frameworks
-            DYLD_LIBRARY_PATH=/Applications/OBS.app/Contents/Frameworks
-            HOME="${HOME:?}"
-            PATH="${PATH:?}"
-          )
-
-          /usr/bin/env -i "${ENVS[@]}" "${CTEST_COMMAND:?}" \
-            --test-dir build --build-config RelWithDebInfo --output-on-failure -LE "performance|quality"
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          /opt/homebrew/bin/ctest --test-dir build --build-config RelWithDebInfo --output-on-failure -LE performance
 
       - name: Archive dSYM (macOS)
         id: archive-dsym
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
+        shell: bash --noprofile --norc -euo pipefail {0}
         env:
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
+          DSYM_ARTIFACT_NAME: obs-backgroundremoval-${{ steps.plugin-version.outputs.PLUGIN_VERSION }}-macos.plugin.dSYM.tar.xz
         run: |
-          DSYM_ARTIFACT_NAME="obs-backgroundremoval-${PLUGIN_VERSION:?}-macos.plugin.dSYM.tar.xz"
-          dsymutil build/RelWithDebInfo/obs-backgroundremoval.plugin/Contents/MacOS/obs-backgroundremoval -o obs-backgroundremoval.plugin.dSYM
+          dsymutil build/obs-backgroundremoval.plugin/Contents/MacOS/obs-backgroundremoval -o obs-backgroundremoval.plugin.dSYM
           COPYFILE_DISABLE=1 tar -cJf "${DSYM_ARTIFACT_NAME:?}" --no-mac-metadata --no-xattrs obs-backgroundremoval.plugin.dSYM
-          printf 'DSYM_ARTIFACT_NAME=%s\n' "${DSYM_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
+          printf 'DSYM_ARTIFACT_NAME=%s\n' "${DSYM_ARTIFACT_NAME:?}" >>"${GITHUB_OUTPUT:?}"
 
       - name: Attest dSYM artifact (macOS)
         if: inputs.attest-artifacts
@@ -182,28 +141,37 @@ jobs:
           MACOS_SIGNING_CERT: ${{ secrets.MACOS_SIGNING_CERT }}
           MACOS_SIGNING_CERT_PASSWORD: ${{ secrets.MACOS_SIGNING_CERT_PASSWORD }}
 
-      - name: Package signed PKG (macOS)
-        id: package-signed
-        if: inputs.release-build
+      - name: Package PKG (macOS)
+        id: package
         shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
         env:
           BUILD_PREFIX: ${{ github.workspace }}/build_prefix
           MACOS_SIGNING_APPLICATION_IDENTITY: ${{ secrets.MACOS_SIGNING_APPLICATION_IDENTITY }}
           MACOS_SIGNING_INSTALLER_IDENTITY: ${{ secrets.MACOS_SIGNING_INSTALLER_IDENTITY }}
           PLUGIN_BUNDLE_ID: com.royshilkrot.obs-backgroundremoval
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
+          PLUGIN_VERSION: ${{ steps.plugin-version.outputs.PLUGIN_VERSION }}
+          RELEASE_BUILD: ${{ inputs.release-build }}
         run: |
-          PKG_ARTIFACT_NAME="obs-backgroundremoval-${PLUGIN_VERSION:?}-macos.pkg"
+          # A release is signed with the Developer ID identities. Any other build is signed ad hoc, and
+          # its installer is not signed.
+          if [[ "${RELEASE_BUILD:?}" == true ]]; then
+            PKG_ARTIFACT_NAME="obs-backgroundremoval-${PLUGIN_VERSION:?}-macos.pkg"
+            CODESIGN_ARGS=(--sign "${MACOS_SIGNING_APPLICATION_IDENTITY:?}" --timestamp)
+            PRODUCTBUILD_ARGS=(--sign "${MACOS_SIGNING_INSTALLER_IDENTITY:?}")
+          else
+            PKG_ARTIFACT_NAME="obs-backgroundremoval-${PLUGIN_VERSION:?}-macos.unsigned.pkg"
+            CODESIGN_ARGS=(--sign -)
+            PRODUCTBUILD_ARGS=()
+          fi
 
           mkdir -p build_pkg
 
-          "${CMAKE_COMMAND:?}" --install build --config RelWithDebInfo --prefix "${BUILD_PREFIX:?}" --strip
+          /opt/homebrew/bin/cmake --install build --config RelWithDebInfo --prefix "${BUILD_PREFIX:?}" --strip
 
           codesign \
             --force \
-            --sign "${MACOS_SIGNING_APPLICATION_IDENTITY:?}" \
+            "${CODESIGN_ARGS[@]}" \
             --options runtime \
-            --timestamp \
             "${BUILD_PREFIX:?}/Library/Application Support/obs-studio/plugins/obs-backgroundremoval.plugin"
 
           pkgbuild \
@@ -217,7 +185,7 @@ jobs:
             --distribution build/Distribution \
             --package-path build_pkg \
             --resources . \
-            --sign "${MACOS_SIGNING_INSTALLER_IDENTITY:?}" \
+            ${PRODUCTBUILD_ARGS[@]+"${PRODUCTBUILD_ARGS[@]}"} \
             "${PKG_ARTIFACT_NAME:?}"
 
           printf 'PKG_ARTIFACT_NAME=%s\n' "${PKG_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
@@ -229,7 +197,7 @@ jobs:
           CODESIGN_TEAM: ${{ vars.CODESIGN_TEAM }}
           MACOS_NOTARIZATION_PASSWORD: ${{ secrets.MACOS_NOTARIZATION_PASSWORD }}
           MACOS_NOTARIZATION_USERNAME: ${{ secrets.MACOS_NOTARIZATION_USERNAME }}
-          PKG_ARTIFACT_NAME: ${{ steps.package-signed.outputs.PKG_ARTIFACT_NAME }}
+          PKG_ARTIFACT_NAME: ${{ steps.package.outputs.PKG_ARTIFACT_NAME }}
         run: |
           xcrun notarytool submit "${PKG_ARTIFACT_NAME:?}" \
             --apple-id "${MACOS_NOTARIZATION_USERNAME:?}" \
@@ -240,57 +208,15 @@ jobs:
           xcrun stapler validate "${PKG_ARTIFACT_NAME:?}"
           spctl --assess --type install --verbose=2 "${PKG_ARTIFACT_NAME:?}"
 
-      - name: Attest notarized PKG (macOS)
-        if: inputs.attest-artifacts && inputs.release-build
+      - name: Attest PKG artifact (macOS)
+        if: inputs.attest-artifacts
         uses: actions/attest@v4.2.2
         with:
-          subject-path: ${{ steps.package-signed.outputs.PKG_ARTIFACT_NAME }}
-
-      - name: Package unsigned PKG (macOS)
-        id: package-unsigned
-        if: ${{ !inputs.release-build }}
-        shell: bash --noprofile --norc -euo pipefail -O nullglob {0}
-        env:
-          BUILD_PREFIX: ${{ github.workspace }}/build_prefix
-          PLUGIN_BUNDLE_ID: com.royshilkrot.obs-backgroundremoval
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
-        run: |
-          PKG_ARTIFACT_NAME="obs-backgroundremoval-${PLUGIN_VERSION:?}-macos.unsigned.pkg"
-
-          mkdir -p build_pkg
-
-          "${CMAKE_COMMAND:?}" --install build --config RelWithDebInfo --prefix "${BUILD_PREFIX:?}" --strip
-
-          codesign \
-            --force \
-            --sign - \
-            --options runtime \
-            "${BUILD_PREFIX:?}/Library/Application Support/obs-studio/plugins/obs-backgroundremoval.plugin"
-
-          pkgbuild \
-            --root "${BUILD_PREFIX:?}" \
-            --identifier "${PLUGIN_BUNDLE_ID:?}" \
-            --version "${PLUGIN_VERSION:?}" \
-            --install-location / \
-            build_pkg/component.pkg
-
-          productbuild \
-            --distribution build/Distribution \
-            --package-path build_pkg \
-            --resources . \
-            "${PKG_ARTIFACT_NAME:?}"
-
-          printf 'PKG_ARTIFACT_NAME=%s\n' "${PKG_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
-
-      - name: Attest unsigned PKG (macOS)
-        if: inputs.attest-artifacts && !inputs.release-build
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: ${{ steps.package-unsigned.outputs.PKG_ARTIFACT_NAME }}
+          subject-path: ${{ steps.package.outputs.PKG_ARTIFACT_NAME }}
 
       - name: Upload PKG artifact (macOS)
         uses: actions/upload-artifact@v7.0.2
         with:
-          path: ${{ steps.package-signed.outputs.PKG_ARTIFACT_NAME || steps.package-unsigned.outputs.PKG_ARTIFACT_NAME }}
+          path: ${{ steps.package.outputs.PKG_ARTIFACT_NAME }}
           archive: false
           if-no-files-found: error

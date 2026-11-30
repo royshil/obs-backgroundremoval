@@ -34,8 +34,10 @@ add_spec_tests(
 # On Windows, libobs and its D3D11 backend from the OBS Studio release fetched in
 # tests/CMakeLists.txt, linked through the vendored import library. On Linux, the system libobs and
 # its OpenGL backend, rendering on the X display in DISPLAY. On macOS, libobs and its OpenGL backend
-# from the installed OBS Studio found in tests/CMakeLists.txt.
-if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR OBS_MACOS_FRAMEWORKS_DIR)
+# from the installed OBS Studio found in tests/CMakeLists.txt. These tests create a graphics context
+# without starting libobs, which the Metal backend cannot do, so they are not built when the tests
+# run on Metal.
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND OBS_TEST_MACOS_GRAPHICS_MODULE STREQUAL "libobs-opengl"))
     add_executable(BackgroundRemovalGpuTest MaskRefinementGpuTest.cpp)
     target_include_directories(
         BackgroundRemovalGpuTest
@@ -133,7 +135,12 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
             TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data"
     )
     if(APPLE)
-        target_compile_definitions(BackgroundRemovalObsTest PRIVATE OBS_MACOS_FRAMEWORKS_DIR="${OBS_MACOS_FRAMEWORKS_DIR}")
+        target_compile_definitions(
+            BackgroundRemovalObsTest
+            PRIVATE
+                OBS_MACOS_FRAMEWORKS_DIR="${OBS_MACOS_FRAMEWORKS_DIR}"
+                OBS_MACOS_GRAPHICS_MODULE="${OBS_MACOS_FRAMEWORKS_DIR}/${OBS_TEST_MACOS_GRAPHICS_MODULE}.dylib"
+        )
         set_target_properties(BackgroundRemovalObsTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
     endif()
     target_link_libraries(BackgroundRemovalObsTest PRIVATE obs-backgroundremoval_pluginlibs)

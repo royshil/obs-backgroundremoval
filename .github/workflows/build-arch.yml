@@ -59,11 +59,12 @@ jobs:
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         env:
-          PROD: ${{ inputs.prod && 'ON' || 'OFF' }}
+          ENABLE_UBSAN: ${{ inputs.prod && 'OFF' || 'ON' }}
         run: |
           cmake -S "${GITHUB_WORKSPACE:?}" -B build -G Ninja \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
-            "-DPROD=${PROD:?}" \
+            "-DBUILD_TESTING=ON" \
+            "-DENABLE_UBSAN=${ENABLE_UBSAN:?}" \
             "-DENABLE_UPDATE_CHECKER=ON" \
             "-DCMAKE_INSTALL_PREFIX=/usr"
 

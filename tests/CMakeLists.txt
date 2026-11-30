@@ -16,10 +16,10 @@ if(WIN32)
     set(OBS_TEST_BIN_DIR "${OBS_TEST_ROOT}/bin/64bit")
 endif()
 
-# On macOS the plugin only links libobs as a stub library, so the tests load libobs, its OpenGL
-# backend and the OBS Studio modules from an installed OBS Studio. The tests are linked with
-# OBS_MACOS_FRAMEWORKS_DIR as a run path, so that the install names of libobs, obs-frontend-api and
-# Qt resolve without DYLD_FRAMEWORK_PATH.
+# On macOS the plugin only links libobs as a stub library, so the tests load libobs, the renderer in
+# OBS_TEST_MACOS_GRAPHICS_MODULE and the OBS Studio modules from an installed OBS Studio. The tests
+# are linked with OBS_MACOS_FRAMEWORKS_DIR as a run path, so that the install names of libobs,
+# obs-frontend-api and Qt resolve without DYLD_FRAMEWORK_PATH.
 if(APPLE)
     foreach(APP_DIR IN ITEMS "/Applications/OBS.app" "$ENV{HOME}/Applications/OBS.app")
         if(EXISTS "${APP_DIR}/Contents/Frameworks/libobs.framework")
@@ -30,6 +30,13 @@ if(APPLE)
     endforeach()
     if(NOT OBS_MACOS_FRAMEWORKS_DIR)
         message(WARNING "OBS Studio was not found in /Applications or ~/Applications, so the tests that run libobs are not built.")
+    endif()
+    # OpenGL by default, the renderer OBS Studio uses by default. CI chooses Metal, which runs much
+    # faster on the virtual GPU of the macOS runners.
+    set(OBS_TEST_MACOS_GRAPHICS_MODULE libobs-opengl CACHE STRING "The renderer of OBS Studio that the tests run libobs on")
+    set_property(CACHE OBS_TEST_MACOS_GRAPHICS_MODULE PROPERTY STRINGS libobs-opengl libobs-metal)
+    if(NOT OBS_TEST_MACOS_GRAPHICS_MODULE MATCHES "^libobs-(opengl|metal)$")
+        message(FATAL_ERROR "OBS_TEST_MACOS_GRAPHICS_MODULE must be libobs-opengl or libobs-metal")
     endif()
 endif()
 

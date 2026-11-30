@@ -34,6 +34,9 @@
 #ifndef OBS_TEST_MODULE_SUFFIX
 #error OBS_TEST_MODULE_SUFFIX must be defined by the build system
 #endif
+#if defined(__APPLE__) && !defined(OBS_MACOS_GRAPHICS_MODULE)
+#error OBS_MACOS_GRAPHICS_MODULE must be defined by the build system
+#endif
 #ifndef PLUGIN_FILE
 #error PLUGIN_FILE must be defined by the build system
 #endif
@@ -168,9 +171,9 @@ auto start(std::string &error) -> bool
     obs_add_data_path((std::string(OBS_TEST_ROOT) + "/data/libobs/").c_str());
     ovi.graphics_module = "libobs-d3d11";
 #elif defined(__APPLE__)
-    // libobs finds its own effects in its framework bundle. The backend is given by its full path:
-    // os_dlopen() appends .so to a name without an extension.
-    ovi.graphics_module = OBS_MACOS_FRAMEWORKS_DIR "/libobs-opengl.dylib";
+    // libobs finds its own effects in its framework bundle. The backend, chosen when the tests are
+    // configured, is given by its full path: os_dlopen() appends .so to a name without an extension.
+    ovi.graphics_module = OBS_MACOS_GRAPHICS_MODULE;
 #else
     // libobs finds its own effects on Linux, and renders through EGL on the X display in
     // DISPLAY.

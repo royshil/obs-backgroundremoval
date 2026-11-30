@@ -34,9 +34,13 @@ The speed cases need a hardware GPU. CI runners have none and render in software
 keep the frame rate, so CI does not run these cases; they are run on a machine with a hardware GPU.
 
 The quality of the output depends on the shaders and on the graphics backend of libobs, not on the
-platform, so CI checks it in one place only: a job of its own on the GitHub-hosted `ubuntu-26.04`
-runner, directly on the runner and not in a container, with libobs and OBS Studio from Ubuntu. The
-other jobs of CI leave the quality cases out.
+platform, so CI checks it once for each backend that it can run:
+
+- OpenGL in a job of its own on the GitHub-hosted `ubuntu-26.04` runner, directly on the runner and
+  not in a container, with libobs and OBS Studio from Ubuntu.
+- Metal in the macOS job, which runs its tests on the Metal renderer of OBS Studio.
+
+The other jobs of CI leave the quality cases out.
 
 ## What to write
 

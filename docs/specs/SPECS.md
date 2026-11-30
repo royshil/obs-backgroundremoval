@@ -21,6 +21,7 @@
 - [SP-00014: Module entry points and locale strings](SP-00014_module-entry-points-and-locale.md)
 - [SP-00015: PluginGlobal governs the plugin module](SP-00015_plugin-global-governs-the-module.md)
 - [SP-00016: Legal texts are carried byte for byte](SP-00016_legal-texts-byte-for-byte.md)
+- [SP-00017: Build options](SP-00017_build-options.md)
 - [SP-00018: The startup dialog is shown only when it is certain](SP-00018_startup-dialog-only-when-certain.md)
 - [SP-00019: The latest version is checked, never installed](SP-00019_latest-version-check.md)
 

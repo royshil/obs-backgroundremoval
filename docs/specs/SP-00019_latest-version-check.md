@@ -24,7 +24,7 @@ on it, would make the plugin a software updater, with the security and trust tha
 
 ### When
 
-1. The plugin fetches only when it is built with `ENABLE_UPDATE_CHECKER` and `update.ini`
+1. The plugin fetches only when it is built with `ENABLE_UPDATE_CHECKER` (SP-00017) and `update.ini`
    is valid with `check_for_updates` true (SP-00018), and at most once per session, at the times
    SP-00018 gives.
 2. The fetch runs on a thread of its own. Starting it never throws; a fetch that cannot be started

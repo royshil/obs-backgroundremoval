@@ -4,8 +4,9 @@
 
 cmake_minimum_required(VERSION 3.28)
 
-option(PROD "Production build" FALSE)
-option(ENABLE_UPDATE_CHECKER "Enable update checker" FALSE)
+option(BUILD_TESTING "Whether to build testing" OFF)
+option(ENABLE_UBSAN "Whether to use UBSan" OFF)
+option(ENABLE_UPDATE_CHECKER "Enable update checker" OFF)
 set(PACKAGE_VERSION_SUFFIX "" CACHE STRING "Version suffix for plugin package")
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
@@ -109,7 +110,7 @@ else()
         INTERFACE -fno-omit-frame-pointer -fstack-protector-strong -Wall -Wextra -Werror
     )
 
-    if(NOT PROD)
+    if(ENABLE_UBSAN)
         target_compile_options(plugin-support INTERFACE -fsanitize=undefined -fno-sanitize-recover=undefined)
         target_link_options(plugin-support INTERFACE -fsanitize=undefined -fno-sanitize-recover=undefined)
     endif()
@@ -232,7 +233,7 @@ elseif(APPLE)
     set_source_files_properties(data/logo.png PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
     target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${LOCALE_FILES} data/logo.png)
 
-    # cmake -B build -G Xcode && cmake --build build --config RelWithDebInfo && cmake --install build --config RelWithDebInfo --prefix ~ && codesign -f -s - -o runtime ~/"Library/Application Support/obs-studio/plugins/obs-backgroundremoval.plugin"
+    # cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build --config RelWithDebInfo && cmake --install build --config RelWithDebInfo --prefix ~ && codesign -f -s - -o runtime ~/"Library/Application Support/obs-studio/plugins/obs-backgroundremoval.plugin"
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "Library/Application Support/obs-studio/plugins")
 else()
     # OBS plugins SHOULD NOT have a `lib` prefix for their shared libraries

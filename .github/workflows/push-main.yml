@@ -68,9 +68,7 @@ jobs:
       id-token: write
     with:
       attest-artifacts: true
-      prod: true
       release-build: ${{ inputs.release-build || false }}
-      TAHOE_DEVELOPER_DIR: /Applications/Xcode_26.5.app
 
   build-debian-amd64:
     uses: ./.github/workflows/build-debian.yml
