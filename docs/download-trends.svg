@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="292" viewBox="0 0 800 292" role="img" aria-labelledby="title description">
   <title id="title">Download trends</title>
-  <desc id="description">Cumulative GitHub release asset downloads through each release date, captured at 2026-08-30T09:02:34.506Z.</desc>
+  <desc id="description">Cumulative GitHub release asset downloads through each release date, captured at 2026-11-30T18:22:05.090Z.</desc>
   <defs>
     <clipPath id="chart-clip">
       <rect x="90" y="16" width="682" height="210"/>
@@ -47,25 +47,23 @@ SPDX-License-Identifier: Apache-2.0
   </defs>
   <rect class="background" width="800" height="292" rx="6"/>
   <g fill="none" vector-effect="non-scaling-stroke">
-    <path class="grid" d="M90 226H772 M90 184H772 M90 142H772 M90 100H772 M90 58H772 M90 16H772"/>
+    <path class="grid" d="M90 226H772 M90 156H772 M90 86H772 M90 16H772"/>
   </g>
   <g clip-path="url(#chart-clip)">
-    <path fill="url(#area)" d="M90 226 L90.0 226.0 Q112.7 217.7 135.5 201.7 Q158.2 185.6 249.1 183.5 Q340.1 181.4 351.4 178.2 Q362.8 175.1 374.2 171.2 Q385.5 167.3 396.9 160.5 Q408.3 153.8 419.6 152.6 Q431.0 151.4 442.4 146.4 Q453.7 141.4 465.1 105.4 Q476.5 69.4 578.8 63.2 Q681.1 57.1 692.4 54.3 Q703.8 51.6 715.2 38.3 Q726.5 25.0 749.3 21.5 Q772.0 18.0 772.0 18.0 L772 226Z"/>
-    <path class="trend" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d="M90.0 226.0 Q112.7 217.7 135.5 201.7 Q158.2 185.6 249.1 183.5 Q340.1 181.4 351.4 178.2 Q362.8 175.1 374.2 171.2 Q385.5 167.3 396.9 160.5 Q408.3 153.8 419.6 152.6 Q431.0 151.4 442.4 146.4 Q453.7 141.4 465.1 105.4 Q476.5 69.4 578.8 63.2 Q681.1 57.1 692.4 54.3 Q703.8 51.6 715.2 38.3 Q726.5 25.0 749.3 21.5 Q772.0 18.0 772.0 18.0"/>
+    <path fill="url(#area)" d="M90 226 L90.0 226.0 Q112.7 219.1 135.5 205.7 Q158.2 192.3 237.8 192.3 Q317.3 192.3 328.7 188.9 Q340.1 185.5 351.4 182.6 Q362.8 179.8 374.2 176.1 Q385.5 172.4 396.9 169.0 Q408.3 165.6 419.6 160.5 Q431.0 155.3 442.4 125.0 Q453.7 94.7 556.0 89.6 Q658.3 84.5 669.7 71.1 Q681.1 57.8 692.4 57.5 Q703.8 57.1 726.5 43.9 Q749.3 30.6 760.6 28.5 Q772.0 26.3 772.0 26.3 L772 226Z"/>
+    <path class="trend" fill="none" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d="M90.0 226.0 Q112.7 219.1 135.5 205.7 Q158.2 192.3 237.8 192.3 Q317.3 192.3 328.7 188.9 Q340.1 185.5 351.4 182.6 Q362.8 179.8 374.2 176.1 Q385.5 172.4 396.9 169.0 Q408.3 165.6 419.6 160.5 Q431.0 155.3 442.4 125.0 Q453.7 94.7 556.0 89.6 Q658.3 84.5 669.7 71.1 Q681.1 57.8 692.4 57.5 Q703.8 57.1 726.5 43.9 Q749.3 30.6 760.6 28.5 Q772.0 26.3 772.0 26.3"/>
   </g>
   <path class="axis" fill="none" vector-effect="non-scaling-stroke" d="M90 16V226H772"/>
   <text class="tick-label" x="82" y="226" text-anchor="end" dominant-baseline="middle">0</text>
-  <text class="tick-label" x="82" y="184" text-anchor="end" dominant-baseline="middle">0.5M</text>
-  <text class="tick-label" x="82" y="142" text-anchor="end" dominant-baseline="middle">1.0M</text>
-  <text class="tick-label" x="82" y="100" text-anchor="end" dominant-baseline="middle">1.5M</text>
-  <text class="tick-label" x="82" y="58" text-anchor="end" dominant-baseline="middle">2.0M</text>
-  <text class="tick-label" x="82" y="16" text-anchor="end" dominant-baseline="middle">2.5M</text>
-  <text class="generated-at" x="104" y="36">Generated at 2026-08-30T09:02:34.506Z</text>
+  <text class="tick-label" x="82" y="156" text-anchor="end" dominant-baseline="middle">1.0M</text>
+  <text class="tick-label" x="82" y="86" text-anchor="end" dominant-baseline="middle">2.0M</text>
+  <text class="tick-label" x="82" y="16" text-anchor="end" dominant-baseline="middle">3.0M</text>
+  <text class="generated-at" x="104" y="36">Generated at 2026-11-30T18:22:05.090Z</text>
   <text class="date" x="90" y="246" text-anchor="end" transform="rotate(-60 90 246)">2021-04</text>
-  <text class="date" x="772" y="246" text-anchor="end" transform="rotate(-60 772 246)">2026-08</text>
+  <text class="date" x="772" y="246" text-anchor="end" transform="rotate(-60 772 246)">2026-11</text>
   <text class="axis-title" x="428" y="272" text-anchor="middle">Download trends for royshil/obs-backgroundremoval</text>
-  <path class="callout-line" d="M772 18.0L652 136"/>
-  <circle class="callout-point" cx="772" cy="18.0" r="5"/>
+  <path class="callout-line" d="M772 26.3L652 136"/>
+  <circle class="callout-point" cx="772" cy="26.3" r="5"/>
   <rect class="callout-box" x="492" y="136" width="160" height="24"/>
-  <text class="callout" x="572" y="153" text-anchor="middle">2,475,826 downloads</text>
+  <text class="callout" x="572" y="153" text-anchor="middle">2,852,677 downloads</text>
 </svg>
