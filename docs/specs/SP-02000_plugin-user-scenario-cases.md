@@ -21,7 +21,9 @@ performance test cases of SP-03000, not here.
 
 The cases are tested by driving OBS Studio through the platform's accessibility API, as a user
 would: finding and operating windows, dialogs, and controls by their accessible names and roles.
-A test names the case it implements by its tag, such as `SP-02001.1`.
+A case that only needs OBS Studio to start can instead be tested by starting it with a prepared
+config directory, and reading what it logs and writes there. A test names the case it implements
+by its tag, such as `SP-02001.1`.
 
 ## What to write
 

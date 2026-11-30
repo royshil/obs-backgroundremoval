@@ -53,5 +53,6 @@ on it, would make the plugin a software updater, with the security and trust tha
 ## Verified by
 
 - SP-01021: Semantic version
+- SP-02002: Startup dialog, for when a fetch is made
 
 The request and the notice are checked by reading the code.

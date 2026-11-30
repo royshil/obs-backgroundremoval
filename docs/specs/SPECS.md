@@ -51,6 +51,7 @@
 
 - [SP-02000: Plugin user scenario cases](SP-02000_plugin-user-scenario-cases.md)
 - [SP-02001: Preview only](SP-02001_bgrm-preview-only.feature)
+- [SP-02002: Startup dialog](SP-02002_pg-startup-dialog.feature)
 
 ## Plugin performance test cases
 

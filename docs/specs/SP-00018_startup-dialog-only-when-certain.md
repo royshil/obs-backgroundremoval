@@ -154,11 +154,11 @@ Each of these can show the dialog once more, or keep it away, but none shows it 
 
 ## Verification
 
-The flushes are checked by reading the code. The rest is tested by starting
-OBS Studio with a prepared config directory.
+The flushes, and the rows under About dialog closed, which need the dialog to be operated, are
+checked by reading the code. The rest is tested by starting OBS Studio with a prepared config
+directory, as SP-02002 specifies.
 
-- Each row of the tables under Startup and About dialog closed leads to the target state and the
-  outcome listed there.
+- Each row of the table under Startup leads to the target state and the outcome listed there.
 - After the dialog has been shown, the next startup declines.
 - With a config directory that cannot be written, the commit fails, nothing is shown, and
   `update.ini` is unchanged.
