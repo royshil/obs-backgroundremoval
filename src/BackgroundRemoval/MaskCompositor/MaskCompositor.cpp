@@ -92,7 +92,10 @@ float4 PS_RefineMask(VertData v_in) : TARGET
 			int tx = x + dx;
 			int ty = y + dy;
 			float inside = (tx >= 0 && tx < maskWidth && ty >= 0 && ty < maskHeight) ? 1.0 : 0.0;
-			int3 coords = int3(clamp(tx, 0, maskWidth - 1), clamp(ty, 0, maskHeight - 1), 0);
+			// The Metal renderer of OBS Studio splits the arguments of int3() at every comma, so they hold no calls.
+			int cx = clamp(tx, 0, maskWidth - 1);
+			int cy = clamp(ty, 0, maskHeight - 1);
+			int3 coords = int3(cx, cy, 0);
 			foreground += step(threshold, probability.Load(coords).r) * inside;
 			count += inside;
 		}

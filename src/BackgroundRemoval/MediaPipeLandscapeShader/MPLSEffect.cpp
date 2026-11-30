@@ -122,7 +122,10 @@ int3 posToCoords(int3 pos, int width)
  */
 int3 posToClampedCoords(int3 pos, int width, int height)
 {
-	return int3(pos.z * width + clamp(pos.x, 0, width - 1), clamp(pos.y, 0, height - 1), 0);
+	// The Metal renderer of OBS Studio splits the arguments of int3() at every comma, so they hold no calls.
+	int cx = pos.z * width + clamp(pos.x, 0, width - 1);
+	int cy = clamp(pos.y, 0, height - 1);
+	return int3(cx, cy, 0);
 }
 
 /**
@@ -286,12 +289,27 @@ float4 rowMean(VertData v_in, int width, int height, int slices)
 /* MARK: Operators that add a tensor */
 
 /*
+ * R and A at a Pos of the output shape. The Metal renderer of OBS Studio passes the textures of a
+ * function in another order than it declares them when the function reads a texture and also
+ * calls a function that reads one, so the operators below read them only through calls.
+ */
+float4 residualAt(int3 opos, int width)
+{
+	return tensorR.Load(posToCoords(opos, width));
+}
+
+float4 inputAt(int3 opos, int width)
+{
+	return tensor.Load(posToCoords(opos, width));
+}
+
+/*
  * conv1x1, then + R of the output shape (pointwise: the output has the width of A).
  * Uniforms: tensor (the input), tensorR (the residual), weights, bias.
  */
 float4 conv1x1Residual(int3 opos, int width, int slices)
 {
-	return conv1x1(opos, width, slices) + tensorR.Load(posToCoords(opos, width));
+	return conv1x1(opos, width, slices) + residualAt(opos, width);
 }
 
 /*
@@ -300,7 +318,7 @@ float4 conv1x1Residual(int3 opos, int width, int slices)
  */
 float4 conv1x1ScaledResidual(int3 opos, int width, int slices)
 {
-	return conv1x1Scaled(opos, width, slices) + tensorR.Load(posToCoords(opos, width));
+	return conv1x1Scaled(opos, width, slices) + residualAt(opos, width);
 }
 
 /*
@@ -309,7 +327,7 @@ float4 conv1x1ScaledResidual(int3 opos, int width, int slices)
  */
 float4 depthwiseReluAddInput(int3 opos, int width, int height, int kernelSize, int stride, int padBegin)
 {
-	return relu(depthwise(opos, width, height, kernelSize, stride, padBegin)) + tensor.Load(posToCoords(opos, width));
+	return relu(depthwise(opos, width, height, kernelSize, stride, padBegin)) + inputAt(opos, width);
 }
 
 /* MARK: Layers with their own shapes */
