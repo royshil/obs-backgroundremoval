@@ -18,7 +18,10 @@
 - [SP-00012: Standard library features available at the minimum targets](SP-00012_standard-library-at-the-minimum-targets.md)
 - [SP-00013: A C module over a C++ static library](SP-00013_c-module-over-cpp-static-library.md)
 - [SP-00014: Module entry points and locale strings](SP-00014_module-entry-points-and-locale.md)
+- [SP-00015: PluginGlobal governs the plugin module](SP-00015_plugin-global-governs-the-module.md)
 - [SP-00016: Legal texts are carried byte for byte](SP-00016_legal-texts-byte-for-byte.md)
+- [SP-00018: The startup dialog is shown only when it is certain](SP-00018_startup-dialog-only-when-certain.md)
+- [SP-00019: The latest version is checked, never installed](SP-00019_latest-version-check.md)
 
 ## Plugin unit test cases
 
@@ -41,6 +44,7 @@
 - [SP-01017: Blur focus ratio](SP-01017_bgrm-blur-focus-ratio.feature)
 - [SP-01018: Kept pixels](SP-01018_bgrm-kept-pixels.feature)
 - [SP-01020: Translucent source](SP-01020_bgrm-translucent-source.feature)
+- [SP-01021: Semantic version](SP-01021_pg-semver.feature)
 
 ## Plugin user scenario cases
 

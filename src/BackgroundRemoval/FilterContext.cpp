@@ -13,8 +13,8 @@
 #include <obs-module.h>
 
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
+#include <PluginGlobal/PluginLoader.h>
 #include <UI/AboutDialogIntegration.hpp>
-#include <UpdateConfig/UpdateConfig.hpp>
 #include <plugin-support.h>
 
 #include "PipelineFactory.hpp"
@@ -139,10 +139,13 @@ std::string FilterContext::getVersionNotice()
     appendHtmlEscaped(versionNotice, obs_module_text("Background Removal"));
     versionNotice += " ";
     appendHtmlEscaped(versionNotice, PLUGIN_VERSION);
-    if (const std::optional<std::string> latestVersion = UpdateConfig::getLatestVersion(); latestVersion.has_value())
+    if (const std::optional<PluginGlobal::SemVer> latestVersion = PluginLoaderGetRemoteLatestVersion())
     {
+        PluginGlobal::SemVer currentVersion;
+        const bool currentVersionParsed = currentVersion.parse(PLUGIN_VERSION);
+
         versionNotice += " (";
-        if (UpdateConfig::isSemverNewer(latestVersion.value(), PLUGIN_VERSION))
+        if (currentVersionParsed && currentVersion < *latestVersion)
         {
             appendHtmlEscaped(versionNotice, obs_module_text("New Version Available!"));
         }
