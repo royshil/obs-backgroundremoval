@@ -9,11 +9,15 @@
 namespace BackgroundRemoval
 {
 
-/// The value of the v2_PipelineId setting that selects the recommended pipeline.
+/// The value of the v2_PipelineId setting that selects the recommended pipeline. The values that
+/// select a pipeline are assigned by date and never change (SP-00008).
 inline constexpr std::int64_t kAutoPipelineId = 0;
 
-/// MediaPipe Selfie Segmenter (landscape) on OBS pixel shaders; see MPLSPipeline.
-inline constexpr std::int64_t kMPLSPipelineId = 17;
+/// MediaPipe Selfie Segmenter (landscape) on OBS pixel shaders; see MPLSPipeline. 2026-11-20, 0.
+inline constexpr std::int64_t kMPLSPipelineId = 5318912;
+
+/// The background image only; see BackgroundImagePipeline. 2026-11-29, 0.
+inline constexpr std::int64_t kBackgroundImagePipelineId = 5321216;
 
 /// A background-removal pipeline owned by a filter instance.
 ///

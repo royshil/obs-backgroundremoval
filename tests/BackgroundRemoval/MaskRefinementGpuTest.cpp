@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SP-01004: Mask refinement (the RefineMask pass, on the GPU through libobs)
+// SP-03002: Mask refinement (the RefineMask pass, on the GPU through libobs)
 
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest.h>
@@ -146,7 +146,7 @@ auto matchesShare(std::uint8_t texel, double share) -> bool
 
 } // namespace
 
-TEST_CASE("SP-01004.1 Interior texel")
+TEST_CASE("SP-03002.1 Interior texel")
 {
     enterGraphics();
     constexpr std::uint32_t cx = 8;
@@ -168,7 +168,7 @@ TEST_CASE("SP-01004.1 Interior texel")
     CHECK(texel >= 128);
 }
 
-TEST_CASE("SP-01004.2 Corner texel")
+TEST_CASE("SP-03002.2 Corner texel")
 {
     enterGraphics();
     std::vector<std::uint8_t> probability(kMaskSize * kMaskSize, 0);
@@ -185,7 +185,7 @@ TEST_CASE("SP-01004.2 Corner texel")
     CHECK_FALSE(matchesShare(texel, 5.0 / 25.0));
 }
 
-TEST_CASE("SP-01004.4 Agreement with the reference")
+TEST_CASE("SP-03002.4 Agreement with the reference")
 {
     enterGraphics();
     const TestPgm::Gray probability = TestPgm::read(TEST_DATA_DIR "/portrait-umireon-256x144.probability.pgm");
@@ -208,7 +208,7 @@ TEST_CASE("SP-01004.4 Agreement with the reference")
     CHECK(agreement >= 0.995);
 }
 
-TEST_CASE("SP-01004.5 Threshold boundary")
+TEST_CASE("SP-03002.5 Threshold boundary")
 {
     enterGraphics();
     constexpr std::uint32_t cx = 8;

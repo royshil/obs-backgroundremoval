@@ -1,0 +1,58 @@
+---
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+kind: Design principle
+platforms: All
+---
+
+# SP-00019: The latest version is checked, never installed
+
+## Principle
+
+When update checks are enabled, the plugin fetches the version number of its latest release once per
+session and tells the user in the filter's properties whether a newer version exists. It never
+downloads or installs anything, and the check never delays or fails OBS Studio.
+
+## Rationale
+
+Users install the plugin by hand and do not see releases otherwise, so a quiet notice in the place
+they already look helps them stay current. Fetching anything more than a version number, or acting
+on it, would make the plugin a software updater, with the security and trust that comes with it.
+
+## Requirements
+
+### When
+
+1. The plugin fetches only when it is built with `ENABLE_UPDATE_CHECKER` (SP-00017) and `update.ini`
+   is valid with `check_for_updates` true (SP-00018), and at most once per session, at the times
+   SP-00018 gives.
+2. The fetch runs on a thread of its own. Starting it never throws; a fetch that cannot be started
+   is skipped and logged.
+
+### How
+
+3. The plugin requests `https://royshil.github.io/obs-backgroundremoval/metadata/latest-version.txt`
+   with the user agent `obs-backgroundremoval/<version>`, follows redirects, and gives up after 10
+   seconds.
+4. The response counts only with an HTTP status of 2xx and a body of at most 1024 bytes. Spaces,
+   tabs, carriage returns and line feeds at its end are ignored, and the rest is parsed whole as a
+   semantic version (SP-01021).
+5. On any failure the plugin logs a warning and keeps no version. It does not try again in the
+   session.
+6. The fetched version is kept in memory only, never in `update.ini`.
+
+### What the user sees
+
+7. The header of the filter's properties shows the name and the version of the plugin, linked to the
+   releases page. Once a version has been fetched, it adds "New Version Available!" when the
+   version of the plugin is a semantic version lower than the fetched one by the precedence of
+   SP-01021, and "Up to Date" otherwise. Before that, it adds nothing.
+8. The plugin logs `Fetching the latest version` when it starts a fetch.
+
+## Verified by
+
+- SP-01021: Semantic version
+- SP-02002: Startup dialog, for when a fetch is made
+
+The request and the notice are checked by reading the code.

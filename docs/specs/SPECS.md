@@ -15,14 +15,25 @@
 - [SP-00004: Focal blur model](SP-00004_focal-blur-model.md)
 - [SP-00005: Effect parameters in the loop body](SP-00005_effect-parameters-in-loop-body.md)
 - [SP-00006: Vendored files record their upstream](SP-00006_vendored-files-record-their-upstream.md)
+- [SP-00007: Shader forms that every renderer translates alike](SP-00007_shader-forms-every-renderer-translates-alike.md)
+- [SP-00008: Pipeline IDs are assigned by date](SP-00008_pipeline-ids-by-date.md)
+- [SP-00009: The MediaPipe pipeline, which Auto selects](SP-00009_mediapipe-pipeline-and-auto.md)
+- [SP-00010: The background image pipeline](SP-00010_background-image-pipeline.md)
+- [SP-00011: Settings keys start with v2_ and keep their meaning](SP-00011_settings-keys-v2.md)
+- [SP-00012: Standard library features available at the minimum targets](SP-00012_standard-library-at-the-minimum-targets.md)
+- [SP-00013: A C module over a C++ static library](SP-00013_c-module-over-cpp-static-library.md)
+- [SP-00014: Module entry points and locale strings](SP-00014_module-entry-points-and-locale.md)
+- [SP-00015: PluginGlobal governs the plugin module](SP-00015_plugin-global-governs-the-module.md)
+- [SP-00016: Legal texts are carried byte for byte](SP-00016_legal-texts-byte-for-byte.md)
+- [SP-00017: Build options](SP-00017_build-options.md)
+- [SP-00018: The startup dialog is shown only when it is certain](SP-00018_startup-dialog-only-when-certain.md)
+- [SP-00019: The latest version is checked, never installed](SP-00019_latest-version-check.md)
 
 ## Plugin unit test cases
 
 - [SP-01000: Plugin unit test cases](SP-01000_plugin-unit-test-cases.md)
 - [SP-01002: Dual filter kernel](SP-01002_bgrm-dual-filter-kernel.feature)
 - [SP-01003: Blur variance](SP-01003_bgrm-blur-variance.feature)
-- [SP-01004: Mask refinement](SP-01004_bgrm-mask-refinement.feature)
-- [SP-01005: MediaPipe Selfie Segmenter inference](SP-01005_bgrm-mpls-inference.feature)
 - [SP-01006: Output size](SP-01006_bgrm-output-size.feature)
 - [SP-01007: Odd source size](SP-01007_bgrm-odd-source-size.feature)
 - [SP-01008: Preceding scale filter](SP-01008_bgrm-preceding-scale-filter.feature)
@@ -33,17 +44,22 @@
 - [SP-01013: Shown outside the program output](SP-01013_bgrm-shown-outside-program.feature)
 - [SP-01014: Unknown pipeline](SP-01014_bgrm-unknown-pipeline.feature)
 - [SP-01015: Repeated pipeline selection changes](SP-01015_bgrm-repeated-pipeline-selection-changes.feature)
-- [SP-01016: Blur strength](SP-01016_bgrm-blur-strength.feature)
-- [SP-01017: Blur focus ratio](SP-01017_bgrm-blur-focus-ratio.feature)
-- [SP-01018: Kept pixels](SP-01018_bgrm-kept-pixels.feature)
-- [SP-01020: Translucent source](SP-01020_bgrm-translucent-source.feature)
+- [SP-01021: Semantic version](SP-01021_pg-semver.feature)
+- [SP-01022: Background image pipeline](SP-01022_bgrm-background-image-pipeline.feature)
 
 ## Plugin user scenario cases
 
 - [SP-02000: Plugin user scenario cases](SP-02000_plugin-user-scenario-cases.md)
 - [SP-02001: Preview only](SP-02001_bgrm-preview-only.feature)
+- [SP-02002: Startup dialog](SP-02002_pg-startup-dialog.feature)
 
 ## Plugin performance test cases
 
 - [SP-03000: Plugin performance test cases](SP-03000_plugin-performance-test-cases.md)
 - [SP-03001: Rendering does not stall](SP-03001_bgrm-rendering-does-not-stall.feature)
+- [SP-03002: Mask refinement](SP-03002_bgrm-mask-refinement.feature)
+- [SP-03003: MediaPipe Selfie Segmenter inference](SP-03003_bgrm-mpls-inference.feature)
+- [SP-03004: Blur strength](SP-03004_bgrm-blur-strength.feature)
+- [SP-03005: Blur focus ratio](SP-03005_bgrm-blur-focus-ratio.feature)
+- [SP-03006: Kept pixels](SP-03006_bgrm-kept-pixels.feature)
+- [SP-03007: Translucent source](SP-03007_bgrm-translucent-source.feature)

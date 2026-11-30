@@ -13,14 +13,17 @@ Draft. The shape of this category is not settled yet.
 User scenario cases describe what a user does with the plugin in the OBS Studio frontend and what
 they must see there: the properties dialog, the previews, and other parts of the interface.
 
-Behavior that a program can check through libobs, such as settings, filter chains, sizes, and
-rendered output, belongs to the unit test cases of SP-01000, not here.
+Behavior that a program can check through libobs, such as settings, filter chains, and sizes,
+belongs to the unit test cases of SP-01000, and the quality of the rendered output to the
+performance test cases of SP-03000, not here.
 
 ## How they are tested
 
 The cases are tested by driving OBS Studio through the platform's accessibility API, as a user
 would: finding and operating windows, dialogs, and controls by their accessible names and roles.
-A test names the case it implements by its tag, such as `SP-02001.1`.
+A case that only needs OBS Studio to start can instead be tested by starting it with a prepared
+config directory, and reading what it logs and writes there. A test names the case it implements
+by its tag, such as `SP-02001.1`.
 
 ## What to write
 

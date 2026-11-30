@@ -9,7 +9,7 @@ Feature: Blur variance
   its variance that the target still needs. These cases check the pyramid
   upsampled down to level 0. The shader stops the upsampling at level 2 and
   blends the frame with it in the final draw (SP-00004 requirement 7), which
-  SP-01016 and SP-01017 check on its output.
+  SP-03004 and SP-03005 check on its output.
 
   Background:
     Given the sampling conventions of SP-01002

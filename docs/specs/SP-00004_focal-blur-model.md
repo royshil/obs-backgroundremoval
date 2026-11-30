@@ -2,12 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 #
 # SPDX-License-Identifier: Apache-2.0
+kind: Design principle
+platforms: All
 ---
 
 # SP-00004: Focal blur model
-
-- Kind: Design principle
-- Platforms: All
 
 ## Principle
 
@@ -49,6 +48,6 @@ honest and simple to use.
 ## Verified by
 
 - SP-01003: Blur variance
-- SP-01016: Blur strength
-- SP-01017: Blur focus ratio
-- SP-01020: Translucent source
+- SP-03004: Blur strength
+- SP-03005: Blur focus ratio
+- SP-03007: Translucent source

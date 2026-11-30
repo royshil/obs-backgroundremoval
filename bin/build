@@ -37,7 +37,8 @@ macos() {
     cmake \
         -S "${PWD:?}" \
         -B "${PLUGIN_BUILD_DIR:-${PWD:?}}/build" \
-        -G Xcode \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
         "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
         "-DCMAKE_OSX_DEPLOYMENT_TARGET=${osx_deployment_target:?}"
     printf "INFO: plugin was configured\n" >&2

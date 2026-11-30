@@ -22,6 +22,7 @@ jobs:
       contents: read
     with:
       attest-artifacts: false
+      prod: false
       release-build: false
       runs-on: windows-2025-vs2026
 
@@ -32,7 +33,6 @@ jobs:
     with:
       attest-artifacts: false
       release-build: false
-      TAHOE_DEVELOPER_DIR: /Applications/Xcode_26.5.app
 
   build-debian-amd64:
     uses: ./.github/workflows/build-debian.yml
@@ -41,6 +41,7 @@ jobs:
     with:
       attest-artifacts: false
       arm64: false
+      prod: false
       release-build: false
 
   build-debian-arm64:
@@ -50,6 +51,7 @@ jobs:
     with:
       attest-artifacts: false
       arm64: true
+      prod: false
       release-build: false
 
   build-ubuntu-amd64:
@@ -59,6 +61,7 @@ jobs:
     with:
       attest-artifacts: false
       arm64: false
+      prod: false
       release-build: false
 
   build-ubuntu-arm64:
@@ -68,6 +71,7 @@ jobs:
     with:
       attest-artifacts: false
       arm64: true
+      prod: false
       release-build: false
 
   build-arch:
@@ -75,7 +79,15 @@ jobs:
     permissions:
       contents: read
     with:
+      prod: false
       release-build: false
+
+  test-quality:
+    uses: ./.github/workflows/test-quality.yml
+    permissions:
+      contents: read
+    with:
+      prod: false
 
   accept-pr-check:
     if: always()
@@ -87,6 +99,7 @@ jobs:
       - build-ubuntu-amd64
       - build-ubuntu-arm64
       - build-windows-x64
+      - test-quality
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}

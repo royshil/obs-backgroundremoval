@@ -15,7 +15,7 @@ Feature: Rendering does not stall
 
   @SP-03001.1
   Scenario: Changing the pipeline selection does not stall rendering
-    When "v2_PipelineId" is changed 10 times, alternating between 17 and 0
+    When "v2_PipelineId" is changed 10 times, alternating between 5318912 and 0
     Then libobs skips no more than 1 rendered frame per change
 
   @SP-03001.2

@@ -135,7 +135,7 @@ TEST_CASE("SP-01012.3 A disabled filter follows changes")
     Scene scene(kPortrait, {backgroundRemoval()});
     scene.setEnabled(scene.backgroundRemoval(), false);
     clearLog();
-    scene.update(scene.backgroundRemoval(), pipelineId(17));
+    scene.update(scene.backgroundRemoval(), pipelineId(5318912));
     CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 1);
     CHECK(scene.width() == 1280);
     CHECK(scene.height() == 720);
@@ -202,7 +202,7 @@ TEST_CASE("SP-01015.1 Changing the pipeline selection recreates the pipeline")
     for (int change = 0; change < 10; ++change)
     {
         CAPTURE(change);
-        scene.update(scene.backgroundRemoval(), pipelineId(change % 2 == 0 ? 17 : 0));
+        scene.update(scene.backgroundRemoval(), pipelineId(change % 2 == 0 ? 5318912 : 0));
         created += countLogLines(pipelineCreatedLine(1280, 720));
         clearLog();
     }

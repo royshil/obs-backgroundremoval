@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SP-01005: MediaPipe Selfie Segmenter inference, by the shader pipeline running in libobs,
+// SP-03003: MediaPipe Selfie Segmenter inference, by the shader pipeline running in libobs,
 // against ONNX Runtime's output in tests/data.
 
 #include <doctest.h>
@@ -70,7 +70,7 @@ auto inferProbability(obs_source_t *filter) -> std::vector<std::uint8_t>
 
 } // namespace
 
-TEST_CASE("SP-01005.2 The foreground mask matches ONNX Runtime")
+TEST_CASE("SP-03003.2 The foreground mask matches ONNX Runtime")
 {
     const TestPgm::Gray reference = TestPgm::read(testDataFile("portrait-umireon-256x144.probability.pgm"));
     REQUIRE(reference.width == kWidth);

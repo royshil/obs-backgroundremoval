@@ -2,12 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 #
 # SPDX-License-Identifier: Apache-2.0
+kind: Design principle
+platforms: All
 ---
 
 # SP-00002: Pipeline lifecycle
-
-- Kind: Design principle
-- Platforms: All
 
 ## Principle
 
@@ -26,8 +25,9 @@ output size in `video_tick` from the target's base size, and `get_width`/`get_he
 
 1. The filter decides in `video_tick` whether to recreate the pipeline, and creates or destroys it
    inside the graphics context.
-2. The pipeline is recreated when the pipeline selection or the target's size changes. A
-   combination that failed to create is not retried until one of them changes again.
+2. The pipeline is recreated when the pipeline selection or the target's size changes, and, for the
+   background image pipeline, when its image changes (SP-00010). A combination that failed to create
+   is not retried until one of them changes again.
 3. The target's size is its base size, `obs_source_get_base_width/height(target)`. It reflects
    any size-changing filter before this one. `obs_source_get_width/height` of the parent source
    would return the size of its first filter, possibly this filter, under the parent's filter

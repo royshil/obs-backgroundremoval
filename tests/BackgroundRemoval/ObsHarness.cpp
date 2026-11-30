@@ -34,14 +34,17 @@
 #ifndef OBS_TEST_MODULE_SUFFIX
 #error OBS_TEST_MODULE_SUFFIX must be defined by the build system
 #endif
+#if defined(__APPLE__) && !defined(OBS_MACOS_GRAPHICS_MODULE)
+#error OBS_MACOS_GRAPHICS_MODULE must be defined by the build system
+#endif
 #ifndef PLUGIN_FILE
 #error PLUGIN_FILE must be defined by the build system
 #endif
 #ifndef PLUGIN_DATA_DIR
 #error PLUGIN_DATA_DIR must be defined by the build system
 #endif
-#ifndef PLUGIN_VERSION_STR
-#error PLUGIN_VERSION_STR must be defined by the build system
+#ifndef PLUGIN_VERSION
+#error PLUGIN_VERSION must be defined by the build system
 #endif
 #ifndef TEST_DATA_DIR
 #error TEST_DATA_DIR must be defined by the build system
@@ -118,7 +121,7 @@ void writeUpdateConfig()
     const std::filesystem::path pluginConfig = configDirectory / "obs-backgroundremoval";
     std::filesystem::create_directories(pluginConfig);
     std::ofstream(pluginConfig / "update.ini")
-        << "[update]\nversion=" << PLUGIN_VERSION_STR << "\ncheck_for_updates=false\n";
+        << "[update]\nversion=" << PLUGIN_VERSION << "\ncheck_for_updates=false\n";
 }
 
 auto createSource(const char *id, const char *name, const std::string &settingsJson) -> OBSSourceAutoRelease
@@ -168,9 +171,9 @@ auto start(std::string &error) -> bool
     obs_add_data_path((std::string(OBS_TEST_ROOT) + "/data/libobs/").c_str());
     ovi.graphics_module = "libobs-d3d11";
 #elif defined(__APPLE__)
-    // libobs finds its own effects in its framework bundle. The backend is given by its full path:
-    // os_dlopen() appends .so to a name without an extension.
-    ovi.graphics_module = OBS_MACOS_FRAMEWORKS_DIR "/libobs-opengl.dylib";
+    // libobs finds its own effects in its framework bundle. The backend, chosen when the tests are
+    // configured, is given by its full path: os_dlopen() appends .so to a name without an extension.
+    ovi.graphics_module = OBS_MACOS_GRAPHICS_MODULE;
 #else
     // libobs finds its own effects on Linux, and renders through EGL on the X display in
     // DISPLAY.
@@ -238,7 +241,9 @@ auto countLogLines(const std::string &line) -> std::size_t
 auto waitFrames(int frames) -> bool
 {
     using namespace std::chrono_literals;
-    const auto deadline = std::chrono::steady_clock::now() + 30s;
+    // A slow runner renders slowly but steadily, so only a gap between two frames counts as a stall.
+    constexpr auto kStallTimeout = 30s;
+    auto deadline = std::chrono::steady_clock::now() + kStallTimeout;
     std::uint64_t last = obs_get_video_frame_time();
     int seen = 0;
     while (seen < frames && std::chrono::steady_clock::now() < deadline)
@@ -249,6 +254,7 @@ auto waitFrames(int frames) -> bool
         {
             last = now;
             ++seen;
+            deadline = std::chrono::steady_clock::now() + kStallTimeout;
         }
     }
     return seen >= frames;
@@ -383,13 +389,13 @@ auto backgroundIsRemoved(const Image &image) -> bool
 namespace
 {
 
-/// Waits for the video thread to apply a change, and fails the test case when it renders too slowly
-/// for the change to have taken effect.
+/// Waits for the video thread to apply a change, and stops the test case when the video thread stalls
+/// before the change can have taken effect, since every later check would run on stale output.
 void settle(int frames)
 {
     if (!waitFrames(frames))
     {
-        FAIL_CHECK("The video thread rendered fewer than " << frames << " frames in 30 seconds");
+        FAIL("The video thread stalled for 30 seconds before rendering " << frames << " frames");
     }
 }
 

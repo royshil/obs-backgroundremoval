@@ -30,7 +30,7 @@ Feature: Disabled filter
   @SP-01012.3
   Scenario: A disabled filter follows changes
     Given the Background Removal filter is disabled
-    When "v2_PipelineId" is set to 17
+    When "v2_PipelineId" is set to 5318912
     Then the plugin logs "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (1280x720)"
     And the source size is 1280 x 720
     When the Background Removal filter is enabled
