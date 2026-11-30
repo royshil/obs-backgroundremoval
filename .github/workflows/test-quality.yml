@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Test quality (Ubuntu)
+
+on:
+  workflow_call:
+    inputs:
+      prod:
+        description: Builds with the defaults of a production build.
+        required: true
+        type: boolean
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  # The quality test cases of docs/specs/SP-03xxx, on the GitHub-hosted ubuntu-26.04 runner itself and
+  # not in a container, with libobs and OBS Studio from Ubuntu. See SP-03000.
+  resolute:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Install dependencies (Ubuntu)
+        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        run: |
+          sudo apt-get update && sudo apt-get -y --no-install-recommends install \
+            build-essential \
+            ca-certificates \
+            cmake \
+            file \
+            git \
+            libcurl4-openssl-dev \
+            libobs-dev \
+            obs-studio \
+            qt6-base-dev \
+            xauth \
+            xvfb
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure (Ubuntu)
+        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        env:
+          PROD: ${{ inputs.prod && 'ON' || 'OFF' }}
+        run: |
+          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+            "-DPROD=${PROD:?}" \
+            "-DENABLE_UPDATE_CHECKER=ON"
+
+      - name: Build (Ubuntu)
+        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        run: cmake --build build --config RelWithDebInfo --parallel
+
+      - name: Test quality (Ubuntu)
+        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        run: xvfb-run -a ctest --test-dir build --output-on-failure -L quality --no-tests=error

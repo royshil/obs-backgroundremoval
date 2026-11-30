@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-@SP-01018
+@SP-03006
 Feature: Kept pixels
   The filter keeps the foreground as it is and only cuts the background away.
 
@@ -12,6 +12,6 @@ Feature: Kept pixels
     And the source has the Background Removal filter only, with default settings
     And the source is shown in the program output, so it is active and showing
 
-  @SP-01018.1
+  @SP-03006.1
   Scenario: Kept pixels are unchanged
     Then every opaque pixel of the source has the color of the unfiltered image, within 1

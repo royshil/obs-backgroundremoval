@@ -84,6 +84,13 @@ jobs:
       prod: false
       release-build: false
 
+  test-quality:
+    uses: ./.github/workflows/test-quality.yml
+    permissions:
+      contents: read
+    with:
+      prod: false
+
   accept-pr-check:
     if: always()
     needs:
@@ -94,6 +101,7 @@ jobs:
       - build-ubuntu-amd64
       - build-ubuntu-arm64
       - build-windows-x64
+      - test-quality
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}

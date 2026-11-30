@@ -28,8 +28,6 @@
 - [SP-01000: Plugin unit test cases](SP-01000_plugin-unit-test-cases.md)
 - [SP-01002: Dual filter kernel](SP-01002_bgrm-dual-filter-kernel.feature)
 - [SP-01003: Blur variance](SP-01003_bgrm-blur-variance.feature)
-- [SP-01004: Mask refinement](SP-01004_bgrm-mask-refinement.feature)
-- [SP-01005: MediaPipe Selfie Segmenter inference](SP-01005_bgrm-mpls-inference.feature)
 - [SP-01006: Output size](SP-01006_bgrm-output-size.feature)
 - [SP-01007: Odd source size](SP-01007_bgrm-odd-source-size.feature)
 - [SP-01008: Preceding scale filter](SP-01008_bgrm-preceding-scale-filter.feature)
@@ -40,10 +38,6 @@
 - [SP-01013: Shown outside the program output](SP-01013_bgrm-shown-outside-program.feature)
 - [SP-01014: Unknown pipeline](SP-01014_bgrm-unknown-pipeline.feature)
 - [SP-01015: Repeated pipeline selection changes](SP-01015_bgrm-repeated-pipeline-selection-changes.feature)
-- [SP-01016: Blur strength](SP-01016_bgrm-blur-strength.feature)
-- [SP-01017: Blur focus ratio](SP-01017_bgrm-blur-focus-ratio.feature)
-- [SP-01018: Kept pixels](SP-01018_bgrm-kept-pixels.feature)
-- [SP-01020: Translucent source](SP-01020_bgrm-translucent-source.feature)
 - [SP-01021: Semantic version](SP-01021_pg-semver.feature)
 
 ## Plugin user scenario cases
@@ -55,3 +49,9 @@
 
 - [SP-03000: Plugin performance test cases](SP-03000_plugin-performance-test-cases.md)
 - [SP-03001: Rendering does not stall](SP-03001_bgrm-rendering-does-not-stall.feature)
+- [SP-03002: Mask refinement](SP-03002_bgrm-mask-refinement.feature)
+- [SP-03003: MediaPipe Selfie Segmenter inference](SP-03003_bgrm-mpls-inference.feature)
+- [SP-03004: Blur strength](SP-03004_bgrm-blur-strength.feature)
+- [SP-03005: Blur focus ratio](SP-03005_bgrm-blur-focus-ratio.feature)
+- [SP-03006: Kept pixels](SP-03006_bgrm-kept-pixels.feature)
+- [SP-03007: Translucent source](SP-03007_bgrm-translucent-source.feature)

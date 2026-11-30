@@ -131,3 +131,10 @@ jobs:
     with:
       prod: true
       release-build: ${{ inputs.release-build || false }}
+
+  test-quality:
+    uses: ./.github/workflows/test-quality.yml
+    permissions:
+      contents: read
+    with:
+      prod: true

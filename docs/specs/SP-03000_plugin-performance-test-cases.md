@@ -10,12 +10,17 @@ Draft. The shape of this category is not settled yet.
 
 ## Purpose
 
-Performance test cases pin down how fast the plugin must render for OBS Studio to keep its frame
-rate: that changing settings or adding filters does not stall the video thread of libobs, and other
-limits on time.
+Performance test cases pin down how well the plugin does its work, in two kinds:
 
-Behavior that a program can check without regard to speed, such as settings, filter chains, sizes,
-rendered output, and log lines, belongs to the unit test cases of SP-01000, not here.
+- **Speed** cases pin down how fast the plugin must render for OBS Studio to keep its frame rate:
+  that changing settings or adding filters does not stall the video thread of libobs, and other
+  limits on time.
+- **Quality** cases pin down how good the output of the filter is: the mask, the inference and the
+  blur, checked pixel by pixel against references, models and tolerances.
+
+Behavior that a program can check without regard to speed or quality, such as settings, filter
+chains, sizes, and log lines, belongs to the unit test cases of SP-01000, not here. Those cases run
+on every platform, so that each build shows the plugin working in libobs there.
 
 ## How they are tested
 
@@ -23,8 +28,15 @@ The cases are tested with doctest, the same way as the unit test cases: libobs i
 and the plugin and the OBS Studio modules the cases use are loaded. A test names the case it
 implements by its tag, such as `SP-03001.1`, so that each scenario maps to a test case.
 
-The cases need a hardware GPU. CI runners have none and render in software, which cannot keep the
-frame rate, so CI does not run these cases; they are run on a machine with a hardware GPU.
+CTest labels the speed cases `performance` and the quality cases `quality`.
+
+The speed cases need a hardware GPU. CI runners have none and render in software, which cannot
+keep the frame rate, so CI does not run these cases; they are run on a machine with a hardware GPU.
+
+The quality of the output depends on the shaders and on the graphics backend of libobs, not on the
+platform, so CI checks it in one place only: a job of its own on the GitHub-hosted `ubuntu-26.04`
+runner, directly on the runner and not in a container, with libobs and OBS Studio from Ubuntu. The
+other jobs of CI leave the quality cases out.
 
 ## What to write
 
@@ -34,9 +46,10 @@ frame rate, so CI does not run these cases; they are run on a machine with a har
   abbreviations are used in spec file names only.
 - Tag the feature with its number (`@SP-03xxx`) and each scenario with a sub-number
   (`@SP-03xxx.1`).
-- Limits stated exactly, such as a number of skipped frames, so that a doctest assertion can check
-  them. Settings are named by their keys, such as `"v2_PipelineId"`.
+- Limits stated exactly, such as a number of skipped frames or a tolerance on pixel values, so that
+  a doctest assertion can check them. Settings are named by their keys, such as `"v2_PipelineId"`.
 - The design principle a case verifies, if any.
 
-The cases hold on all platforms with a hardware GPU; platform-specific ways to run them belong to
-the tests, not here.
+The speed cases hold on all platforms with a hardware GPU. The quality cases hold on all platforms,
+though CI checks them only where described above; platform-specific ways to run them belong to the
+tests, not here.

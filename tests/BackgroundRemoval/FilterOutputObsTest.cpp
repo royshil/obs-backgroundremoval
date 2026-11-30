@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SP-01016 to SP-01020: the rendered output of the filter and its settings, running in
+// SP-03004 to SP-03007: the rendered output of the filter and its settings, running in
 // libobs.
 
 #include <doctest.h>
@@ -132,9 +132,9 @@ auto translucentWith(const std::string &settingsJson) -> Image
 
 } // namespace
 
-// MARK: SP-01016 Blur strength
+// MARK: SP-03004 Blur strength
 
-TEST_CASE("SP-01016.1 Strength 0 leaves the frame sharp")
+TEST_CASE("SP-03004.1 Strength 0 leaves the frame sharp")
 {
     const Image unfiltered = captureUnfiltered(kPortrait);
     const Image output = outputWith(blurSettings(0.0, -100));
@@ -142,12 +142,12 @@ TEST_CASE("SP-01016.1 Strength 0 leaves the frame sharp")
     CHECK(maxDifference(output, unfiltered) <= 1);
 }
 
-TEST_CASE("SP-01016.2 The output is opaque")
+TEST_CASE("SP-03004.2 The output is opaque")
 {
     CHECK(opaqueShare(outputWith(blurSettings(8.0, -100))) == 1.0);
 }
 
-TEST_CASE("SP-01016.3 More strength blurs the background more")
+TEST_CASE("SP-03004.3 More strength blurs the background more")
 {
     const Reference reference = makeReference();
     double previous = -1.0;
@@ -163,7 +163,7 @@ TEST_CASE("SP-01016.3 More strength blurs the background more")
     }
 }
 
-TEST_CASE("SP-01016.4 Strength is continuous where the pyramid gains a level")
+TEST_CASE("SP-03004.4 Strength is continuous where the pyramid gains a level")
 {
     const double step = meanChange(outputWith(blurSettings(4.0, -100)), outputWith(blurSettings(4.1, -100)));
     CAPTURE(step);
@@ -178,9 +178,9 @@ TEST_CASE("SP-01016.4 Strength is continuous where the pyramid gains a level")
     }
 }
 
-// MARK: SP-01017 Blur focus point
+// MARK: SP-03005 Blur focus point
 
-TEST_CASE("SP-01017.1 Focus on the person")
+TEST_CASE("SP-03005.1 Focus on the person")
 {
     const Reference reference = makeReference();
     const Image output = outputWith(blurSettings(8.0, -100));
@@ -188,7 +188,7 @@ TEST_CASE("SP-01017.1 Focus on the person")
     CHECK(meanChange(output, reference.unfiltered, reference.background) > 3.0);
 }
 
-TEST_CASE("SP-01017.2 Focus on the background")
+TEST_CASE("SP-03005.2 Focus on the background")
 {
     const Reference reference = makeReference();
     const Image output = outputWith(blurSettings(8.0, 100));
@@ -196,7 +196,7 @@ TEST_CASE("SP-01017.2 Focus on the background")
     CHECK(meanChange(output, reference.unfiltered, reference.person) > 3.0);
 }
 
-TEST_CASE("SP-01017.3 Moving the focus moves the sharpness")
+TEST_CASE("SP-03005.3 Moving the focus moves the sharpness")
 {
     const Reference reference = makeReference();
     double previousPerson = -1.0;
@@ -214,7 +214,7 @@ TEST_CASE("SP-01017.3 Moving the focus moves the sharpness")
     }
 }
 
-TEST_CASE("SP-01017.4 At the balance point the outline is blurred like the rest")
+TEST_CASE("SP-03005.4 At the balance point the outline is blurred like the rest")
 {
     const Reference reference = makeReference();
     const Image output = outputWith(blurSettings(8.0, 0));
@@ -235,9 +235,9 @@ TEST_CASE("SP-01017.4 At the balance point the outline is blurred like the rest"
     CHECK(atOutline > std::max(person, background));
 }
 
-// MARK: SP-01018 Kept pixels
+// MARK: SP-03006 Kept pixels
 
-TEST_CASE("SP-01018.1 Kept pixels are unchanged")
+TEST_CASE("SP-03006.1 Kept pixels are unchanged")
 {
     const Image unfiltered = captureUnfiltered(kPortrait);
     const Image output = outputWith("{}");
@@ -257,9 +257,9 @@ TEST_CASE("SP-01018.1 Kept pixels are unchanged")
     CHECK(worst <= 1);
 }
 
-// MARK: SP-01020 Translucent source
+// MARK: SP-03007 Translucent source
 
-TEST_CASE("SP-01020.1 Kept pixels keep their color and transparency")
+TEST_CASE("SP-03007.1 Kept pixels keep their color and transparency")
 {
     const Image source = translucentSource();
     const Image output = translucentWith("{}");
@@ -283,14 +283,14 @@ TEST_CASE("SP-01020.1 Kept pixels keep their color and transparency")
     CHECK(worst <= 2);
 }
 
-TEST_CASE("SP-01020.2 Blur strength 0 leaves the source as it is")
+TEST_CASE("SP-03007.2 Blur strength 0 leaves the source as it is")
 {
     const Image source = translucentSource();
     const Image output = translucentWith(blurSettings(0.0, -100));
     CHECK(maxDifference(output, source) <= 2);
 }
 
-TEST_CASE("SP-01020.3 The blur keeps the transparency")
+TEST_CASE("SP-03007.3 The blur keeps the transparency")
 {
     const Image source = translucentSource();
     const Image output = translucentWith(blurSettings(8.0, -100));

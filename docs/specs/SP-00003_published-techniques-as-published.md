@@ -39,11 +39,11 @@ against its description. A variation would need its own verification and has nei
    of the compositor's GPU time at 3840 x 2160, and stopping deeper saved under 5% more. On the
    portrait test image the result differs from the full upsampling by at most 3 in the 99th
    percentile at strength 8 and above, and a light blur comes out lighter. The variation is
-   checked through the cases of the blur, SP-01016 and SP-01017.
+   checked through the cases of the blur, SP-03004 and SP-03005.
 
 ## Verified by
 
 - SP-01002: Dual filter kernel
-- SP-01004: Mask refinement
-- SP-01016: Blur strength
-- SP-01017: Blur focus ratio
+- SP-03002: Mask refinement
+- SP-03004: Blur strength
+- SP-03005: Blur focus ratio

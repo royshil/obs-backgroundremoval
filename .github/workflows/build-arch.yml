@@ -75,7 +75,7 @@ jobs:
       - name: Run unit tests (Arch)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
-        run: xvfb-run -a ctest --test-dir build --output-on-failure -LE performance
+        run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
 
       - name: Install (Arch)
         shell: /bin/sh -eu {0}
