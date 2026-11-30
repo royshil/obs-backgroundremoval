@@ -46,6 +46,7 @@ its translator, and the plugin does not depend on which version fixes it.
 
 ## Verified by
 
+- SP-01022: Background image pipeline
 - SP-03003: MediaPipe Selfie Segmenter inference
 - SP-03004: Blur strength
 - SP-03005: Blur focus ratio

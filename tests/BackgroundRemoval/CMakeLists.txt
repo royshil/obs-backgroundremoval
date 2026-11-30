@@ -115,6 +115,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         BackgroundRemovalObsTest
         ObsTestMain.cpp
         ObsHarness.cpp
+        BackgroundImageObsTest.cpp
         FilterSizeObsTest.cpp
         FilterOutputObsTest.cpp
         InferenceObsTest.cpp
@@ -162,6 +163,12 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01014.1
         SP-01014.2
         SP-01015.1
+        SP-01022.1
+        SP-01022.2
+        SP-01022.3
+        SP-01022.4
+        SP-01022.5
+        SP-01022.6
     )
     add_spec_tests(BackgroundRemovalObsTest ${OBS_SPEC_CASES})
     set_tests_properties(${OBS_SPEC_CASES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)

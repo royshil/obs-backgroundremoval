@@ -41,7 +41,7 @@ TEST_CASE("SP-03001.1 Changing the pipeline selection does not stall rendering")
     {
         CAPTURE(change);
         const std::uint32_t laggedBefore = obs_get_lagged_frames();
-        scene.update(scene.backgroundRemoval(), pipelineId(change % 2 == 0 ? 17 : 0));
+        scene.update(scene.backgroundRemoval(), pipelineId(change % 2 == 0 ? 5318912 : 0));
         CHECK(waitFrames(5));
         CHECK(obs_get_lagged_frames() - laggedBefore <= 1);
     }

@@ -116,6 +116,16 @@ void FilterContext::readSettings(obs_data_t *settings) noexcept
     blurBgEnabled_.store(obs_data_get_bool(settings, "v2_BlurBg"));
     blurBgStrength_.store(obs_data_get_double(settings, "v2_BlurBg_Factor"));
     blurBgFocusRatio_.store(obs_data_get_double(settings, "v2_BlurBg_FocusRatio"));
+    try
+    {
+        const char *const backgroundImagePath = obs_data_get_string(settings, "v2_BackgroundImagePath");
+        const std::lock_guard lock(backgroundImagePathMutex_);
+        backgroundImagePath_ = backgroundImagePath ? backgroundImagePath : "";
+    }
+    catch (const std::exception &exception)
+    {
+        obs_log(LOG_ERROR, "Failed to read the background image path: %s", exception.what());
+    }
 }
 
 void FilterContext::applySettings(IRenderingPipeline &pipeline) const noexcept
@@ -131,6 +141,7 @@ void FilterContext::getDefaults(obs_data_t *settings) noexcept
     obs_data_set_default_bool(settings, "v2_BlurBg", false);
     obs_data_set_default_double(settings, "v2_BlurBg_Factor", 4.0);
     obs_data_set_default_int(settings, "v2_BlurBg_FocusRatio", -100);
+    obs_data_set_default_string(settings, "v2_BackgroundImagePath", "");
 }
 
 std::string FilterContext::getVersionNotice()
@@ -190,9 +201,22 @@ obs_properties_t *FilterContext::getProperties(void *data) noexcept
                                                              OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
     obs_property_list_add_int(pipeline, obs_module_text("Auto"), kAutoPipelineId);
     obs_property_list_add_int(pipeline, obs_module_text("MediaPipe (Landscape) - Default GPU"), kMPLSPipelineId);
+    obs_property_list_add_int(pipeline, obs_module_text("Background Image Only"), kBackgroundImagePipelineId);
     obs_property_set_long_description(
         pipeline,
         obs_module_text("Auto selects the recommended pipeline. Select a specific pipeline to use it explicitly."));
+
+    // The image formats of the OBS Studio image source.
+    obs_property_t *const backgroundImage =
+        obs_properties_add_path(pGeneral, "v2_BackgroundImagePath", obs_module_text("Background Image"), OBS_PATH_FILE,
+#ifdef _WIN32
+                                "All formats (*.bmp *.tga *.png *.jpeg *.jpg *.jxr *.gif *.psd *.webp)",
+#else
+                                "All formats (*.bmp *.tga *.png *.jpeg *.jpg *.gif *.psd *.webp)",
+#endif
+                                nullptr);
+    obs_property_set_long_description(backgroundImage,
+                                      obs_module_text("The image that the Background Image Only pipeline draws."));
 
     // MARK: - Blur Background Properties
 
@@ -258,15 +282,29 @@ void FilterContext::tick() noexcept
     {
         return;
     }
-    const PipelineKey key{
+    PipelineKey key{
         .pipelineId = pipelineId_.load(),
         .sourceWidth = obs_source_get_base_width(target),
         .sourceHeight = obs_source_get_base_height(target),
+        .backgroundImagePath = {},
     };
     if (key.sourceWidth == 0 || key.sourceHeight == 0)
     {
         resetPipeline();
         return;
+    }
+    if (key.pipelineId == kBackgroundImagePipelineId)
+    {
+        try
+        {
+            const std::lock_guard lock(backgroundImagePathMutex_);
+            key.backgroundImagePath = backgroundImagePath_;
+        }
+        catch (const std::exception &exception)
+        {
+            obs_log(LOG_ERROR, "Failed to read the background image path: %s", exception.what());
+            return;
+        }
     }
     if (pipelineKey_ == key)
     {
@@ -278,7 +316,8 @@ void FilterContext::tick() noexcept
     pipeline_.reset();
     try
     {
-        pipeline_ = createRenderingPipeline(key.pipelineId, source_, key.sourceWidth, key.sourceHeight);
+        pipeline_ = createRenderingPipeline(key.pipelineId, source_, key.sourceWidth, key.sourceHeight,
+                                            key.backgroundImagePath);
     }
     catch (const std::exception &exception)
     {

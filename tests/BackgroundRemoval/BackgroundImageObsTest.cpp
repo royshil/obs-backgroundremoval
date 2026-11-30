@@ -1,0 +1,178 @@
+// SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// SP-01022: the background image pipeline, running in libobs.
+
+#include <doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include "ObsHarness.hpp"
+
+using namespace ObsHarness;
+
+namespace
+{
+
+const std::string kPortrait = testDataFile("portrait-umireon.jpg");
+const std::string kQuadrants = testDataFile("quadrants-1280x720.png");
+const std::string kSquareQuadrants = testDataFile("quadrants-640x640.png");
+
+/// A JSON string literal of the text.
+auto jsonString(const std::string &text) -> std::string
+{
+    std::string json = "\"";
+    for (const char character : text)
+    {
+        if (character == '"' || character == '\\')
+        {
+            json += '\\';
+        }
+        json += character;
+    }
+    return json + "\"";
+}
+
+auto imagePath(const std::string &path) -> std::string
+{
+    return R"({"v2_BackgroundImagePath": )" + jsonString(path) + "}";
+}
+
+auto backgroundImage(const std::string &path = kQuadrants) -> FilterSpec
+{
+    return {kBackgroundRemovalId, R"({"v2_PipelineId": 5321216, "v2_BackgroundImagePath": )" + jsonString(path) + "}"};
+}
+
+auto createdLine(std::uint32_t width, std::uint32_t height) -> std::string
+{
+    return "[obs-backgroundremoval] Creating the background image pipeline (" + std::to_string(width) + "x" +
+           std::to_string(height) + ")";
+}
+
+auto loggedLoadFailure() -> bool
+{
+    const auto lines = logLines();
+    return std::ranges::any_of(
+        lines, [](const std::string &line) { return line.find("background image could not be loaded") != line.npos; });
+}
+
+/// Whether the pixel is opaque and within 2 of the color in each channel.
+auto pixelIs(const Image &image, std::uint32_t x, std::uint32_t y, const std::array<int, 3> &color) -> bool
+{
+    const std::size_t offset = (static_cast<std::size_t>(y) * image.width + x) * 4;
+    for (std::size_t channel = 0; channel < 3; ++channel)
+    {
+        if (std::abs(image.rgba[offset + channel] - color[channel]) > 2)
+        {
+            return false;
+        }
+    }
+    return image.rgba[offset + 3] == 255;
+}
+
+/// The pixel at the center of each quadrant has the color of that quadrant of the test images.
+auto showsQuadrants(const Image &image) -> bool
+{
+    const std::uint32_t left = image.width / 4;
+    const std::uint32_t right = image.width * 3 / 4;
+    const std::uint32_t top = image.height / 4;
+    const std::uint32_t bottom = image.height * 3 / 4;
+    return image.width > 0 && image.height > 0 && pixelIs(image, left, top, {255, 0, 0}) &&
+           pixelIs(image, right, top, {0, 255, 0}) && pixelIs(image, left, bottom, {0, 0, 255}) &&
+           pixelIs(image, right, bottom, {255, 255, 255});
+}
+
+auto nothingDrawn(const Image &image) -> bool
+{
+    for (std::size_t index = 0; index < image.pixelCount(); ++index)
+    {
+        if (image.rgba[index * 4 + 3] != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+// MARK: SP-01022 Background image pipeline
+
+TEST_CASE("SP-01022.1 The image is drawn at the size of the target")
+{
+    const Scene scene(kPortrait, {backgroundImage()});
+    CHECK(scene.width() == 1280);
+    CHECK(scene.height() == 720);
+    CHECK(countLogLines(createdLine(1280, 720)) >= 1);
+    CHECK(showsQuadrants(scene.capture()));
+}
+
+TEST_CASE("SP-01022.2 An image of another shape covers the output")
+{
+    Scene scene(kPortrait, {backgroundImage()});
+    scene.update(scene.backgroundRemoval(), imagePath(kSquareQuadrants));
+    CHECK(scene.width() == 1280);
+    CHECK(scene.height() == 720);
+    const Image image = scene.capture();
+    CHECK(showsQuadrants(image));
+    CHECK(image.alpha(0, 0) == 255);
+    CHECK(image.alpha(image.width - 1, 0) == 255);
+    CHECK(image.alpha(0, image.height - 1) == 255);
+    CHECK(image.alpha(image.width - 1, image.height - 1) == 255);
+}
+
+TEST_CASE("SP-01022.3 The image follows a preceding scale filter")
+{
+    const Scene scene(kPortrait, {{"scale_filter", R"({"resolution": "640x360"})"}, backgroundImage()});
+    CHECK(scene.width() == 640);
+    CHECK(scene.height() == 360);
+    CHECK(countLogLines(createdLine(640, 360)) >= 1);
+    CHECK(showsQuadrants(scene.capture()));
+}
+
+TEST_CASE("SP-01022.4 An image that cannot be loaded draws nothing")
+{
+    const std::filesystem::path textFile =
+        std::filesystem::temp_directory_path() /
+        ("obs-backgroundremoval-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+         ".png");
+    std::ofstream(textFile) << "This is not an image.\n";
+
+    for (const std::string &path : {std::string(), testDataFile("does-not-exist.png"), textFile.string()})
+    {
+        CAPTURE(path);
+        Scene scene(kPortrait, {backgroundImage()});
+        clearLog();
+        scene.update(scene.backgroundRemoval(), imagePath(path));
+        CHECK(scene.width() == 0);
+        CHECK(scene.height() == 0);
+        CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
+        CHECK(loggedLoadFailure());
+    }
+
+    std::filesystem::remove(textFile);
+}
+
+TEST_CASE("SP-01022.5 Changing the image recreates the pipeline")
+{
+    Scene scene(kPortrait, {backgroundImage()});
+    clearLog();
+    scene.update(scene.backgroundRemoval(), imagePath(kSquareQuadrants));
+    CHECK(countLogLines(createdLine(1280, 720)) == 1);
+    CHECK(showsQuadrants(scene.capture()));
+}
+
+TEST_CASE("SP-01022.6 The blur settings have no effect")
+{
+    Scene scene(kPortrait, {backgroundImage()});
+    scene.update(scene.backgroundRemoval(), R"({"v2_BlurBg": true, "v2_BlurBg_Factor": 20})");
+    CHECK(showsQuadrants(scene.capture()));
+}

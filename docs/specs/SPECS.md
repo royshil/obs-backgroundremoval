@@ -16,6 +16,10 @@
 - [SP-00005: Effect parameters in the loop body](SP-00005_effect-parameters-in-loop-body.md)
 - [SP-00006: Vendored files record their upstream](SP-00006_vendored-files-record-their-upstream.md)
 - [SP-00007: Shader forms that every renderer translates alike](SP-00007_shader-forms-every-renderer-translates-alike.md)
+- [SP-00008: Pipeline IDs are assigned by date](SP-00008_pipeline-ids-by-date.md)
+- [SP-00009: The MediaPipe pipeline, which Auto selects](SP-00009_mediapipe-pipeline-and-auto.md)
+- [SP-00010: The background image pipeline](SP-00010_background-image-pipeline.md)
+- [SP-00011: Settings keys start with v2_ and keep their meaning](SP-00011_settings-keys-v2.md)
 - [SP-00012: Standard library features available at the minimum targets](SP-00012_standard-library-at-the-minimum-targets.md)
 - [SP-00013: A C module over a C++ static library](SP-00013_c-module-over-cpp-static-library.md)
 - [SP-00014: Module entry points and locale strings](SP-00014_module-entry-points-and-locale.md)
@@ -41,6 +45,7 @@
 - [SP-01014: Unknown pipeline](SP-01014_bgrm-unknown-pipeline.feature)
 - [SP-01015: Repeated pipeline selection changes](SP-01015_bgrm-repeated-pipeline-selection-changes.feature)
 - [SP-01021: Semantic version](SP-01021_pg-semver.feature)
+- [SP-01022: Background image pipeline](SP-01022_bgrm-background-image-pipeline.feature)
 
 ## Plugin user scenario cases
 

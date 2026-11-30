@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -70,6 +71,8 @@ class FilterContext final
         std::int64_t pipelineId = 0;
         std::uint32_t sourceWidth = 0;
         std::uint32_t sourceHeight = 0;
+        /// The image of the background image pipeline, empty for the other pipelines.
+        std::string backgroundImagePath;
         auto operator==(const PipelineKey &) const -> bool = default;
     };
 
@@ -91,6 +94,9 @@ class FilterContext final
     std::atomic<bool> blurBgEnabled_{false};
     std::atomic<double> blurBgStrength_{4.0};
     std::atomic<double> blurBgFocusRatio_{-100.0};
+    // Written by update() on the UI thread, read on the graphics thread.
+    mutable std::mutex backgroundImagePathMutex_;
+    std::string backgroundImagePath_;
 
     // Graphics thread only: video_tick and video_render both run there.
     std::unique_ptr<IRenderingPipeline> pipeline_;

@@ -16,5 +16,5 @@ Feature: Repeated pipeline selection changes
 
   @SP-01015.1
   Scenario: Changing the pipeline selection recreates the pipeline
-    When "v2_PipelineId" is changed 10 times, alternating between 17 and 0
+    When "v2_PipelineId" is changed 10 times, alternating between 5318912 and 0
     Then the plugin logs a pipeline creation 10 times
