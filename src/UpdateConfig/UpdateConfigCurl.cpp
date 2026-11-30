@@ -2,28 +2,22 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// curl/curl.h includes windows.h on Windows, whose min and max macros break std::numeric_limits.
+#define NOMINMAX
+
 #include "UpdateConfig.hpp"
 
 #include <atomic>
 #include <limits>
 #include <mutex>
+#include <thread>
 #include <vector>
 
 #include <curl/curl.h>
 
 #include <obs-module.h>
 
-#ifdef __APPLE__
-#include <jthread.hpp>
-using jthread = josuttis::jthread;
-#else
-#include <thread>
-using jthread = std::jthread;
-#endif
-
-#ifndef OBS_LOG_HEADER
-#define OBS_LOG_HEADER ""
-#endif
+#include <plugin-support.h>
 
 namespace UpdateConfig
 {
@@ -61,7 +55,7 @@ class CurlLatestVersionClient final : public LatestVersionClient
         {
             if (result != CURLE_OK)
             {
-                blog(LOG_ERROR, OBS_LOG_HEADER "Failed to initialize libcurl: %s", curl_easy_strerror(result));
+                obs_log(LOG_ERROR, "Failed to initialize libcurl: %s", curl_easy_strerror(result));
             }
         }
 
@@ -80,9 +74,14 @@ class CurlLatestVersionClient final : public LatestVersionClient
     bool responseReady_{false};
     std::mutex fetchThreadMutex_;
     std::atomic_bool fetchInProgress_{false};
-    std::optional<jthread> fetchThread_;
+    std::optional<std::thread> fetchThread_;
 
-    ~CurlLatestVersionClient() override = default;
+    // A std::thread that is still joinable when it is destroyed terminates the process, so the fetch
+    // thread is joined before anything else of the client is destroyed.
+    ~CurlLatestVersionClient() override
+    {
+        joinFetchThread();
+    }
 
     void fetchAsync(std::string url, std::string userAgent) override
     {
@@ -92,7 +91,7 @@ class CurlLatestVersionClient final : public LatestVersionClient
             return;
         }
 
-        fetchThread_.reset();
+        joinFetchThread();
         {
             std::lock_guard responseLock(responseMutex_);
             responseReady_ = false;
@@ -139,7 +138,7 @@ class CurlLatestVersionClient final : public LatestVersionClient
     void reset() noexcept override
     {
         std::lock_guard fetchLock(fetchThreadMutex_);
-        fetchThread_.reset();
+        joinFetchThread();
 
         std::lock_guard responseLock(responseMutex_);
         responseReady_ = false;
@@ -147,6 +146,16 @@ class CurlLatestVersionClient final : public LatestVersionClient
     }
 
   private:
+    // Waits for the fetch thread to finish, as std::jthread would when it is destroyed.
+    void joinFetchThread() noexcept
+    {
+        if (fetchThread_ && fetchThread_->joinable())
+        {
+            fetchThread_->join();
+        }
+        fetchThread_.reset();
+    }
+
     void fetch(std::string url, std::string userAgent) noexcept
     {
         struct FetchCompletion final
@@ -166,7 +175,7 @@ class CurlLatestVersionClient final : public LatestVersionClient
         CURL *curl = curl_easy_init();
         if (!curl)
         {
-            blog(LOG_WARNING, OBS_LOG_HEADER "Failed to create cURL easy handle");
+            obs_log(LOG_WARNING, "Failed to create cURL easy handle");
             return;
         }
         std::unique_ptr<CURL, void (*)(CURL *)> curl_(curl, &curl_easy_cleanup);
@@ -185,8 +194,7 @@ class CurlLatestVersionClient final : public LatestVersionClient
         const CURLcode performResult = curl_easy_perform(curl);
         if (performResult != CURLE_OK)
         {
-            blog(LOG_WARNING, OBS_LOG_HEADER "Failed to fetch latest-version.txt: %s",
-                 curl_easy_strerror(performResult));
+            obs_log(LOG_WARNING, "Failed to fetch latest-version.txt: %s", curl_easy_strerror(performResult));
             return;
         }
 
@@ -194,12 +202,11 @@ class CurlLatestVersionClient final : public LatestVersionClient
         const CURLcode infoResult = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
         if (infoResult != CURLE_OK)
         {
-            blog(LOG_WARNING, OBS_LOG_HEADER "Failed to get update-check HTTP status: %s",
-                 curl_easy_strerror(infoResult));
+            obs_log(LOG_WARNING, "Failed to get update-check HTTP status: %s", curl_easy_strerror(infoResult));
         }
         else if (statusCode / 100 != 2)
         {
-            blog(LOG_WARNING, OBS_LOG_HEADER "latest-version.txt request returned HTTP status %ld", statusCode);
+            obs_log(LOG_WARNING, "latest-version.txt request returned HTTP status %ld", statusCode);
         }
         else
         {

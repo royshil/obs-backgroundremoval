@@ -15,6 +15,10 @@
 - [SP-00004: Focal blur model](SP-00004_focal-blur-model.md)
 - [SP-00005: Effect parameters in the loop body](SP-00005_effect-parameters-in-loop-body.md)
 - [SP-00006: Vendored files record their upstream](SP-00006_vendored-files-record-their-upstream.md)
+- [SP-00012: Standard library features available at the minimum targets](SP-00012_standard-library-at-the-minimum-targets.md)
+- [SP-00013: A C module over a C++ static library](SP-00013_c-module-over-cpp-static-library.md)
+- [SP-00014: Module entry points and locale strings](SP-00014_module-entry-points-and-locale.md)
+- [SP-00016: Legal texts are carried byte for byte](SP-00016_legal-texts-byte-for-byte.md)
 
 ## Plugin unit test cases
 
