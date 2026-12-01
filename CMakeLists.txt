@@ -152,8 +152,10 @@ set_target_properties(
 )
 
 # Only the latest-version fetch needs the network and libcurl. Without the update checker, src/PluginGlobal/PluginLoader.cpp
-# leaves the fetch out through PLUGIN_ENABLE_UPDATE_CHECKER.
+# leaves the fetch out through PLUGIN_ENABLE_UPDATE_CHECKER, and src/PluginGlobal/PluginVersion+UpdateChecker.cpp is not
+# built.
 if(ENABLE_UPDATE_CHECKER)
+    target_sources(${CMAKE_PROJECT_NAME}_pluginlibs PRIVATE src/PluginGlobal/PluginVersion+UpdateChecker.cpp)
     target_link_libraries(${CMAKE_PROJECT_NAME}_pluginlibs PUBLIC CURL::libcurl)
 endif()
 

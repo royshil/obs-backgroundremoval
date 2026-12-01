@@ -4,6 +4,7 @@
 
 #include "FilterContext.hpp"
 
+#include <compare>
 #include <exception>
 #include <new>
 #include <optional>
@@ -14,7 +15,7 @@
 #include <obs-module.h>
 
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
-#include <PluginGlobal/PluginLoader.h>
+#include <PluginGlobal/PluginVersion.hpp>
 #include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
 #include <plugin-support.h>
@@ -161,20 +162,12 @@ std::string FilterContext::getVersionNotice()
     appendHtmlEscaped(versionNotice, tr(tBackgroundRemoval{}));
     versionNotice += " ";
     appendHtmlEscaped(versionNotice, PLUGIN_VERSION);
-    if (const std::optional<PluginGlobal::SemVer> latestVersion = PluginLoaderGetRemoteLatestVersion())
+    // Nothing is said about updates when either version is not valid, and the comparison is unordered.
+    const auto order = PluginGlobal::currentVersion() <=> PluginGlobal::latestRemoteVersion();
+    if (order < 0 || order >= 0)
     {
-        PluginGlobal::SemVer currentVersion;
-        const bool currentVersionParsed = currentVersion.parse(PLUGIN_VERSION);
-
         versionNotice += " (";
-        if (currentVersionParsed && currentVersion < *latestVersion)
-        {
-            appendHtmlEscaped(versionNotice, tr(tNewVersionAvailable{}));
-        }
-        else
-        {
-            appendHtmlEscaped(versionNotice, tr(tUpToDate{}));
-        }
+        appendHtmlEscaped(versionNotice, order < 0 ? tr(tNewVersionAvailable{}) : tr(tUpToDate{}));
         versionNotice += ")";
     }
     versionNotice += "</a>";
