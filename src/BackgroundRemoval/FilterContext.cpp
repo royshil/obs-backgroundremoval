@@ -5,6 +5,7 @@
 #include "FilterContext.hpp"
 
 #include <exception>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -82,6 +83,10 @@ void *FilterContext::create(obs_data_t *settings, obs_source_t *source) noexcept
     {
         return new FilterContext(settings, source);
     }
+    catch (const std::bad_alloc &)
+    {
+        return nullptr;
+    }
     catch (const std::exception &exception)
     {
         obs_log(LOG_ERROR, "Failed to create FilterContext: %s", exception.what());
@@ -124,6 +129,9 @@ void FilterContext::readSettings(obs_data_t *settings) noexcept
         const char *const backgroundImagePath = obs_data_get_string(settings, "v2_BackgroundImagePath");
         const std::lock_guard lock(backgroundImagePathMutex_);
         backgroundImagePath_ = backgroundImagePath ? backgroundImagePath : "";
+    }
+    catch (const std::bad_alloc &)
+    {
     }
     catch (const std::exception &exception)
     {
@@ -183,6 +191,9 @@ obs_properties_t *FilterContext::getProperties(void *data) noexcept
     {
         std::string versionNotice = getVersionNotice();
         obs_properties_add_text(p, "v2_VersionNotice", versionNotice.c_str(), OBS_TEXT_INFO);
+    }
+    catch (const std::bad_alloc &)
+    {
     }
     catch (const std::exception &exception)
     {
@@ -293,6 +304,10 @@ void FilterContext::tick() noexcept
             const std::lock_guard lock(backgroundImagePathMutex_);
             key.backgroundImagePath = backgroundImagePath_;
         }
+        catch (const std::bad_alloc &)
+        {
+            return;
+        }
         catch (const std::exception &exception)
         {
             obs_log(LOG_ERROR, "Failed to read the background image path: %s", exception.what());
@@ -311,6 +326,9 @@ void FilterContext::tick() noexcept
     {
         pipeline_ = createRenderingPipeline(key.pipelineId, source_, key.sourceWidth, key.sourceHeight,
                                             key.backgroundImagePath);
+    }
+    catch (const std::bad_alloc &)
+    {
     }
     catch (const std::exception &exception)
     {

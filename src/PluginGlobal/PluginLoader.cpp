@@ -161,6 +161,9 @@ void fetchRemoteLatestVersion(CURL *curl) noexcept
         std::lock_guard lock(g_remoteLatestVersionMutex);
         g_remoteLatestVersion = remoteLatestVersion;
     }
+    catch (const std::bad_alloc &)
+    {
+    }
     catch (const std::exception &exception)
     {
         obs_log_warning("Failed to store remote latest version: %s", exception.what());
@@ -206,6 +209,9 @@ void joinStartupThread() noexcept
     {
         std::lock_guard lock(g_startupThreadMutex);
         g_startupThread.reset();
+    }
+    catch (const std::bad_alloc &)
+    {
     }
     catch (const std::exception &exception)
     {
@@ -259,9 +265,8 @@ try
         PluginLoaderFetchRemoteLatestVersionAsync();
     }
 }
-catch (const std::bad_alloc &exception)
+catch (const std::bad_alloc &)
 {
-    obs_crash("runStartupProcedure", "%s", exception.what());
 }
 catch (const std::exception &exception)
 {
@@ -288,9 +293,8 @@ void showStartupDialogHandler(enum obs_frontend_event event, void *) noexcept
             PluginLoaderFetchRemoteLatestVersionAsync();
         }
     }
-    catch (const std::bad_alloc &exception)
+    catch (const std::bad_alloc &)
     {
-        obs_crash("showStartupDialogHandler", "%s", exception.what());
     }
     catch (const std::exception &exception)
     {
@@ -322,9 +326,8 @@ try
 #endif
     }
 }
-catch (const std::bad_alloc &exception)
+catch (const std::bad_alloc &)
 {
-    obs_crash("PluginLoaderFetchRemoteLatestVersionAsync", "%s", exception.what());
 }
 catch (const std::exception &exception)
 {
@@ -353,9 +356,8 @@ try
 {
     setStartupCallbackRegistration(true);
 }
-catch (const std::bad_alloc &exception)
+catch (const std::bad_alloc &)
 {
-    obs_crash("pluginloader_post_load", "%s", exception.what());
 }
 catch (const std::exception &exception)
 {
@@ -373,6 +375,9 @@ void pluginloader_unload(void) noexcept
     try
     {
         setStartupCallbackRegistration(false);
+    }
+    catch (const std::bad_alloc &)
+    {
     }
     catch (const std::exception &exception)
     {
@@ -424,6 +429,10 @@ std::optional<PluginGlobal::SemVer> PluginLoaderGetRemoteLatestVersion() noexcep
     {
         std::lock_guard lock(g_remoteLatestVersionMutex);
         return g_remoteLatestVersion;
+    }
+    catch (const std::bad_alloc &)
+    {
+        return std::nullopt;
     }
     catch (const std::exception &exception)
     {

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -271,6 +272,10 @@ void MPLSPipeline::videoRender() noexcept
 
         infer();
         compositor_.prepare(sourceTexture_.get(), probability_.get(), width, height);
+    }
+    catch (const std::bad_alloc &)
+    {
+        return;
     }
     catch (const std::exception &exception)
     {
