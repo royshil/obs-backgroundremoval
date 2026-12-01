@@ -46,6 +46,7 @@
 - [SP-01015: Repeated pipeline selection changes](SP-01015_bgrm-repeated-pipeline-selection-changes.feature)
 - [SP-01021: Semantic version](SP-01021_pg-semver.feature)
 - [SP-01022: Background image pipeline](SP-01022_bgrm-background-image-pipeline.feature)
+- [SP-01023: Compiled-in locale strings](SP-01023_pl-locale.feature)
 
 ## Plugin user scenario cases
 

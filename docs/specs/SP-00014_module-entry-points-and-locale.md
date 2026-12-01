@@ -12,8 +12,8 @@ platforms: All
 
 The plugin module exports exactly the functions that libobs looks up, and nothing else. Its entry
 points are written out in `src/plugin-main.c` against the libobs module ABI, without
-`obs-module.h`. Its locale strings are read from `data/locale/*.ini` with libobs's own
-`text_lookup`, as `OBS_MODULE_USE_DEFAULT_LOCALE()` does.
+`obs-module.h`. Its locale strings are compiled into the module, so that its signature covers
+them, and no locale files are read.
 
 ## Rationale
 
@@ -34,11 +34,19 @@ The ABI itself is very stable, so writing it out costs little. The names libobs 
 macro bodies and every prototype the plugin needs are the same in the libobs headers vendored from
 August 2024 (version 30.2.3) and in OBS Studio 33.0.3.
 
-For locale strings, the plugin keeps the mechanism that OBS Studio and its translators already
-use: one `.ini` file for each locale, read at run time by libobs's parser in `util/text-lookup.c`.
-Compiling the strings into the module was tried and dropped, because it added a generator and
-tables to keep in step without making the strings any more correct. The parser has rules of its
-own, which the `.ini` files have to follow.
+A `.ini` file under `data/locale` is outside the signature of the release binaries: Authenticode
+covers only the `.dll`, and OBS Studio never verifies the resource seal of a macOS bundle.
+Whoever can edit the file can change what the plugin shows, markup included, since Qt renders
+rich text in `OBS_TEXT_INFO` labels, whose links it opens, and in tooltips from long
+descriptions. Compiling the strings in was dropped once, on 2026-11-26, because it added a
+generator and tables to keep in step with the files. Now the code replaces the files, written by
+hand.
+
+Each key is a named struct, and each locale a class with one pure virtual function per key, so the
+compiler catches a mistyped key or a missing translation, which the `.ini` files showed silently
+as the key or the English text. The text is a member of the struct, not a template argument, so
+that mangled names stay well under the 4096 characters at which MSVC truncates them with warning
+C4503. The strings stay under CC0-1.0, as the `.ini` files were.
 
 ## Requirements
 
@@ -65,16 +73,16 @@ own, which the `.ini` files have to follow.
    `__attribute__((visibility("default")))` with other compilers.
 3. A function that other files of the module call, but that libobs does not look up, is defined
    with `PLUGIN_PRIVATE`, which is `__attribute__((visibility("hidden")))` with GCC and Clang and
-   nothing with MSVC. These are `obs_current_module`, which the `obs_module_file()` and
-   `obs_module_config_path()` macros of the C++ sources call, and `obs_module_text`.
+   nothing with MSVC. The only one is `obs_current_module`, which the `obs_module_file()` and
+   `obs_module_config_path()` macros of the C++ sources call. `obs_module_text` is not defined;
+   the C++ sources take their strings from `PluginLocale::tr`.
 4. Anything used only in its own file is `static` and carries no visibility attribute. GCC reports
    `'visibility' attribute ignored` for a `static` declaration, which `-Werror` turns into a build
    failure.
 5. An `extern` declaration carries no visibility attribute. The definition decides whether a symbol
    is exported.
 6. `src/plugin-main.c` does not include `obs-module.h`. It declares the few libobs items it needs
-   itself: the incomplete types `obs_module_t` and `lookup_t`, `blog`, `obs_module_load_locale`,
-   `text_lookup_getstr` and `text_lookup_destroy`.
+   itself: the incomplete type `obs_module_t` and `blog`.
 7. `obs_module_ver` returns a fixed version, `(30 << 24) | (2 << 16) | 3` for 30.2.3, rather than
    the `LIBOBS_API_VER` of whichever headers the build uses. libobs 33 compares only the major and
    minor versions, and refuses a module that targets a newer libobs than itself, so the value
@@ -97,24 +105,33 @@ own, which the `.ini` files have to follow.
 
 ### Locale strings
 
-11. The locale functions do what `OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")` would:
-    `obs_module_set_locale` replaces the lookup with
-    `obs_module_load_locale(module, "en-US", locale)`, which reads `locale/en-US.ini` and then the
-    file of the given locale over it; `obs_module_free_locale` destroys it;
-    `obs_module_get_string` calls `text_lookup_getstr`; and `obs_module_text` returns the string
-    for a key, or the key itself when there is none.
-12. A key is the English text itself. Code passes it as a string literal to `obs_module_text`, so
-    the key reads as the text that appears in the UI. Keys compare by exact bytes, so their case
-    matters.
-13. `data/locale/en-US.ini` has an entry for every key that the code passes to `obs_module_text`,
-    with the English text as its value, and no other entries. The file of another locale has
-    entries only for keys of `en-US.ini`. A key it leaves out shows the English text.
-14. Each entry is one line, `"key"="value"`, with the key in double quotes, because libobs ends an
-    unquoted key at the first space. The only escapes are `\n`, `\t`, `\r` and `\"`.
-15. Comment lines, the SPDX header among them, start with `#`, the only comment character of
-    libobs's parser. A line that starts with `;` becomes an entry with the key `;`.
-16. `.clang-format` sets `BreakStringLiterals: false`, so that a long key stays one string literal
-    that can be searched for and compared with `en-US.ini`.
+11. `src/PluginLocale/PluginLocale.hpp` declares each key as a struct named for its English text,
+    whose `static constexpr const char *value` is that text, such as `tAuto` for `"Auto"`.
+    `PluginLocale::BaseLocale`, which is `LocaleOf<tBackgroundRemoval, ...>`, lists every key
+    once, with one pure virtual `tr(T)` for each and `getString` to look a key up by its text.
+12. Each locale is a `final` class derived from `BaseLocale`, in a source file of its own, such as
+    `src/PluginLocale/EnUsLocale.cpp`. It is written as `TR(tAuto, "Auto")` lines between
+    `BEGIN_LOCALE(EnUsLocale)` and `END_LOCALE(EnUsLocale)`, which defines
+    `PluginLocale::getEnUsLocale()` returning a constant-initialized object. The macros exist only
+    where `PLUGIN_LOCALE_DEFINE_TR` is defined before `PluginLocale.hpp` is included, which only
+    the source file of a locale does, never a header. With GCC and Clang, the header fails the
+    build when it is then not included directly from a source file.
+13. The build fails for a locale that misses a key, a translation of a key that is not listed, a
+    key listed twice, two keys with the same text, and `PluginLocale::tr` with a key that is not
+    listed.
+14. `obs_module_set_locale`, `obs_module_free_locale` and `obs_module_get_string` delegate to
+    `pluginloader_set_locale`, `pluginloader_free_locale` and `pluginloader_get_string`
+    (SP-00013 Requirement 3). A locale is selected by the exact, case-sensitive match of its name.
+    The locale is `en-US` when no name matches, when the name is a null pointer, and after
+    `obs_module_free_locale`. `obs_module_get_string` matches a key by its exact text and returns
+    `false` for anything else, a null pointer included, since any module or script can call it.
+15. A locale is added only when its translation is complete; until then its users see English. The
+    unfinished ones are ar-EG, bn-IN, es-SP, fr-FR, hi-IN, it-IT, ja-JP, ko-KR, pt-BR, ru-RU,
+    ta-IN, tr-TR and zh-CN.
+16. The module reads no locale files, and the plugin installs none.
+17. `src/PluginLocale/PluginLocale.hpp` and the source files of the locales are under CC0-1.0.
+18. `.clang-format` sets `BreakStringLiterals: false`, so that a long key stays one string literal
+    that can be searched for.
 
 ## Findings
 
@@ -143,18 +160,15 @@ definitions of the other functions was built as a macOS bundle with Apple clang,
 - Without `-fvisibility=hidden`, it exported 17 symbols: the 11, plus `obs_current_module`,
   `obs_module_text`, `obs_module_lookup` and three functions of the plugin.
 
-### libobs's locale parser
+### The locale files and the signature
 
-`util/text-lookup.c` treats only `#` as a comment, in OBS Studio 33.0.3 and in the vendored
-libobs alike (`/* comments are designated with a #, and end at LF */`, then `if (ch == '#')`). On
-2026-11-26, `text_lookup_create` and `text_lookup_getstr` of the libobs shipped with OBS Studio
-33.0.3 on macOS gave these results:
-
-- A line `; Plugin names - Do not translate them.` became an entry with the key `;` and the value
-  ` `, and the rest of the line was skipped: `; "Strength"="WRONG"` did not change `Strength`.
-- The same lines starting with `#` were ignored.
-- An unquoted `Up to date="Up to date"` gave the key `Up` with the value ` `. Quoted keys with
-  spaces, `!`, `(`, `)`, `:` and `%` were read correctly.
+Checked on 2026-12-01 in the vendored libobs. `obs_module_load_locale()` reads
+`locale/<name>.ini` with `text_lookup_create()`, and `obs_open_module()` opens the module with
+`os_dlopen()`; neither checks a signature. In `UI/properties-view.cpp`, an `OBS_TEXT_INFO`
+property becomes a `QLabel` with `setOpenExternalLinks(true)`, and most widgets get `setToolTip()`
+with the long description; both render rich text. The parser in `util/text-lookup.c` also had
+rules of its own, which the files had to follow: only `#` starts a comment, and an unquoted key
+ends at the first space.
 
 ### Exports and loading, checked by hand
 
@@ -209,19 +223,33 @@ and none of the three.
 
 ### The module with libobs's locale handling
 
-On 2026-11-26, after `src/plugin-main.c` went back to libobs's `text_lookup`, the plugin built by
-`CMakeLists.txt` on macOS exported exactly the 11 functions in both slices, imported only `blog`,
-`obs_module_load_locale`, `text_lookup_getstr` and `text_lookup_destroy` from libobs, and passed
-all 42 tests. Loaded through libobs 33.0.3 on arm64 with the locale `ja-JP`,
-`obs_module_get_locale_string("Background Removal")` returned `背景除去` from `ja-JP.ini`.
+From 2026-11-26 to 2026-12-01, `src/plugin-main.c` used libobs's `text_lookup`. The plugin built
+by `CMakeLists.txt` on macOS then exported exactly the 11 functions in both slices, and imported
+`blog`, `obs_module_load_locale`, `text_lookup_getstr` and `text_lookup_destroy` from libobs.
 
-Not checked: the full plugin build on Linux and Windows, and the module loaded through libobs on
-Linux and Windows.
+### The module with compiled-in locales
+
+Checked on 2026-12-01 and 2026-12-02 with the arm64 plugin built on macOS. It exported exactly the
+11 functions, imported no locale function from libobs, had no `locale` directory, kept every
+symbol of `PluginLocale` local, and passed the 54 tests of `ctest -LE performance`. Through
+`dlopen`, `obs_module_get_string` returned the English text for a key with `en-US`, `ja-JP`, an
+unknown locale and after `obs_module_free_locale`, and `false` for an unknown string, a key in
+other case and a null result pointer. With Apple clang, each case of Requirement 13, a `TR`
+written twice and `PLUGIN_LOCALE_DEFINE_TR` defined in a header failed the build. The longest
+symbol was 4137 characters with the text as a template argument, and 421 with it as a member.
+
+On 2026-12-01, CI built the plugin on Arch Linux, Debian forky and Ubuntu resolute (amd64 and
+arm64), macOS and Windows x64, MSVC with `/W4 /WX` among them, and passed SP-01023 everywhere but
+Windows, where CI does not run the tests.
+
+Not checked: the exports of this build on Linux and Windows, and the module loaded through libobs
+on Linux and Windows.
 
 ## Verification
 
-- A check compares the keys that the sources pass to `obs_module_text` with the entries of
-  `data/locale/en-US.ini`, and the entries of every other `.ini` file with those of `en-US.ini`,
-  as libobs's parser reads them.
+- The build checks the keys as Requirement 13 lists.
+- SP-01023 tests the lookup by key and the selection of the locale of Requirement 14.
+- The built module imports no locale function from libobs, and the installed plugin has no
+  `locale` directory.
 - The exported symbols of the built module are exactly the 11 functions of Requirement 1 on every
   platform.

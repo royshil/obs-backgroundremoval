@@ -49,5 +49,6 @@ endfunction()
 
 add_subdirectory(BackgroundRemoval)
 add_subdirectory(PluginGlobal)
+add_subdirectory(PluginLocale)
 add_subdirectory(Scenarios)
 add_subdirectory(UI)

@@ -34,12 +34,8 @@
 #endif
 
 typedef struct obs_module obs_module_t;
-typedef struct text_lookup lookup_t;
 
 extern void blog(int log_level, const char *format, ...);
-extern void text_lookup_destroy(lookup_t *lookup);
-extern bool text_lookup_getstr(lookup_t *lookup, const char *lookup_val, const char **out);
-extern lookup_t *obs_module_load_locale(obs_module_t *module, const char *default_locale, const char *locale);
 
 #define obs_log_info(log_level, format, ...) blog(300, "[" PLUGIN_NAME "] " format, ##__VA_ARGS__)
 
@@ -51,11 +47,13 @@ void pluginloader_unload(void);
 const char *pluginloader_get_name(void);
 const char *pluginloader_get_description(void);
 const char *pluginloader_get_author(void);
+void pluginloader_set_locale(const char *locale);
+void pluginloader_free_locale(void);
+bool pluginloader_get_string(const char *lookup_string, const char **translated_string);
 
 // MARK: - Module globals
 
 static obs_module_t *g_obs_module_pointer = NULL;
-static lookup_t *g_obs_module_lookup = NULL;
 
 // MARK: - Module
 
@@ -120,28 +118,15 @@ PLUGIN_PUBLIC const char *obs_module_author(void)
 
 PLUGIN_PUBLIC void obs_module_set_locale(const char *locale)
 {
-    if (g_obs_module_lookup)
-    {
-        text_lookup_destroy(g_obs_module_lookup);
-    }
-
-    g_obs_module_lookup = obs_module_load_locale(g_obs_module_pointer, "en-US", locale);
+    pluginloader_set_locale(locale);
 }
 
 PLUGIN_PUBLIC void obs_module_free_locale(void)
 {
-    text_lookup_destroy(g_obs_module_lookup);
-    g_obs_module_lookup = NULL;
+    pluginloader_free_locale();
 }
 
 PLUGIN_PUBLIC bool obs_module_get_string(const char *lookup_string, const char **translated_string)
 {
-    return text_lookup_getstr(g_obs_module_lookup, lookup_string, translated_string);
-}
-
-PLUGIN_PRIVATE const char *obs_module_text(const char *val)
-{
-    const char *out = val;
-    text_lookup_getstr(g_obs_module_lookup, val, &out);
-    return out;
+    return pluginloader_get_string(lookup_string, translated_string);
 }

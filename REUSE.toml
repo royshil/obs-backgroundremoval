@@ -18,8 +18,3 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 Kaito Udagawa <umireon@kaito.tokyo>"
 SPDX-License-Identifier = "Apache-2.0"
-
-[[annotations]]
-path = ["data/locale/*.ini"]
-SPDX-FileCopyrightText = ""
-SPDX-License-Identifier = "CC0-1.0"

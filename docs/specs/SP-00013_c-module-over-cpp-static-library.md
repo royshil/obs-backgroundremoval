@@ -39,10 +39,10 @@ they run the code that ships.
 3. The module and the library meet at an interface with C linkage, and nowhere else:
     - `src/plugin-main.c` declares, and the library defines with `extern "C"`, the functions
       `pluginloader_load`, `pluginloader_post_load`, `pluginloader_unload`,
-      `pluginloader_get_name`, `pluginloader_get_description` and `pluginloader_get_author`.
-    - The library calls `obs_current_module`, through the `obs_module_file()` and
-      `obs_module_config_path()` macros of `obs-module.h`, and `obs_module_text`, which
-      `src/plugin-main.c` defines.
+      `pluginloader_get_name`, `pluginloader_get_description`, `pluginloader_get_author`,
+      `pluginloader_set_locale`, `pluginloader_free_locale` and `pluginloader_get_string`.
+    - The library calls `obs_current_module`, which `src/plugin-main.c` defines, through the
+      `obs_module_file()` and `obs_module_config_path()` macros of `obs-module.h`.
 
 4. A static library contributes only the objects that the module references. The code that the
    plugin runs is reached from the functions of Requirement 3, starting with `pluginloader_load`,
