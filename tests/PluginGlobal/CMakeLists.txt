@@ -2,11 +2,10 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# Unit test cases of src/PluginGlobal, docs/specs/SP-01021. SemVer runs on its own, so the test compiles only
-# src/PluginGlobal/SemVer.cpp and depends on neither the plugin libraries, libobs nor Qt. Each CTest test runs one
-# scenario by its tag.
+# Unit test cases of src/PluginGlobal, docs/specs/SP-01021. SemVer is header-only and runs on its own, so the test
+# depends on neither the plugin libraries, libobs nor Qt. Each CTest test runs one scenario by its tag.
 
-add_executable(PluginGlobalUnitTest UnitTestMain.cpp SemVerTest.cpp "${PLUGIN_SOURCE_DIR}/PluginGlobal/SemVer.cpp")
+add_executable(PluginGlobalUnitTest UnitTestMain.cpp SemVerTest.cpp)
 target_include_directories(PluginGlobalUnitTest PRIVATE "${PLUGIN_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
 target_compile_features(PluginGlobalUnitTest PRIVATE cxx_std_20)
 # The forward declarations of std types in doctest do not match the MSVC STL of Visual Studio 2026.

@@ -76,6 +76,10 @@ removed, and versions are parsed by `PluginGlobal::SemVer` in `src/PluginGlobal/
 (SP-01021). It accumulates each version number while it scans the digits too, and a version number
 of at most 18 digits always fits in a `long long`.
 
+On 2026-12-01, `src/PluginGlobal/SemVer.cpp` was removed and the parser moved into
+`src/PluginGlobal/SemVer.hpp` as `constexpr`, so that a version can be parsed and compared at
+compile time.
+
 ### `std::jthread`
 
 Checked on 2026-11-25. Until then, `src/UpdateConfig/UpdateConfigCurl.cpp` used `std::jthread` on

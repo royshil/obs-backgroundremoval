@@ -12,6 +12,7 @@ Feature: Semantic version
   Background:
     Given "the version is cleared" means that the major, minor and patch versions are 0
     And that the pre-release and the build metadata are empty
+    And "<a> is unordered with <b>" means that a < b, a > b, a <= b, a >= b and a == b are all false, and a != b is true
 
   @SP-01021.1
   Scenario Outline: A version core is parsed
@@ -157,7 +158,11 @@ Feature: Semantic version
       | 1.0.0-rc.1+a | 1.0.0-rc.1+b |
 
   @SP-01021.10
-  Scenario: A version that has not been parsed is cleared
+  Scenario: A version that is not valid is unordered with every version
+    Given "0.0.0" has been parsed into a valid version
     When a version is created and nothing is parsed into it
-    Then the version is cleared
-    And it is equal to "0.0.0"
+    Then the version is cleared and not valid
+    And it is unordered with the valid version, in either order, and with itself
+    When parsing "01.2.3" into another version fails
+    Then that version is cleared and not valid
+    And it is unordered with the valid version, in either order, with itself and with the version that has not been parsed
