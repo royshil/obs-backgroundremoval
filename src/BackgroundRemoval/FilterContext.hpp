@@ -103,7 +103,6 @@ class FilterContext final
     /// What pipeline_ was created for, or failed to be created for.
     std::optional<PipelineKey> pipelineKey_;
 
-    static std::string getVersionNotice();
     static bool handleAboutButtonClicked(obs_properties_t *, obs_property_t *, void *);
 };
 

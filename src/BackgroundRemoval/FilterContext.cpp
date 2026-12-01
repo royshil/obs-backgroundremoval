@@ -4,10 +4,12 @@
 
 #include "FilterContext.hpp"
 
+#include <array>
 #include <compare>
 #include <exception>
 #include <new>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -27,29 +29,44 @@ using namespace PluginLocale;
 namespace
 {
 
-void appendHtmlEscaped(std::string &output, std::string_view text)
+// Writes the version notice into buf and returns it. The text comes only from string literals and the compiled-in
+// locale, so nothing is escaped (docs/specs/SP-00014). A notice that does not fit is replaced with the plugin name, so
+// that no tag or character is cut.
+const char *versionNotice(const std::span<char> buf) noexcept
 {
-    for (const char character : text)
-    {
-        switch (character)
+    const auto cmp = PluginGlobal::currentVersion() <=> PluginGlobal::latestRemoteVersion();
+    const char *const status = cmp < 0 ? tr(tNewVersionAvailable{}) : cmp >= 0 ? tr(tUpToDate{}) : nullptr;
+
+    std::span<char> rest = buf;
+    bool fits = true;
+    auto append = [&rest, &fits](const std::string_view sv) noexcept {
+        // One byte is kept for the terminating null character.
+        if (!fits || sv.size() >= rest.size())
         {
-        case '&':
-            output += "&amp;";
-            break;
-        case '<':
-            output += "&lt;";
-            break;
-        case '>':
-            output += "&gt;";
-            break;
-        case '"':
-            output += "&quot;";
-            break;
-        default:
-            output += character;
-            break;
+            fits = false;
+            return;
         }
+        std::char_traits<char>::copy(rest.data(), sv.data(), sv.size());
+        rest = rest.subspan(sv.size());
+    };
+
+    append("<a href=\"https://github.com/royshil/obs-backgroundremoval/releases\">");
+    append(tr(tBackgroundRemoval{}));
+    append(" " PLUGIN_VERSION);
+    if (status)
+    {
+        append(" (");
+        append(status);
+        append(")");
     }
+    append("</a>");
+
+    if (!fits)
+    {
+        return tr(tBackgroundRemoval{});
+    }
+    rest[0] = '\0';
+    return buf.data();
 }
 
 } // namespace
@@ -156,48 +173,14 @@ void FilterContext::getDefaults(obs_data_t *settings) noexcept
     obs_data_set_default_string(settings, "v2_BackgroundImagePath", "");
 }
 
-std::string FilterContext::getVersionNotice()
-{
-    std::string versionNotice = "<a href=\"https://github.com/royshil/obs-backgroundremoval/releases\">";
-    appendHtmlEscaped(versionNotice, tr(tBackgroundRemoval{}));
-    versionNotice += " ";
-    appendHtmlEscaped(versionNotice, PLUGIN_VERSION);
-    // Nothing is said about updates when either version is not valid, and the comparison is unordered.
-    const auto order = PluginGlobal::currentVersion() <=> PluginGlobal::latestRemoteVersion();
-    if (order < 0 || order >= 0)
-    {
-        versionNotice += " (";
-        appendHtmlEscaped(versionNotice, order < 0 ? tr(tNewVersionAvailable{}) : tr(tUpToDate{}));
-        versionNotice += ")";
-    }
-    versionNotice += "</a>";
-    return versionNotice;
-}
-
 obs_properties_t *FilterContext::getProperties(void *data) noexcept
 {
     obs_properties_t *const p = obs_properties_create();
 
     // MARK: - Header
 
-    try
-    {
-        std::string versionNotice = getVersionNotice();
-        obs_properties_add_text(p, "v2_VersionNotice", versionNotice.c_str(), OBS_TEXT_INFO);
-    }
-    catch (const std::bad_alloc &)
-    {
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log(LOG_ERROR, "Failed to get version info: %s", exception.what());
-        obs_properties_add_text(p, "v2_VersionNotice", tr(tBackgroundRemoval{}), OBS_TEXT_INFO);
-    }
-    catch (...)
-    {
-        obs_log(LOG_ERROR, "Failed to get version info: Unknown error");
-        obs_properties_add_text(p, "v2_VersionNotice", tr(tBackgroundRemoval{}), OBS_TEXT_INFO);
-    }
+    std::array<char, 1024> versionNoticeBuf;
+    obs_properties_add_text(p, "v2_VersionNotice", versionNotice(versionNoticeBuf), OBS_TEXT_INFO);
 
     // MARK: - General Properties
 
