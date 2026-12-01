@@ -46,6 +46,24 @@ const char *pluginloader_get_author(void)
 #endif
     ;
 
+void pluginloader_set_locale(const char *locale)
+#ifdef __cplusplus
+    noexcept
+#endif
+    ;
+
+void pluginloader_free_locale(void)
+#ifdef __cplusplus
+    noexcept
+#endif
+    ;
+
+bool pluginloader_get_string(const char *lookup_string, const char **translated_string)
+#ifdef __cplusplus
+    noexcept
+#endif
+    ;
+
 #ifdef __cplusplus
 }
 #endif

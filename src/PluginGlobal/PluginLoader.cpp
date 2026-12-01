@@ -24,6 +24,7 @@
 
 #include <BackgroundRemoval/FilterContext.hpp>
 #include <PluginGlobal/UpdateConfig.hpp>
+#include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
 #include <plugin-support.h>
 
@@ -399,6 +400,21 @@ const char *pluginloader_get_description(void) noexcept
 const char *pluginloader_get_author(void) noexcept
 {
     return "Roy Shilkrot";
+}
+
+void pluginloader_set_locale(const char *locale) noexcept
+{
+    PluginLocale::setLocale(locale);
+}
+
+void pluginloader_free_locale(void) noexcept
+{
+    PluginLocale::resetLocale();
+}
+
+bool pluginloader_get_string(const char *lookup_string, const char **translated_string) noexcept
+{
+    return PluginLocale::currentLocale().getString(lookup_string, translated_string);
 }
 }
 

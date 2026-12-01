@@ -99,6 +99,18 @@ Later on 2026-11-26, `src/UpdateConfig/UpdateConfigCurl.cpp` and its task queue 
 fetch now runs once per session on a `std::thread` in `src/PluginLoader.cpp`, now
 `src/PluginGlobal/PluginLoader.cpp`, which `pluginloader_unload` joins.
 
+### `PluginLocale`
+
+Checked on 2026-12-01, when `src/PluginLocale` replaced the locale `.ini` files (SP-00014). It uses
+`constinit std::atomic<const T *>`, `std::string_view` comparisons in a `consteval` function and
+`std::strcmp`, all of them header-only, and the language features `consteval`, `constinit`, fold
+expressions and pack-expanded using-declarations. Built with AppleClang 21.0 for macOS 13.0, its
+objects import from the system library only `strcmp`, `operator delete` and the vtables of
+`__cxxabiv1` type information, which every supported macOS has. CI on 2026-12-01 built it without a
+warning with AppleClang 21.0, GCC 16.2 (Arch Linux, Debian forky), GCC 15.2 (Ubuntu resolute) and
+MSVC 19.52 with `/W4 /WX`, and SP-01023 passed on every platform but Windows, where CI does not run
+the tests.
+
 ## Verification
 
 - The macOS builds in CI compile with deployment target 13.0.
