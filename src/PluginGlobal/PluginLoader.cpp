@@ -202,7 +202,19 @@ extern "C"
 
 bool pluginloader_load(void) noexcept
 {
-    obs_register_source(&BackgroundRemoval::FilterContext::kSourceInfo);
+    obs_source_info br{};
+    br.id = "background_removal";
+    br.type = OBS_SOURCE_TYPE_FILTER;
+    br.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_SRGB;
+    br.get_name = BackgroundRemoval::getName;
+    br.create = BackgroundRemoval::create;
+    br.destroy = BackgroundRemoval::destroy;
+    br.get_defaults = BackgroundRemoval::getDefaults;
+    br.get_properties = BackgroundRemoval::getProperties;
+    br.update = BackgroundRemoval::update;
+    br.video_tick = BackgroundRemoval::videoTick;
+    br.video_render = BackgroundRemoval::videoRender;
+    obs_register_source(&br);
     return true;
 }
 
@@ -266,16 +278,18 @@ const char *pluginloader_get_author(void) noexcept
 
 void pluginloader_set_locale(const char *locale) noexcept
 {
-    PluginLocale::setLocale(locale);
+    // libobs can pass a null pointer, which a std::string_view cannot hold.
+    PluginLocale::setCurrentLocaleName(locale != nullptr ? locale : "");
 }
 
 void pluginloader_free_locale(void) noexcept
 {
-    PluginLocale::resetLocale();
+    PluginLocale::setCurrentLocaleName("");
 }
 
-bool pluginloader_get_string(const char *lookup_string, const char **translated_string) noexcept
+bool pluginloader_get_string(const char *, const char **) noexcept
 {
-    return PluginLocale::currentLocale().getString(lookup_string, translated_string);
+    // The plugin looks its strings up by tag, not by text, and gives none to other modules (SP-00014).
+    return false;
 }
 }

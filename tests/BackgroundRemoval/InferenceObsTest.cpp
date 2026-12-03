@@ -34,9 +34,11 @@ constexpr std::uint32_t kHeight = BackgroundRemoval::MPLSPipeline::kModelHeight;
 auto inferProbability(obs_source_t *filter) -> std::vector<std::uint8_t>
 {
     std::vector<std::uint8_t> probability(static_cast<std::size_t>(kWidth) * kHeight);
+    // Empty settings turn the blur off; the probability does not depend on them.
+    obs_data_t *const settings = obs_data_create();
     obs_enter_graphics();
     {
-        BackgroundRemoval::MPLSPipeline pipeline(filter, kWidth, kHeight);
+        BackgroundRemoval::MPLSPipeline pipeline(settings, filter, kWidth, kHeight);
 
         gs_texrender_t *texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
         if (gs_texrender_begin(texrender, kWidth, kHeight))
@@ -65,6 +67,7 @@ auto inferProbability(obs_source_t *filter) -> std::vector<std::uint8_t>
         gs_stagesurface_destroy(stage);
     }
     obs_leave_graphics();
+    obs_data_release(settings);
     return probability;
 }
 

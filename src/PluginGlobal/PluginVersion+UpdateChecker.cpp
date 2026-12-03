@@ -182,5 +182,10 @@ catch (const std::exception &e)
     obs_log_warning("Failed to read latest remote version: %s", e.what());
     return SemVer{};
 }
+catch (...)
+{
+    obs_log_warning("Unknown exception occurred while reading latest remote version");
+    return SemVer{};
+}
 
 } // namespace PluginGlobal

@@ -51,12 +51,13 @@ struct Layer final
 class MPLSPipeline final : public IRenderingPipeline
 {
   public:
-    /// Processes and draws frames of sourceWidth x sourceHeight, the size of the filter's target.
-    /// Evaluates the network and draws with effects shared by all pipelines (makeMPLSEffect() and
+    /// Processes and draws frames of sourceWidth x sourceHeight, the size of the filter's target,
+    /// with the blur settings in settings, which it borrows (IRenderingPipeline). Evaluates the
+    /// network and draws with effects shared by all pipelines (makeMPLSEffect() and
     /// makeMaskCompositorEffect()).
     /// @throws std::runtime_error when an effect cannot be created or lacks a technique or a
     /// parameter, or a texture cannot be created.
-    MPLSPipeline(obs_source_t *source, std::uint32_t sourceWidth, std::uint32_t sourceHeight);
+    MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth, std::uint32_t sourceHeight);
     ~MPLSPipeline() noexcept override;
 
     MPLSPipeline(const MPLSPipeline &) = delete;
@@ -64,23 +65,9 @@ class MPLSPipeline final : public IRenderingPipeline
     MPLSPipeline(MPLSPipeline &&) = delete;
     auto operator=(MPLSPipeline &&) -> MPLSPipeline & = delete;
 
-    auto pipelineId() const noexcept -> std::int64_t override
-    {
-        return kMPLSPipelineId;
-    }
-    auto width() const noexcept -> std::uint32_t override
-    {
-        return sourceWidth_;
-    }
-    auto height() const noexcept -> std::uint32_t override
-    {
-        return sourceHeight_;
-    }
-
-    void setBlurBgEnabled(bool value) noexcept override;
-    void setBlurBgStrength(double value) noexcept override;
-    /// Places the ratio at focusPointFromRatio().
-    void setBlurBgFocusRatio(double percent) noexcept override;
+    /// Reads the blur settings, and places the focus ratio at focusPointFromRatio(). Always
+    /// follows the new settings.
+    [[nodiscard]] auto update() noexcept -> bool override;
 
     /// The focus point at focus ratio 0%, where the two blur modes balance for the distribution of
     /// this model's output.
@@ -187,6 +174,7 @@ class MPLSPipeline final : public IRenderingPipeline
                       std::uint32_t channels) -> const Tensor &;
     void deconv(const Layer &layer, const Tensor &a);
 
+    obs_data_t *const settings_;
     obs_source_t *const source_;
     const MPLSEffect &effect_;
     MaskCompositor compositor_;

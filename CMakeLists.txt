@@ -130,7 +130,6 @@ target_sources(
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSEffect.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSPipeline.generated.cpp
-        src/BackgroundRemoval/PipelineFactory.cpp
         src/PluginGlobal/PluginLoader.cpp
         src/PluginGlobal/UpdateConfig.cpp
         src/PluginLocale/EnUsLocale.cpp

@@ -47,10 +47,10 @@ image is also the part of background replacement that does not depend on the mas
    inside the graphics context. It destroys the texture inside the graphics context when it is
    destroyed. The `gs_image_file4` functions are not used: OBS Studio 33 does not export them.
 5. An animated image shows its first frame only.
-6. When the setting is empty or the image cannot be loaded, the pipeline is not created: the
-   filter has no pipeline, reports an output size of 0 x 0 and draws nothing (SP-00001). The
-   plugin logs the failure, and does not try again until the image, the pipeline selection or the
-   target's size changes.
+6. When the setting is empty or the image cannot be loaded, the pipeline is still created and
+   draws nothing (SP-00001). It logs a warning and does not try again until the image, the pipeline
+   selection or the target's size changes. A missing image is the user's to fix, not a failure of
+   the pipeline, so it throws no exception (SP-00002).
 
 ### Drawing
 

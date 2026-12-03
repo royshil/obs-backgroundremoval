@@ -168,12 +168,14 @@ using MPLSDetail::toInt;
 
 } // namespace
 
-MPLSPipeline::MPLSPipeline(obs_source_t *source, std::uint32_t sourceWidth, std::uint32_t sourceHeight)
-    : source_(source), effect_(makeMPLSEffect()), sourceWidth_(sourceWidth), sourceHeight_(sourceHeight)
+MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth,
+                           std::uint32_t sourceHeight)
+    : settings_(settings), source_(source), effect_(makeMPLSEffect()), sourceWidth_(sourceWidth),
+      sourceHeight_(sourceHeight)
 {
-    if (!source_ || sourceWidth_ == 0 || sourceHeight_ == 0)
+    if (!settings_ || !source_ || sourceWidth_ == 0 || sourceHeight_ == 0)
     {
-        throw std::invalid_argument("MPLSPipeline requires a source and a frame size");
+        throw std::invalid_argument("MPLSPipeline requires settings, a source and a frame size");
     }
 
     // One technique (named after the layer) and one weight and bias texture per layer. Weights are
@@ -207,24 +209,20 @@ MPLSPipeline::MPLSPipeline(obs_source_t *source, std::uint32_t sourceWidth, std:
     {
         throw std::runtime_error("Failed to create the MediaPipeLandscape textures");
     }
+
+    static_cast<void>(update());
 }
 
 MPLSPipeline::~MPLSPipeline() noexcept = default;
 
-void MPLSPipeline::setBlurBgEnabled(bool value) noexcept
+auto MPLSPipeline::update() noexcept -> bool
 {
-    compositor_.setBlurEnabled(value);
-}
-
-void MPLSPipeline::setBlurBgStrength(double value) noexcept
-{
-    compositor_.setBlurStrength(static_cast<float>(value));
-}
-
-void MPLSPipeline::setBlurBgFocusRatio(double percent) noexcept
-{
+    compositor_.setBlurEnabled(obs_data_get_bool(settings_, kBlurBgKey));
+    compositor_.setBlurStrength(static_cast<float>(obs_data_get_double(settings_, kBlurBgFactorKey)));
+    const double percent = obs_data_get_double(settings_, kBlurBgFocusRatioKey);
     const double ratio = std::isfinite(percent) ? std::clamp(percent, -100.0, 100.0) : -100.0;
     compositor_.setBlurFocusPoint(static_cast<float>(focusPointFromRatio(ratio)));
+    return true;
 }
 
 // MARK: - Rendering

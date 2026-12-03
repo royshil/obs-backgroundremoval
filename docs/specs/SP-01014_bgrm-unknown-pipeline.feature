@@ -16,7 +16,7 @@ Feature: Unknown pipeline
   @SP-01014.1
   Scenario: An unknown pipeline draws nothing
     When "v2_PipelineId" is set to 9999
-    Then the source size is 0 x 0
+    Then the source size is 1280 x 720
     And nothing of the source is drawn
     And the plugin logs "[obs-backgroundremoval] Unknown rendering pipeline ID: 9999"
 

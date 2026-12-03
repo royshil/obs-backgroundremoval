@@ -8,32 +8,207 @@
 #include <compare>
 #include <exception>
 #include <new>
-#include <optional>
 #include <span>
-#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <obs-module.h>
 
-#include <BackgroundRemoval/IRenderingPipeline.hpp>
+#include <BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
 #include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
 #include <plugin-support.h>
 
-#include "PipelineFactory.hpp"
-
 using namespace PluginLocale;
+
+namespace BackgroundRemoval
+{
+
+namespace
+{
+
+/// The selected pipeline: a value of PipelineIds (SP-00011).
+constexpr const char *kPipelineIdKey = "v2_PipelineId";
+
+} // namespace
+
+void getDefaults(obs_data_t *settings) noexcept
+{
+    obs_data_set_default_int(settings, kPipelineIdKey, PipelineIds::kAuto);
+    obs_data_set_default_bool(settings, kBlurBgKey, false);
+    obs_data_set_default_double(settings, kBlurBgFactorKey, 4.0);
+    obs_data_set_default_int(settings, kBlurBgFocusRatioKey, -100);
+    obs_data_set_default_string(settings, kBackgroundImagePathKey, "");
+}
+
+// MARK: - FilterContext
+
+FilterContext::FilterContext(obs_source_t *source) noexcept : source_{source}
+{
+    getDefaults(settings_.get());
+}
+
+FilterContext::~FilterContext() noexcept
+{
+    // destroy() can be called on any thread, and a pipeline is destroyed inside the graphics
+    // context.
+    if (pipeline_)
+    {
+        obs_enter_graphics();
+        pipeline_.reset();
+        obs_leave_graphics();
+    }
+}
+
+auto FilterContext::selectedPipelineId() const noexcept -> std::int64_t
+{
+    return obs_data_get_int(settings_.get(), kPipelineIdKey);
+}
+
+void FilterContext::update(obs_data_t *settings) noexcept
+{
+    const std::int64_t previousPipelineId = selectedPipelineId();
+
+    obs_data_clear(settings_.get());
+    obs_data_apply(settings_.get(), settings);
+
+    // Switching between Auto and the pipeline it selects recreates the pipeline too.
+    if (selectedPipelineId() != previousPipelineId || (pipeline_ && !pipeline_->update()))
+    {
+        willRecreatePipelineOnNextTick_ = true;
+    }
+}
+
+void FilterContext::videoTick() noexcept
+{
+    if (source_ == nullptr || isCrashed_ || !willRecreatePipelineOnNextTick_ || targetWidth_ == 0 || targetHeight_ == 0)
+        return;
+
+    // Creates no pipeline while the parent is not showing, and keeps the flag for when it is (SP-00002).
+    obs_source_t *const parent = obs_filter_get_parent(source_);
+    if (parent == nullptr || !obs_source_showing(parent))
+        return;
+
+    willRecreatePipelineOnNextTick_ = false;
+
+    obs_enter_graphics();
+    pipeline_.reset();
+    pipeline_ = createPipeline();
+    obs_leave_graphics();
+}
+
+void FilterContext::videoRender() noexcept
+{
+    if (source_ == nullptr)
+        return;
+
+    // Draws nothing while the parent is not showing, and creates no pipeline for it (SP-00001,
+    // SP-00002).
+    obs_source_t *const parent = obs_filter_get_parent(source_);
+    if (parent == nullptr || !obs_source_showing(parent))
+        return;
+
+    if (pipeline_)
+    {
+        pipeline_->videoRender();
+    }
+
+    if (obs_source_t *const target = obs_filter_get_target(source_); target != nullptr)
+    {
+        const std::uint32_t width = obs_source_get_base_width(target);
+        const std::uint32_t height = obs_source_get_base_height(target);
+        if (width != targetWidth_ || height != targetHeight_)
+        {
+            targetWidth_ = width;
+            targetHeight_ = height;
+            willRecreatePipelineOnNextTick_ = true;
+        }
+    }
+}
+
+auto FilterContext::createPipeline() noexcept -> std::unique_ptr<IRenderingPipeline>
+try
+{
+    const std::int64_t pipelineId = selectedPipelineId();
+    switch (pipelineId)
+    {
+    case PipelineIds::kAuto:
+    case PipelineIds::kMPLS:
+        obs_log(LOG_INFO, "Creating the MediaPipe (Landscape) shader pipeline (%ux%u)", targetWidth_, targetHeight_);
+        return std::make_unique<MPLSPipeline>(settings_.get(), source_, targetWidth_, targetHeight_);
+    case PipelineIds::kBackgroundImage:
+        obs_log(LOG_INFO, "Creating the background image pipeline (%ux%u)", targetWidth_, targetHeight_);
+        return std::make_unique<BackgroundImagePipeline>(settings_.get(), targetWidth_, targetHeight_);
+    default:
+        obs_log(LOG_ERROR, "Unknown rendering pipeline ID: %lld", static_cast<long long>(pipelineId));
+        return nullptr;
+    }
+}
+catch (const std::bad_alloc &)
+{
+    isCrashed_ = true;
+    return nullptr;
+}
+catch (const std::exception &exception)
+{
+    obs_log_error("Failed to create the rendering pipeline: %s", exception.what());
+    isCrashed_ = true;
+    return nullptr;
+}
+catch (...)
+{
+    obs_log_error("Failed to create the rendering pipeline: Unknown error");
+    isCrashed_ = true;
+    return nullptr;
+}
+
+// MARK: - OBS callbacks
+
+const char *getName(void *) noexcept
+{
+    return tr(tBackgroundRemoval{});
+}
+
+void *create(obs_data_t *settings, obs_source_t *source) noexcept
+try
+{
+    auto ctx = std::make_unique<FilterContext>(source);
+    ctx->update(settings);
+    return new std::shared_ptr<FilterContext>(std::move(ctx));
+}
+catch (const std::bad_alloc &)
+{
+    // You MUST NOT handle any error on bad_alloc
+    return nullptr;
+}
+catch (const std::exception &exception)
+{
+    obs_log_error("Exception thrown on Background Removal filter creation: %s", exception.what());
+    return nullptr;
+}
+catch (...)
+{
+    obs_log_error("Unknown Exception thrown on Background Removal filter creation");
+    return nullptr;
+}
+
+void destroy(void *data) noexcept
+{
+    delete static_cast<std::shared_ptr<FilterContext> *>(data);
+}
 
 namespace
 {
 
 // Writes the version notice into buf and returns it. The text comes only from string literals and the compiled-in
-// locale, so nothing is escaped (docs/specs/SP-00014). A notice that does not fit is replaced with the plugin name, so
-// that no tag or character is cut.
+// locale, so nothing is escaped (SP-00014). A notice that does not fit is replaced with the plugin name, so that no tag
+// or character is cut.
 const char *versionNotice(const std::span<char> buf) noexcept
 {
+    // The status is left out while the versions are unordered, as before the latest version is fetched (SP-00019).
     const auto cmp = PluginGlobal::currentVersion() <=> PluginGlobal::latestRemoteVersion();
     const char *const status = cmp < 0 ? tr(tNewVersionAvailable{}) : cmp >= 0 ? tr(tUpToDate{}) : nullptr;
 
@@ -69,111 +244,30 @@ const char *versionNotice(const std::span<char> buf) noexcept
     return buf.data();
 }
 
-} // namespace
-
-namespace BackgroundRemoval
-{
-
-FilterContext::FilterContext(obs_data_t *settings, obs_source_t *source) : source_{source}
-{
-    if (!settings || !source_)
-    {
-        throw std::invalid_argument("Invalid background-removal context arguments");
-    }
-    readSettings(settings);
-}
-
-FilterContext::~FilterContext() noexcept
-{
-    obs_enter_graphics();
-    pipeline_.reset();
-    obs_leave_graphics();
-}
-
-const char *FilterContext::getName(void *) noexcept
-{
-    return tr(tBackgroundRemoval{});
-}
-
-void *FilterContext::create(obs_data_t *settings, obs_source_t *source) noexcept
-{
-    try
-    {
-        return new FilterContext(settings, source);
-    }
-    catch (const std::bad_alloc &)
-    {
-        return nullptr;
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log(LOG_ERROR, "Failed to create FilterContext: %s", exception.what());
-        return nullptr;
-    }
-    catch (...)
-    {
-        obs_log(LOG_ERROR, "Failed to create FilterContext: Unknown error");
-        return nullptr;
-    }
-}
-
-void FilterContext::destroy(void *data) noexcept
-{
-    delete static_cast<FilterContext *>(data);
-}
-
-auto FilterContext::handleAboutButtonClicked(obs_properties_t *, obs_property_t *, void *) -> bool
+bool handleAboutButtonClicked(obs_properties_t *, obs_property_t *, void *) noexcept
+try
 {
     static_cast<void>(AboutDialogIntegration::show());
     return false;
 }
-
-void FilterContext::update(void *data, obs_data_t *settings) noexcept
+catch (const std::bad_alloc &)
 {
-    if (auto *context = static_cast<FilterContext *>(data))
-    {
-        context->readSettings(settings);
-    }
+    return false;
+}
+catch (const std::exception &exception)
+{
+    obs_log(LOG_ERROR, "Failed to show the About dialog: %s", exception.what());
+    return false;
+}
+catch (...)
+{
+    obs_log(LOG_ERROR, "Failed to show the About dialog: Unknown error");
+    return false;
 }
 
-void FilterContext::readSettings(obs_data_t *settings) noexcept
-{
-    pipelineId_.store(obs_data_get_int(settings, "v2_PipelineId"));
-    blurBgEnabled_.store(obs_data_get_bool(settings, "v2_BlurBg"));
-    blurBgStrength_.store(obs_data_get_double(settings, "v2_BlurBg_Factor"));
-    blurBgFocusRatio_.store(obs_data_get_double(settings, "v2_BlurBg_FocusRatio"));
-    try
-    {
-        const char *const backgroundImagePath = obs_data_get_string(settings, "v2_BackgroundImagePath");
-        const std::lock_guard lock(backgroundImagePathMutex_);
-        backgroundImagePath_ = backgroundImagePath ? backgroundImagePath : "";
-    }
-    catch (const std::bad_alloc &)
-    {
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log(LOG_ERROR, "Failed to read the background image path: %s", exception.what());
-    }
-}
+} // namespace
 
-void FilterContext::applySettings(IRenderingPipeline &pipeline) const noexcept
-{
-    pipeline.setBlurBgEnabled(blurBgEnabled_.load());
-    pipeline.setBlurBgStrength(blurBgStrength_.load());
-    pipeline.setBlurBgFocusRatio(blurBgFocusRatio_.load());
-}
-
-void FilterContext::getDefaults(obs_data_t *settings) noexcept
-{
-    obs_data_set_default_int(settings, "v2_PipelineId", kAutoPipelineId);
-    obs_data_set_default_bool(settings, "v2_BlurBg", false);
-    obs_data_set_default_double(settings, "v2_BlurBg_Factor", 4.0);
-    obs_data_set_default_int(settings, "v2_BlurBg_FocusRatio", -100);
-    obs_data_set_default_string(settings, "v2_BackgroundImagePath", "");
-}
-
-obs_properties_t *FilterContext::getProperties(void *data) noexcept
+obs_properties_t *getProperties(void *) noexcept
 {
     obs_properties_t *const p = obs_properties_create();
 
@@ -188,169 +282,68 @@ obs_properties_t *FilterContext::getProperties(void *data) noexcept
     obs_properties_add_group(p, "v2_GeneralGroup", tr(tGeneral{}), OBS_GROUP_NORMAL, pGeneral);
 
     obs_property_t *const pipeline =
-        obs_properties_add_list(pGeneral, "v2_PipelineId", tr(tPipeline{}), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-    obs_property_list_add_int(pipeline, tr(tAuto{}), kAutoPipelineId);
-    obs_property_list_add_int(pipeline, tr(tMediaPipeLandscapeDefaultGPU{}), kMPLSPipelineId);
-    obs_property_list_add_int(pipeline, tr(tBackgroundImageOnly{}), kBackgroundImagePipelineId);
+        obs_properties_add_list(pGeneral, kPipelineIdKey, tr(tPipeline{}), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+    obs_property_list_add_int(pipeline, tr(tAuto{}), PipelineIds::kAuto);
+    obs_property_list_add_int(pipeline, tr(tMediaPipeLandscapeDefaultGPU{}), PipelineIds::kMPLS);
+    obs_property_list_add_int(pipeline, tr(tBackgroundImageOnly{}), PipelineIds::kBackgroundImage);
     obs_property_set_long_description(pipeline, tr(tPipelineDescription{}));
 
-    // The image formats of the OBS Studio image source.
     obs_property_t *const backgroundImage =
-        obs_properties_add_path(pGeneral, "v2_BackgroundImagePath", tr(tBackgroundImage{}), OBS_PATH_FILE,
-#ifdef _WIN32
-                                "All formats (*.bmp *.tga *.png *.jpeg *.jpg *.jxr *.gif *.psd *.webp)",
-#else
-                                "All formats (*.bmp *.tga *.png *.jpeg *.jpg *.gif *.psd *.webp)",
-#endif
-                                nullptr);
+        obs_properties_add_path(pGeneral, kBackgroundImagePathKey, tr(tBackgroundImage{}), OBS_PATH_FILE,
+                                tr(tBackgroundImageFilter{}), nullptr);
     obs_property_set_long_description(backgroundImage, tr(tBackgroundImageDescription{}));
 
     // MARK: - Blur Background Properties
 
     obs_properties_t *const blurProperties = obs_properties_create();
-    obs_properties_add_group(p, "v2_BlurBg", tr(tBlurBackground{}), OBS_GROUP_CHECKABLE, blurProperties);
+    obs_properties_add_group(p, kBlurBgKey, tr(tBlurBackground{}), OBS_GROUP_CHECKABLE, blurProperties);
 
     obs_property_t *const blurStrength =
-        obs_properties_add_float_slider(blurProperties, "v2_BlurBg_Factor", tr(tStrength{}), 0.0, 20.0, 0.1);
+        obs_properties_add_float_slider(blurProperties, kBlurBgFactorKey, tr(tStrength{}), 0.0, 20.0, 0.1);
     obs_property_set_long_description(blurStrength, tr(tStrengthDescription{}));
     obs_property_t *const blurFocusRatio =
-        obs_properties_add_int_slider(blurProperties, "v2_BlurBg_FocusRatio", tr(tFocusRatio{}), -100, 100, 1);
+        obs_properties_add_int_slider(blurProperties, kBlurBgFocusRatioKey, tr(tFocusRatio{}), -100, 100, 1);
     obs_property_int_set_suffix(blurFocusRatio, "%");
     obs_property_set_long_description(blurFocusRatio, tr(tFocusRatioDescription{}));
 
     // MARK: - Footer
 
-    obs_properties_add_button2(p, "v2_AboutButton", tr(tAboutThisPlugin{}), handleAboutButtonClicked, data);
+    obs_properties_add_button2(p, "v2_AboutButton", tr(tAboutThisPlugin{}), handleAboutButtonClicked, nullptr);
 
     return p;
 }
 
-// The output size is the one of the current pipeline, as video_tick created it, or 0 without one.
-// These callbacks query no source size: for the parent source, obs_source_get_width/height() return
-// the size of its first filter, which may be this filter, under the parent's filter mutex.
-std::uint32_t FilterContext::getWidth(void *data) noexcept
+void update(void *data, obs_data_t *settings) noexcept
 {
-    const auto *context = static_cast<FilterContext *>(data);
-    return context ? context->outputWidth_.load() : 0;
-}
-
-std::uint32_t FilterContext::getHeight(void *data) noexcept
-{
-    const auto *context = static_cast<FilterContext *>(data);
-    return context ? context->outputHeight_.load() : 0;
-}
-
-void FilterContext::videoTick(void *data, float) noexcept
-{
-    if (auto *context = static_cast<FilterContext *>(data))
-    {
-        context->tick();
-    }
-}
-
-// Recreates the pipeline whenever the selection or the target's size changes, as
-// live-backgroundremoval-lite does, with the target's base size. It works while the parent source is
-// showing anywhere, not only while it is active in the program output, so that the Studio Mode
-// preview, the filter properties preview and projectors show the source with the background
-// removed. A key that failed is not retried until something changes again. video_tick runs on the
-// graphics thread outside the graphics context, so enter it to create or destroy the pipeline.
-void FilterContext::tick() noexcept
-{
-    obs_source_t *const parent = obs_filter_get_parent(source_);
-    obs_source_t *const target = obs_filter_get_target(source_);
-    if (!parent || !obs_source_showing(parent) || !target)
-    {
+    if (data == nullptr)
         return;
-    }
-    PipelineKey key{
-        .pipelineId = pipelineId_.load(),
-        .sourceWidth = obs_source_get_base_width(target),
-        .sourceHeight = obs_source_get_base_height(target),
-        .backgroundImagePath = {},
-    };
-    if (key.sourceWidth == 0 || key.sourceHeight == 0)
-    {
-        resetPipeline();
-        return;
-    }
-    if (key.pipelineId == kBackgroundImagePipelineId)
-    {
-        try
-        {
-            const std::lock_guard lock(backgroundImagePathMutex_);
-            key.backgroundImagePath = backgroundImagePath_;
-        }
-        catch (const std::bad_alloc &)
-        {
-            return;
-        }
-        catch (const std::exception &exception)
-        {
-            obs_log(LOG_ERROR, "Failed to read the background image path: %s", exception.what());
-            return;
-        }
-    }
-    if (pipelineKey_ == key)
-    {
-        return;
-    }
-    pipelineKey_ = key;
 
-    obs_enter_graphics();
-    pipeline_.reset();
-    try
+    if (const auto ctx = *static_cast<std::shared_ptr<FilterContext> *>(data); ctx)
     {
-        pipeline_ = createRenderingPipeline(key.pipelineId, source_, key.sourceWidth, key.sourceHeight,
-                                            key.backgroundImagePath);
-    }
-    catch (const std::bad_alloc &)
-    {
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log(LOG_ERROR, "Failed to create the rendering pipeline: %s", exception.what());
-    }
-    catch (...)
-    {
-        obs_log(LOG_ERROR, "Failed to create the rendering pipeline: Unknown error");
-    }
-    obs_leave_graphics();
-    outputWidth_.store(pipeline_ ? pipeline_->width() : 0);
-    outputHeight_.store(pipeline_ ? pipeline_->height() : 0);
-}
-
-void FilterContext::resetPipeline() noexcept
-{
-    if (pipeline_)
-    {
-        obs_enter_graphics();
-        pipeline_.reset();
-        obs_leave_graphics();
-    }
-    pipelineKey_.reset();
-    outputWidth_.store(0);
-    outputHeight_.store(0);
-}
-
-void FilterContext::videoRender(void *data, gs_effect_t *) noexcept
-{
-    if (auto *context = static_cast<FilterContext *>(data))
-    {
-        context->render();
+        ctx->update(settings);
     }
 }
 
-// Draws nothing when the parent is not shown or there is no pipeline, as live-backgroundremoval-lite
-// does, so that the unfiltered background is never disclosed.
-void FilterContext::render() noexcept
+void videoTick(void *data, float) noexcept
 {
-    obs_source_t *const parent = obs_filter_get_parent(source_);
-    if (!parent || !obs_source_showing(parent) || !pipeline_)
-    {
+    if (data == nullptr)
         return;
+
+    if (const auto ctx = *static_cast<std::shared_ptr<FilterContext> *>(data); ctx)
+    {
+        ctx->videoTick();
     }
-    applySettings(*pipeline_);
-    pipeline_->videoRender();
+}
+
+void videoRender(void *data, gs_effect_t *) noexcept
+{
+    if (data == nullptr)
+        return;
+
+    if (const auto ctx = *static_cast<std::shared_ptr<FilterContext> *>(data); ctx)
+    {
+        ctx->videoRender();
+    }
 }
 
 } // namespace BackgroundRemoval

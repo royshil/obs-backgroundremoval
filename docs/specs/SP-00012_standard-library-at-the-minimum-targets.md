@@ -72,7 +72,7 @@ component of a semantic version is `0` or a digit other than `0` followed by dig
 accumulates the value while it scans the digits and rejects a value that does not fit in 64 bits.
 
 On 2026-11-27, `src/UpdateConfig/UpdateConfigSemver.cpp` and `UpdateConfigSemverTest` were
-removed, and versions are parsed by `PluginGlobal::SemVer` in `src/PluginGlobal/SemVer.cpp`
+removed, and versions were then parsed by `PluginGlobal::SemVer` in `src/PluginGlobal/SemVer.cpp`
 (SP-01021). It accumulates each version number while it scans the digits too, and a version number
 of at most 18 digits always fits in a `long long`.
 

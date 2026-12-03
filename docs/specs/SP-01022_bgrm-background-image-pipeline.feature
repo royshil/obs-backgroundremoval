@@ -39,7 +39,7 @@ Feature: Background image pipeline
   @SP-01022.4
   Scenario Outline: An image that cannot be loaded draws nothing
     When "v2_BackgroundImagePath" is set to <path>
-    Then the source size is 0 x 0
+    Then the source size is 1280 x 720
     And nothing of the source is drawn
     And the plugin logs that the background image could not be loaded
 
