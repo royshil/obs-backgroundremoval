@@ -6,7 +6,6 @@
 
 #include <memory>
 #include <stdexcept>
-#include <string>
 
 #include <util/bmem.h>
 
@@ -581,7 +580,7 @@ auto requireParam(gs_effect_t *effect, const char *name) -> gs_eparam_t *
     gs_eparam_t *const param = gs_effect_get_param_by_name(effect, name);
     if (!param)
     {
-        throw std::runtime_error(std::string("MediaPipeLandscape effect parameter is missing: ") + name);
+        throw MPLSEffectError(MPLSEffectError::Missing::kParameter, name);
     }
     return param;
 }
@@ -598,7 +597,7 @@ MPLSEffect::MPLSEffect(gs_effect_t *effect)
     // checked by MPLSPipeline.
     if (!gs_effect_get_technique(effect, "Draw"))
     {
-        throw std::runtime_error("MediaPipeLandscape effect technique is missing: Draw");
+        throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, "Draw");
     }
 }
 

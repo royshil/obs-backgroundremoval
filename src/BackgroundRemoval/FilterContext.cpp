@@ -4,18 +4,16 @@
 
 #include "FilterContext.hpp"
 
-#include <array>
 #include <compare>
 #include <exception>
 #include <new>
-#include <span>
-#include <string>
-#include <string_view>
 #include <utility>
 
 #include <obs-module.h>
 
 #include <BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.hpp>
+#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
 #include <PluginLocale/PluginLocale.hpp>
@@ -152,6 +150,24 @@ catch (const std::bad_alloc &)
     isCrashed_ = true;
     return nullptr;
 }
+catch (const MaskCompositorEffectError &error)
+{
+    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.name());
+    isCrashed_ = true;
+    return nullptr;
+}
+catch (const MPLSEffectError &error)
+{
+    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.name());
+    isCrashed_ = true;
+    return nullptr;
+}
+catch (const MPLSLayerError &error)
+{
+    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.layerName());
+    isCrashed_ = true;
+    return nullptr;
+}
 catch (const std::exception &exception)
 {
     obs_log_error("Failed to create the rendering pipeline: %s", exception.what());
@@ -203,47 +219,6 @@ void destroy(void *data) noexcept
 namespace
 {
 
-// Writes the version notice into buf and returns it. The text comes only from string literals and the compiled-in
-// locale, so nothing is escaped (SP-00014). A notice that does not fit is replaced with the plugin name, so that no tag
-// or character is cut.
-const char *versionNotice(const std::span<char> buf) noexcept
-{
-    // The status is left out while the versions are unordered, as before the latest version is fetched (SP-00019).
-    const auto cmp = PluginGlobal::currentVersion() <=> PluginGlobal::latestRemoteVersion();
-    const char *const status = cmp < 0 ? tr(tNewVersionAvailable{}) : cmp >= 0 ? tr(tUpToDate{}) : nullptr;
-
-    std::span<char> rest = buf;
-    bool fits = true;
-    auto append = [&rest, &fits](const std::string_view sv) noexcept {
-        // One byte is kept for the terminating null character.
-        if (!fits || sv.size() >= rest.size())
-        {
-            fits = false;
-            return;
-        }
-        std::char_traits<char>::copy(rest.data(), sv.data(), sv.size());
-        rest = rest.subspan(sv.size());
-    };
-
-    append("<a href=\"https://github.com/royshil/obs-backgroundremoval/releases\">");
-    append(tr(tBackgroundRemoval{}));
-    append(" " PLUGIN_VERSION);
-    if (status)
-    {
-        append(" (");
-        append(status);
-        append(")");
-    }
-    append("</a>");
-
-    if (!fits)
-    {
-        return tr(tBackgroundRemoval{});
-    }
-    rest[0] = '\0';
-    return buf.data();
-}
-
 bool handleAboutButtonClicked(obs_properties_t *, obs_property_t *, void *) noexcept
 try
 {
@@ -273,8 +248,12 @@ obs_properties_t *getProperties(void *) noexcept
 
     // MARK: - Header
 
-    std::array<char, 1024> versionNoticeBuf;
-    obs_properties_add_text(p, "v2_VersionNotice", versionNotice(versionNoticeBuf), OBS_TEXT_INFO);
+    // The status is left out while the versions are unordered, as before the latest version is fetched (SP-00019).
+    const auto cmp = PluginGlobal::currentVersion() <=> PluginGlobal::latestRemoteVersion();
+    const char *const versionNotice = cmp < 0    ? tr(tVersionNoticeNewVersion{})
+                                      : cmp >= 0 ? tr(tVersionNoticeUpToDate{})
+                                                 : tr(tVersionNotice{});
+    obs_properties_add_text(p, "v2_VersionNotice", versionNotice, OBS_TEXT_INFO);
 
     // MARK: - General Properties
 

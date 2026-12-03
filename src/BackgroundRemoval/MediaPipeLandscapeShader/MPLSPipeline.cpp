@@ -145,7 +145,7 @@ void requireTechnique(gs_effect_t *effect, const char *name)
 {
     if (!gs_effect_get_technique(effect, name))
     {
-        throw std::runtime_error(std::string("MediaPipeLandscape effect technique is missing: ") + name);
+        throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, name);
     }
 }
 
@@ -192,7 +192,7 @@ MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint
         resources.bias.reset(gs_texture_create(layer->biasWidth, 1, GS_RGBA16F, 1, &bias, 0));
         if (!resources.weights || !resources.bias)
         {
-            throw std::runtime_error(std::string("Failed to create the weight textures of ") + layer->name);
+            throw MPLSLayerError(MPLSLayerError::Reason::kWeightTexturesNotCreated, layer->name);
         }
         layers_.emplace(layer, std::move(resources));
     }
@@ -273,6 +273,18 @@ void MPLSPipeline::videoRender() noexcept
     }
     catch (const std::bad_alloc &)
     {
+        return;
+    }
+    catch (const MPLSEffectError &error)
+    {
+        obs_log(LOG_ERROR, "MPLSPipeline failed: %s: %s", error.what(), error.name());
+        failed_ = true;
+        return;
+    }
+    catch (const MPLSLayerError &error)
+    {
+        obs_log(LOG_ERROR, "MPLSPipeline failed: %s: %s", error.what(), error.layerName());
+        failed_ = true;
         return;
     }
     catch (const std::exception &exception)
@@ -438,7 +450,7 @@ auto MPLSPipeline::resources(const Layer &layer) const -> const LayerResources &
     const auto it = layers_.find(&layer);
     if (it == layers_.end())
     {
-        throw std::logic_error(std::string("MediaPipeLandscape layer has no resources: ") + layer.name);
+        throw MPLSLayerError(MPLSLayerError::Reason::kNoResources, layer.name);
     }
     return it->second;
 }
@@ -535,7 +547,7 @@ auto MPLSPipeline::dense(const Layer &layer, const Tensor &a, std::uint32_t chan
     const std::uint32_t slices = slicesOf(channels);
     if (layer.weightsHeight != slices || layer.weightsWidth % (a.slices * 4) != 0)
     {
-        throw std::logic_error(std::string("MediaPipeLandscape layer shape mismatch: ") + layer.name);
+        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, layer.name);
     }
     const Tensor &output = allocate(width, height, slices);
     drawPass(layer.name, output, textures);
@@ -548,7 +560,7 @@ auto MPLSPipeline::depthwise(const Layer &layer, const Tensor &a, std::uint32_t 
 {
     if (layer.weightsHeight != a.slices)
     {
-        throw std::logic_error(std::string("MediaPipeLandscape layer shape mismatch: ") + layer.name);
+        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, layer.name);
     }
     const Tensor &output = allocate(width, height, a.slices);
     drawPass(layer.name, output, layerTextures(layer, a));
@@ -559,6 +571,8 @@ auto MPLSPipeline::depthwise(const Layer &layer, const Tensor &a, std::uint32_t 
 // named after the shape of A.
 auto MPLSPipeline::mean(const Tensor &a, const Tensor *b) -> const Tensor &
 {
+    // FIXME: Wire the techniques statically. The names are built from the shape until then (SP-00021).
+    // Dynamic string: temporary, until the FIXME above is resolved.
     const std::string shape = std::to_string(a.width) + "x" + std::to_string(a.height) + "x" + std::to_string(a.slices);
 
     const Tensor &columns = allocate(a.width * a.slices, 1, 1);

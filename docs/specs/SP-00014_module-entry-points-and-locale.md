@@ -132,9 +132,10 @@ C4503. The strings stay under CC0-1.0, as the `.ini` files were.
 17. `src/PluginLocale/PluginLocale.hpp` and the source files of the locales are under CC0-1.0.
 18. `src/PluginLocale/.clang-format` sets `BreakStringLiterals: false`, so that a long string stays
     one string literal that can be searched for.
-19. A translation is plain text. Markup and the plugin version are added by the code that shows it.
-    The version notice is built by copying strings, without a formatting function such as
-    `snprintf`, and `PLUGIN_VERSION` is joined into a string literal at compile time.
+19. A translation is plain text, except the three version notices. Each locale writes them with
+    `VERSION_NOTICE_MSG` of `LocaleHelpers.hpp`, which joins the link, the plugin name and
+    `PLUGIN_VERSION` to the translated trailer at compile time, so that the code that shows a
+    notice only chooses one of them (SP-00021).
 
 ## Findings
 

@@ -56,6 +56,8 @@ struct CurlHandle
     }
 };
 
+// Dynamic string: receiving the response is the feature itself. It arrives in pieces that are appended, and its
+// trailing whitespace is cut (SP-00021).
 struct RemoteSemverBuffer
 {
     char data[1024];

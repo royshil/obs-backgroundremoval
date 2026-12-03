@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -41,6 +42,51 @@ struct Layer final
 
 } // namespace MPLSDetail::MPLSWeights
 
+/// A layer of the network cannot be set up or does not fit where it is wired, which only a broken build causes. The
+/// message is fixed and the name of the layer, of static storage, is kept apart (SP-00021).
+class MPLSLayerError final : public std::exception
+{
+  public:
+    enum class Reason
+    {
+        kWeightTexturesNotCreated,
+        kNoResources,
+        kShapeMismatch,
+    };
+
+    MPLSLayerError(const Reason reason, const char *const layerName) noexcept : reason_{reason}, layerName_{layerName}
+    {
+    }
+
+    [[nodiscard]] auto what() const noexcept -> const char * override
+    {
+        switch (reason_)
+        {
+        case Reason::kWeightTexturesNotCreated:
+            return "Failed to create the weight textures of a MediaPipeLandscape layer";
+        case Reason::kNoResources:
+            return "MediaPipeLandscape layer has no resources";
+        case Reason::kShapeMismatch:
+            return "MediaPipeLandscape layer shape mismatch";
+        }
+        return "MediaPipeLandscape layer error";
+    }
+
+    [[nodiscard]] auto reason() const noexcept -> Reason
+    {
+        return reason_;
+    }
+
+    [[nodiscard]] auto layerName() const noexcept -> const char *
+    {
+        return layerName_;
+    }
+
+  private:
+    Reason reason_;
+    const char *layerName_;
+};
+
 /// Baseline background removal with MediaPipe Selfie Segmenter (landscape, 256x144).
 ///
 /// The network is evaluated entirely by hand-written OBS pixel shaders, so it runs wherever
@@ -55,8 +101,9 @@ class MPLSPipeline final : public IRenderingPipeline
     /// with the blur settings in settings, which it borrows (IRenderingPipeline). Evaluates the
     /// network and draws with effects shared by all pipelines (makeMPLSEffect() and
     /// makeMaskCompositorEffect()).
-    /// @throws std::runtime_error when an effect cannot be created or lacks a technique or a
-    /// parameter, or a texture cannot be created.
+    /// @throws std::runtime_error when an effect cannot be created or a texture cannot be created.
+    /// @throws MPLSEffectError or MaskCompositorEffectError when an effect lacks a technique or a
+    /// parameter, and MPLSLayerError when the weight textures of a layer cannot be created.
     MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth, std::uint32_t sourceHeight);
     ~MPLSPipeline() noexcept override;
 

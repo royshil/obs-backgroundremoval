@@ -8,7 +8,6 @@
 #include <cmath>
 #include <memory>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 #include <graphics/vec2.h>
@@ -269,7 +268,7 @@ auto requireParam(gs_effect_t *effect, const char *name) -> gs_eparam_t *
     gs_eparam_t *const param = gs_effect_get_param_by_name(effect, name);
     if (!param)
     {
-        throw std::runtime_error(std::string("MaskCompositor effect parameter is missing: ") + name);
+        throw MaskCompositorEffectError(MaskCompositorEffectError::Missing::kParameter, name);
     }
     return param;
 }
@@ -279,7 +278,7 @@ void requireTechnique(gs_effect_t *effect, const char *name)
 {
     if (!gs_effect_get_technique(effect, name))
     {
-        throw std::runtime_error(std::string("MaskCompositor effect technique is missing: ") + name);
+        throw MaskCompositorEffectError(MaskCompositorEffectError::Missing::kTechnique, name);
     }
 }
 

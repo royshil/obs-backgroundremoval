@@ -74,3 +74,11 @@ Feature: Compiled-in locale strings
       | ta-IN |
       | tr-TR |
       | zh-CN |
+
+  @SP-01023.7
+  Scenario: A version notice is complete at compile time
+    Then tr of the tag of the version notice that is up to date gives
+      """
+      <a href="https://github.com/royshil/obs-backgroundremoval/releases">Background Removal PLUGIN_VERSION (Up to Date)</a>
+      """
+    And PLUGIN_VERSION stands for the version of the plugin

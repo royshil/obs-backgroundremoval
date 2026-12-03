@@ -12,8 +12,9 @@ TR(tBackgroundRemoval, "Background Removal")
 
 // MARK: Update messages on plugin properties - Keep them informative.
 
-TR(tUpToDate, "Aggiornato")
-TR(tNewVersionAvailable, "Nuova versione disponibile!")
+TR(tVersionNotice, VERSION_NOTICE_MSG(""))
+TR(tVersionNoticeUpToDate, VERSION_NOTICE_MSG(" (Aggiornato)"))
+TR(tVersionNoticeNewVersion, VERSION_NOTICE_MSG(" (Nuova versione disponibile!)"))
 
 // MARK: Plugin properties - Keep them short.
 

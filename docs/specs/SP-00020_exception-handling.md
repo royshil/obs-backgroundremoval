@@ -52,7 +52,8 @@ is done in an unspecified way and not by a global allocation function ([except.t
    function-try-block of a constructor or a destructor, where referring to a member is undefined
    behavior ([except.handle]/11).
 3. Any other `std::exception` is logged, together with `what()` and what the function was doing,
-   and an exception of any other type is logged as an unknown error. The function then returns as
+   and an exception of any other type is logged as an unknown error. An exception whose message is
+   fixed and whose detail is a field is logged with that detail as well (SP-00021). The function then returns as
    it does on any other failure.
 4. Within the plugin's C++ code, between functions that only the plugin calls, exceptions may
    propagate. Only the functions of Requirement 1 have to stop them.

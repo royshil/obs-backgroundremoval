@@ -12,8 +12,9 @@ TR(tBackgroundRemoval, "Background Removal")
 
 // MARK: Update messages on plugin properties - Keep them informative.
 
-TR(tUpToDate, "হালনাগাদকৃত")
-TR(tNewVersionAvailable, "নতুন সংস্করণ উপলব্ধ!")
+TR(tVersionNotice, VERSION_NOTICE_MSG(""))
+TR(tVersionNoticeUpToDate, VERSION_NOTICE_MSG(" (হালনাগাদকৃত)"))
+TR(tVersionNoticeNewVersion, VERSION_NOTICE_MSG(" (নতুন সংস্করণ উপলব্ধ!)"))
 
 // MARK: Plugin properties - Keep them short.
 

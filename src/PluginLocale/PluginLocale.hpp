@@ -10,12 +10,14 @@ namespace PluginLocale {
 
 // MARK: - Translation tags
 
-// A translation is plain text. Markup and the version number are added by the code that shows it.
+// A translation is plain text, except the version notices: VERSION_NOTICE_MSG of LocaleHelpers.hpp joins their link,
+// the plugin name and the version number at compile time.
 
 struct tBackgroundRemoval {};
 
-struct tUpToDate {};
-struct tNewVersionAvailable {};
+struct tVersionNotice {};
+struct tVersionNoticeUpToDate {};
+struct tVersionNoticeNewVersion {};
 
 struct tAboutThisPlugin {};
 struct tGeneral {};
@@ -40,8 +42,9 @@ struct tBackgroundImageFilter {};
 struct BaseLocale {
     virtual const char *tr(struct tBackgroundRemoval) const noexcept = 0;
 
-    virtual const char *tr(struct tUpToDate) const noexcept = 0;
-    virtual const char *tr(struct tNewVersionAvailable) const noexcept = 0;
+    virtual const char *tr(struct tVersionNotice) const noexcept = 0;
+    virtual const char *tr(struct tVersionNoticeUpToDate) const noexcept = 0;
+    virtual const char *tr(struct tVersionNoticeNewVersion) const noexcept = 0;
 
     virtual const char *tr(struct tAboutThisPlugin) const noexcept = 0;
     virtual const char *tr(struct tGeneral) const noexcept = 0;

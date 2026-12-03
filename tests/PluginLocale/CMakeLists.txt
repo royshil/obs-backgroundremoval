@@ -30,6 +30,10 @@ target_include_directories(PluginLocaleUnitTest PRIVATE "${PLUGIN_SOURCE_DIR}" "
 target_compile_features(PluginLocaleUnitTest PRIVATE cxx_std_20)
 # The forward declarations of std types in doctest do not match the MSVC STL of Visual Studio 2026.
 target_compile_definitions(PluginLocaleUnitTest PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS PLUGIN_VERSION="${PLUGIN_VERSION}")
-foreach(SPEC_CASE IN ITEMS SP-01023.1 SP-01023.4 SP-01023.5 SP-01023.6)
+foreach(
+    SPEC_CASE
+    IN
+    ITEMS SP-01023.1 SP-01023.4 SP-01023.5 SP-01023.6 SP-01023.7
+)
     add_test(NAME "${SPEC_CASE}" COMMAND PluginLocaleUnitTest "--test-case=${SPEC_CASE} *")
 endforeach()

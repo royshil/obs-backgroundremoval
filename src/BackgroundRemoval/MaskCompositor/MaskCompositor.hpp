@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <memory>
 #include <vector>
 
@@ -14,10 +15,46 @@
 namespace BackgroundRemoval
 {
 
+/// The effect of MaskCompositor lacks a parameter or a technique, which only a broken build causes. The message is
+/// fixed and the name of what is missing, a string literal, is kept apart (SP-00021).
+class MaskCompositorEffectError final : public std::exception
+{
+  public:
+    enum class Missing
+    {
+        kParameter,
+        kTechnique,
+    };
+
+    MaskCompositorEffectError(const Missing missing, const char *const name) noexcept : missing_{missing}, name_{name}
+    {
+    }
+
+    [[nodiscard]] auto what() const noexcept -> const char * override
+    {
+        return missing_ == Missing::kParameter ? "MaskCompositor effect parameter is missing"
+                                               : "MaskCompositor effect technique is missing";
+    }
+
+    [[nodiscard]] auto missing() const noexcept -> Missing
+    {
+        return missing_;
+    }
+
+    [[nodiscard]] auto name() const noexcept -> const char *
+    {
+        return name_;
+    }
+
+  private:
+    Missing missing_;
+    const char *name_;
+};
+
 /// The effect MaskCompositor draws with, and its parameters.
 struct MaskCompositorEffect final
 {
-    /// @throws std::runtime_error when the effect lacks a technique or a parameter.
+    /// @throws MaskCompositorEffectError when the effect lacks a technique or a parameter.
     explicit MaskCompositorEffect(gs_effect_t *effect);
 
     MaskCompositorEffect(const MaskCompositorEffect &) = delete;
@@ -42,8 +79,8 @@ struct MaskCompositorEffect final
 
 /// The effect MaskCompositor draws with, compiled on the first call inside the graphics context and
 /// shared by every compositor; libobs keeps it until the graphics subsystem is destroyed.
-/// @throws std::runtime_error with the compiler's messages when the effect cannot be created, or
-/// when it lacks a technique or a parameter.
+/// @throws std::runtime_error with the compiler's messages when the effect cannot be created.
+/// @throws MaskCompositorEffectError when it lacks a technique or a parameter.
 const MaskCompositorEffect &makeMaskCompositorEffect();
 
 /// Draws a source frame with a foreground probability mask, using OBS graphics only.

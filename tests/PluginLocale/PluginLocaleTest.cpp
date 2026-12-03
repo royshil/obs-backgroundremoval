@@ -75,3 +75,11 @@ TEST_CASE("SP-01023.6 Each locale is selected by the name that OBS Studio passes
     }
     setCurrentLocaleName("");
 }
+
+TEST_CASE("SP-01023.7 A version notice is complete at compile time")
+{
+    setCurrentLocaleName("");
+    CHECK(std::string_view(tr(tVersionNoticeUpToDate{})) ==
+          "<a href=\"https://github.com/royshil/obs-backgroundremoval/releases\">Background Removal " PLUGIN_VERSION
+          " (Up to Date)</a>");
+}
