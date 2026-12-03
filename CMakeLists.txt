@@ -132,7 +132,20 @@ target_sources(
         src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSPipeline.generated.cpp
         src/PluginGlobal/PluginLoader.cpp
         src/PluginGlobal/UpdateConfig.cpp
+        src/PluginLocale/ArSaLocale.cpp
+        src/PluginLocale/BnBdLocale.cpp
         src/PluginLocale/EnUsLocale.cpp
+        src/PluginLocale/EsEsLocale.cpp
+        src/PluginLocale/FrFrLocale.cpp
+        src/PluginLocale/HiInLocale.cpp
+        src/PluginLocale/ItItLocale.cpp
+        src/PluginLocale/JaJpLocale.cpp
+        src/PluginLocale/KoKrLocale.cpp
+        src/PluginLocale/PtBrLocale.cpp
+        src/PluginLocale/RuRuLocale.cpp
+        src/PluginLocale/TaInLocale.cpp
+        src/PluginLocale/TrTrLocale.cpp
+        src/PluginLocale/ZhCnLocale.cpp
         src/PluginLocale/PluginLocale.cpp
         src/UI/AboutDialog.cpp
         src/UI/AboutDialogIntegration.cpp

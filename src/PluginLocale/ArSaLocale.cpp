@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+//
+// SPDX-License-Identifier: CC0-1.0
+
+#include "LocaleHelpers.hpp"
+
+BEGIN_LOCALE(ArSaLocale)
+
+// MARK: Filter names - Do not translate them.
+
+TR(tBackgroundRemoval, "Background Removal")
+
+// MARK: Update messages on plugin properties - Keep them informative.
+
+TR(tUpToDate, "محدّث")
+TR(tNewVersionAvailable, "يتوفر إصدار جديد!")
+
+// MARK: Plugin properties - Keep them short.
+
+TR(tAboutThisPlugin, "حول هذه الإضافة")
+TR(tGeneral, "عام")
+TR(tPipeline, "خط المعالجة")
+TR(tAuto, "تلقائي")
+TR(tMediaPipeLandscapeDefaultGPU, "MediaPipe (Landscape) - وحدة GPU الافتراضية")
+TR(tBackgroundImageOnly, "صورة الخلفية فقط")
+TR(tBackgroundImage, "صورة الخلفية")
+TR(tBlurBackground, "تمويه الخلفية")
+TR(tStrength, "الشدة")
+TR(tFocusRatio, "نسبة التركيز")
+
+// MARK: Descriptions for plugin properties - Keep them clear and concise.
+
+TR(tPipelineDescription, "يختار «تلقائي» خط المعالجة الموصى به. اختر خط معالجة محددًا لاستخدامه صراحةً.")
+TR(tBackgroundImageDescription, "الصورة التي يرسمها خط المعالجة «صورة الخلفية فقط».")
+TR(tStrengthDescription, "مدى شدة تمويه الأجزاء الأبعد عن نقطة التركيز. القيمة 0 تُبقي الصورة واضحة. القيمة الافتراضية 4.")
+TR(tFocusRatioDescription, "الموضع الذي تبقى فيه الصورة واضحة: \u200e-100% يُبقي الشخص واضحًا، و100% يُبقي الخلفية واضحة، و0% يوازن بينهما. يزداد التمويه مع الابتعاد عن ذلك الموضع. القيمة الافتراضية \u200e-100%.")
+
+// MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
+
+TR(tBackgroundImageFilter, "ملفات الصور (" ALL_IMAGE_EXT_LIST ");;كل الملفات (*.*)")
+
+END_LOCALE(ArSaLocale)

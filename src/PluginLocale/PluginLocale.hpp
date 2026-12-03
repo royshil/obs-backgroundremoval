@@ -62,8 +62,21 @@ struct BaseLocale {
     virtual const char *tr(struct tBackgroundImageFilter) const noexcept = 0;
 };
 
-// The en-US locale, in EnUsLocale.cpp.
+// The locales, one in each source file, such as getEnUsLocale() in EnUsLocale.cpp.
+const BaseLocale &getArSaLocale() noexcept;
+const BaseLocale &getBnBdLocale() noexcept;
 const BaseLocale &getEnUsLocale() noexcept;
+const BaseLocale &getEsEsLocale() noexcept;
+const BaseLocale &getFrFrLocale() noexcept;
+const BaseLocale &getHiInLocale() noexcept;
+const BaseLocale &getItItLocale() noexcept;
+const BaseLocale &getJaJpLocale() noexcept;
+const BaseLocale &getKoKrLocale() noexcept;
+const BaseLocale &getPtBrLocale() noexcept;
+const BaseLocale &getRuRuLocale() noexcept;
+const BaseLocale &getTaInLocale() noexcept;
+const BaseLocale &getTrTrLocale() noexcept;
+const BaseLocale &getZhCnLocale() noexcept;
 
 void setCurrentLocaleName(std::string_view name) noexcept;
 const BaseLocale &current() noexcept;

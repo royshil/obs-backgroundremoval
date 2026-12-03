@@ -123,8 +123,11 @@ C4503. The strings stay under CC0-1.0, as the `.ini` files were.
     `obs_module_free_locale`. `obs_module_get_string` always returns `false`: the plugin looks its
     strings up by tag, and gives none to other modules or scripts.
 15. A locale is added only when its translation is complete; until then its users see English. The
-    unfinished ones are ar-EG, bn-IN, es-SP, fr-FR, hi-IN, it-IT, ja-JP, ko-KR, pt-BR, ru-RU,
-    ta-IN, tr-TR and zh-CN.
+    locales are en-US, ar-SA, bn-BD, es-ES, fr-FR, hi-IN, it-IT, ja-JP, ko-KR, pt-BR, ru-RU, ta-IN,
+    tr-TR and zh-CN, named as OBS Studio names its own locales, which are the names that
+    `obs_module_set_locale` receives. The locale files removed on 2026-11-26 used ar-EG, bn-IN and
+    es-SP, which OBS Studio never passes. The translations other than en-US and ja-JP have not been
+    reviewed by native speakers.
 16. The module reads no locale files, and the plugin installs none.
 17. `src/PluginLocale/PluginLocale.hpp` and the source files of the locales are under CC0-1.0.
 18. `src/PluginLocale/.clang-format` sets `BreakStringLiterals: false`, so that a long string stays

@@ -5,19 +5,35 @@
 #include "PluginLocale.hpp"
 
 #include <atomic>
+#include <string_view>
 
 namespace PluginLocale {
 
 namespace {
+
+struct NamedLocale {
+    std::string_view name;
+    const BaseLocale &(*locale)() noexcept;
+};
+
+// The locales by the names that OBS Studio passes to obs_module_set_locale (SP-00014).
+constexpr NamedLocale kLocales[] = {
+    {"ar-SA", &getArSaLocale}, {"bn-BD", &getBnBdLocale}, {"en-US", &getEnUsLocale}, {"es-ES", &getEsEsLocale}, {"fr-FR", &getFrFrLocale}, {"hi-IN", &getHiInLocale}, {"it-IT", &getItItLocale}, {"ja-JP", &getJaJpLocale}, {"ko-KR", &getKoKrLocale}, {"pt-BR", &getPtBrLocale}, {"ru-RU", &getRuRuLocale}, {"ta-IN", &getTaInLocale}, {"tr-TR", &getTrTrLocale}, {"zh-CN", &getZhCnLocale},
+};
+
 std::atomic<const BaseLocale *> g_current;
+
 } // namespace
 
 void setCurrentLocaleName(std::string_view name) noexcept {
-    if (name == "en-US") {
-        g_current.store(&getEnUsLocale(), std::memory_order_release);
-    } else {
-        g_current.store(nullptr, std::memory_order_release);
+    const BaseLocale *selected = nullptr;
+    for (const NamedLocale &entry : kLocales) {
+        if (entry.name == name) {
+            selected = &entry.locale();
+            break;
+        }
     }
+    g_current.store(selected, std::memory_order_release);
 }
 
 const BaseLocale &current() noexcept {

@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+//
+// SPDX-License-Identifier: CC0-1.0
+
+#include "LocaleHelpers.hpp"
+
+BEGIN_LOCALE(EsEsLocale)
+
+// MARK: Filter names - Do not translate them.
+
+TR(tBackgroundRemoval, "Background Removal")
+
+// MARK: Update messages on plugin properties - Keep them informative.
+
+TR(tUpToDate, "Actualizado")
+TR(tNewVersionAvailable, "¡Nueva versión disponible!")
+
+// MARK: Plugin properties - Keep them short.
+
+TR(tAboutThisPlugin, "Acerca de este plugin")
+TR(tGeneral, "General")
+TR(tPipeline, "Canalización")
+TR(tAuto, "Automático")
+TR(tMediaPipeLandscapeDefaultGPU, "MediaPipe (Landscape) - GPU predeterminada")
+TR(tBackgroundImageOnly, "Solo imagen de fondo")
+TR(tBackgroundImage, "Imagen de fondo")
+TR(tBlurBackground, "Desenfocar fondo")
+TR(tStrength, "Intensidad")
+TR(tFocusRatio, "Proporción de enfoque")
+
+// MARK: Descriptions for plugin properties - Keep them clear and concise.
+
+TR(tPipelineDescription, "«Automático» selecciona la canalización recomendada. Selecciona una canalización concreta para usarla explícitamente.")
+TR(tBackgroundImageDescription, "La imagen que dibuja la canalización «Solo imagen de fondo».")
+TR(tStrengthDescription, "Cuánto se desenfocan las partes más alejadas del punto de enfoque. 0 deja la imagen nítida. El valor predeterminado es 4.")
+TR(tFocusRatioDescription, "Dónde se mantiene nítida la imagen: -100% mantiene nítida a la persona, 100% mantiene nítido el fondo y 0% equilibra ambos. El desenfoque aumenta con la distancia desde ahí. El valor predeterminado es -100%.")
+
+// MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
+
+TR(tBackgroundImageFilter, "Archivos de imagen (" ALL_IMAGE_EXT_LIST ");;Todos los archivos (*.*)")
+
+END_LOCALE(EsEsLocale)
