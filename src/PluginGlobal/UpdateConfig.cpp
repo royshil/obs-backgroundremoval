@@ -142,6 +142,7 @@ bool flushFile(const char *path)
 // The directory that holds path, without the file name.
 std::string parentOf(std::string_view path)
 {
+    // Dynamic string: a path given at run time is cut down to its directory (SP-00021).
     while (path.size() > 1 && path.back() == '/')
     {
         path.remove_suffix(1);
@@ -220,6 +221,7 @@ bool commit(const TargetState &target, bool firstInstall)
         {
             return false;
         }
+        // Dynamic string: the trailing separators of the module's config directory are removed (SP-00021).
         std::string directory(directoryPath.get());
         while (directory.size() > 1 && (directory.back() == '/' || directory.back() == '\\'))
         {

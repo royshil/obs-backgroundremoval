@@ -2,8 +2,7 @@
 //
 // SPDX-License-Identifier: CC0-1.0
 
-#define PLUGIN_LOCALE_DEFINE_TR
-#include "PluginLocale.hpp"
+#include "LocaleHelpers.hpp"
 
 BEGIN_LOCALE(EnUsLocale)
 
@@ -13,8 +12,9 @@ TR(tBackgroundRemoval, "Background Removal")
 
 // MARK: Update messages on plugin properties - Keep them informative.
 
-TR(tUpToDate, "Up to Date")
-TR(tNewVersionAvailable, "New Version Available!")
+TR(tVersionNotice, VERSION_NOTICE_MSG(""))
+TR(tVersionNoticeUpToDate, VERSION_NOTICE_MSG(" (Up to Date)"))
+TR(tVersionNoticeNewVersion, VERSION_NOTICE_MSG(" (New Version Available!)"))
 
 // MARK: Plugin properties - Keep them short.
 
@@ -33,9 +33,11 @@ TR(tFocusRatio, "Focus Ratio")
 
 TR(tPipelineDescription, "Auto selects the recommended pipeline. Select a specific pipeline to use it explicitly.")
 TR(tBackgroundImageDescription, "The image that the Background Image Only pipeline draws.")
-TR(tStrengthDescription,
-   "How strongly the parts farthest from the focus point are blurred. 0 leaves the image sharp. The default is 4.")
-TR(tFocusRatioDescription,
-   "Where the image stays sharp: -100% keeps the person sharp, 100% keeps the background sharp, and 0% balances the two. The blur grows with the distance from there. The default is -100%.")
+TR(tStrengthDescription, "How strongly the parts farthest from the focus point are blurred. 0 leaves the image sharp. The default is 4.")
+TR(tFocusRatioDescription, "Where the image stays sharp: -100% keeps the person sharp, 100% keeps the background sharp, and 0% balances the two. The blur grows with the distance from there. The default is -100%.")
+
+// MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
+
+TR(tBackgroundImageFilter, "Image Files (" ALL_IMAGE_EXT_LIST ");;All Files (*.*)")
 
 END_LOCALE(EnUsLocale)

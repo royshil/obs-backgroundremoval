@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+//
+// SPDX-License-Identifier: CC0-1.0
+
+#include "LocaleHelpers.hpp"
+
+BEGIN_LOCALE(KoKrLocale)
+
+// MARK: Filter names - Do not translate them.
+
+TR(tBackgroundRemoval, "Background Removal")
+
+// MARK: Update messages on plugin properties - Keep them informative.
+
+TR(tVersionNotice, VERSION_NOTICE_MSG(""))
+TR(tVersionNoticeUpToDate, VERSION_NOTICE_MSG(" (최신 버전)"))
+TR(tVersionNoticeNewVersion, VERSION_NOTICE_MSG(" (새 버전이 있습니다!)"))
+
+// MARK: Plugin properties - Keep them short.
+
+TR(tAboutThisPlugin, "이 플러그인 정보")
+TR(tGeneral, "일반")
+TR(tPipeline, "파이프라인")
+TR(tAuto, "자동")
+TR(tMediaPipeLandscapeDefaultGPU, "MediaPipe (Landscape) - 기본 GPU")
+TR(tBackgroundImageOnly, "배경 이미지만")
+TR(tBackgroundImage, "배경 이미지")
+TR(tBlurBackground, "배경 흐리게")
+TR(tStrength, "강도")
+TR(tFocusRatio, "초점 비율")
+
+// MARK: Descriptions for plugin properties - Keep them clear and concise.
+
+TR(tPipelineDescription, "'자동'은 권장 파이프라인을 선택합니다. 특정 파이프라인을 직접 사용하려면 해당 파이프라인을 선택하세요.")
+TR(tBackgroundImageDescription, "'배경 이미지만' 파이프라인이 그리는 이미지입니다.")
+TR(tStrengthDescription, "초점 위치에서 가장 먼 부분을 얼마나 강하게 흐리게 할지 정합니다. 0이면 이미지가 선명하게 유지됩니다. 기본값은 4입니다.")
+TR(tFocusRatioDescription, "이미지가 선명하게 유지되는 위치입니다. -100%는 인물을, 100%는 배경을 선명하게 하고, 0%는 둘 사이의 균형을 맞춥니다. 그 위치에서 멀어질수록 흐림이 강해집니다. 기본값은 -100%입니다.")
+
+// MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
+
+TR(tBackgroundImageFilter, "이미지 파일 (" ALL_IMAGE_EXT_LIST ");;모든 파일 (*.*)")
+
+END_LOCALE(KoKrLocale)

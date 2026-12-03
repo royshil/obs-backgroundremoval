@@ -2,6 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Dynamic string: this whole file. The dialog builds its links and texts with QString::arg and appends the legal
+// texts, as Qt translations do (SP-00021).
+
 #include "AboutDialog.hpp"
 
 #include <QCheckBox>

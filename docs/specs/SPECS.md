@@ -28,6 +28,8 @@
 - [SP-00017: Build options](SP-00017_build-options.md)
 - [SP-00018: The startup dialog is shown only when it is certain](SP-00018_startup-dialog-only-when-certain.md)
 - [SP-00019: The latest version is checked, never installed](SP-00019_latest-version-check.md)
+- [SP-00020: Exception handling](SP-00020_exception-handling.md)
+- [SP-00021: Strings are fixed at compile time](SP-00021_strings-fixed-at-compile-time.md)
 
 ## Plugin unit test cases
 

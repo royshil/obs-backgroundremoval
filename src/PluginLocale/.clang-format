@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+BasedOnStyle: InheritParentConfig
+
+AlignEscapedNewlines: LeftWithLastLine
+BreakBeforeBraces: Attach
+BreakStringLiterals: false
+ColumnLimit: 1000

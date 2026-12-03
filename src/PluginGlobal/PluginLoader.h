@@ -4,80 +4,33 @@
 
 #pragma once
 
-#include <stdbool.h>
-
-#ifdef __cplusplus
-extern "C"
-{
-#endif
-
-bool pluginloader_load(void)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-void pluginloader_post_load(void)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-void pluginloader_unload(void)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-const char *pluginloader_get_name(void)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-const char *pluginloader_get_description(void)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-const char *pluginloader_get_author(void)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-void pluginloader_set_locale(const char *locale)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-void pluginloader_free_locale(void)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-bool pluginloader_get_string(const char *lookup_string, const char **translated_string)
-#ifdef __cplusplus
-    noexcept
-#endif
-    ;
-
-#ifdef __cplusplus
-}
-#endif
-
 #ifdef __cplusplus
 
-#include <optional>
-
-#include <PluginGlobal/SemVer.hpp>
+extern "C" bool pluginloader_load(void) noexcept;
+extern "C" void pluginloader_post_load(void) noexcept;
+extern "C" void pluginloader_unload(void) noexcept;
+extern "C" const char *pluginloader_get_name(void) noexcept;
+extern "C" const char *pluginloader_get_description(void) noexcept;
+extern "C" const char *pluginloader_get_author(void) noexcept;
+extern "C" void pluginloader_set_locale(const char *locale) noexcept;
+extern "C" void pluginloader_free_locale(void) noexcept;
+extern "C" bool pluginloader_get_string(const char *lookup_string, const char **translated_string) noexcept;
 
 // Starts fetching the remote latest version once per session, unless the user has turned update checks off.
 void PluginLoaderFetchRemoteLatestVersionAsync() noexcept;
 
-// The remote latest version, or nothing until it has been fetched.
-std::optional<PluginGlobal::SemVer> PluginLoaderGetRemoteLatestVersion() noexcept;
+#else // __cplusplus
 
-#endif
+#include <stdbool.h>
+
+bool pluginloader_load(void);
+void pluginloader_post_load(void);
+void pluginloader_unload(void);
+const char *pluginloader_get_name(void);
+const char *pluginloader_get_description(void);
+const char *pluginloader_get_author(void);
+void pluginloader_set_locale(const char *locale);
+void pluginloader_free_locale(void);
+bool pluginloader_get_string(const char *lookup_string, const char **translated_string);
+
+#endif // __cplusplus

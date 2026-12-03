@@ -152,8 +152,8 @@ TEST_CASE("SP-01022.4 An image that cannot be loaded draws nothing")
         Scene scene(kPortrait, {backgroundImage()});
         clearLog();
         scene.update(scene.backgroundRemoval(), imagePath(path));
-        CHECK(scene.width() == 0);
-        CHECK(scene.height() == 0);
+        CHECK(scene.width() == 1280);
+        CHECK(scene.height() == 720);
         CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
         CHECK(loggedLoadFailure());
     }

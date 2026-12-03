@@ -6,20 +6,35 @@
 
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 
 #include <util/bmem.h>
+
+#include <plugin-support.h>
 
 namespace BackgroundRemoval
 {
 
-BackgroundImagePipeline::BackgroundImagePipeline(const std::string &imagePath, std::uint32_t width,
-                                                 std::uint32_t height)
-    : width_{width}, height_{height}
+namespace
 {
+
+auto imagePathOf(obs_data_t *settings) noexcept -> const char *
+{
+    const char *const path = obs_data_get_string(settings, kBackgroundImagePathKey);
+    return path ? path : "";
+}
+
+} // namespace
+
+BackgroundImagePipeline::BackgroundImagePipeline(obs_data_t *settings, std::uint32_t width, std::uint32_t height)
+    : settings_{settings}, imagePath_{imagePathOf(settings)}, width_{width}, height_{height}
+{
+    // A missing or broken image is the user's to fix, not a failure of the pipeline: it is logged,
+    // and the pipeline draws nothing until the setting changes (SP-00010).
+    const std::string &imagePath = imagePath_;
     if (imagePath.empty())
     {
-        throw std::runtime_error("The background image could not be loaded: no image is chosen");
+        obs_log_warning("The background image could not be loaded: no image is chosen");
+        return;
     }
 
     // Decoded as the OBS Studio image source decodes it, with premultiplied alpha; an animated image
@@ -36,7 +51,7 @@ BackgroundImagePipeline::BackgroundImagePipeline(const std::string &imagePath, s
     bfree(data);
     if (!texture_)
     {
-        throw std::runtime_error("The background image could not be loaded: " + imagePath);
+        obs_log_warning("The background image could not be loaded: %s", imagePath.c_str());
     }
 }
 
@@ -45,11 +60,21 @@ BackgroundImagePipeline::~BackgroundImagePipeline() noexcept
     gs_texture_destroy(texture_);
 }
 
+auto BackgroundImagePipeline::update() noexcept -> bool
+{
+    return imagePath_ == imagePathOf(settings_);
+}
+
 // Covers the output: the largest centered region of the image with the shape of the output is
 // scaled to the output, and the rest of the image is cut off. The image is drawn as the OBS Studio
 // image source draws it, with sRGB decoding and encoding and premultiplied alpha.
 void BackgroundImagePipeline::videoRender() noexcept
 {
+    if (!texture_)
+    {
+        return;
+    }
+
     const double scale =
         std::max(static_cast<double>(width_) / imageWidth_, static_cast<double>(height_) / imageHeight_);
     const auto regionWidth =

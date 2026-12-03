@@ -153,6 +153,11 @@ TEST_CASE("SP-01013.1 Showing but not active")
     const Scene scene(kPortrait, {backgroundRemoval()}, Visibility::ShowingOnly);
     REQUIRE(obs_source_showing(scene.source()));
     REQUIRE_FALSE(obs_source_active(scene.source()));
+    // Nothing renders the source until the test does, and the filter learns the size of its
+    // target by rendering: the first rendering gives the size, and the next tick creates the
+    // pipeline (SP-00002).
+    static_cast<void>(capture(scene.source(), 1280, 720));
+    REQUIRE(waitFrames(2));
     CHECK(backgroundIsRemoved(capture(scene.source(), 1280, 720)));
 }
 
@@ -161,8 +166,8 @@ TEST_CASE("SP-01013.2 Not shown")
     const Scene scene(kPortrait, {backgroundRemoval()}, Visibility::Hidden);
     REQUIRE_FALSE(obs_source_showing(scene.source()));
     REQUIRE_FALSE(obs_source_active(scene.source()));
-    CHECK(scene.width() == 0);
-    CHECK(scene.height() == 0);
+    CHECK(scene.width() == 1280);
+    CHECK(scene.height() == 720);
     const Image drawn = capture(scene.source(), 1280, 720);
     CHECK(maxDifference(drawn, Image{1280, 720, std::vector<std::uint8_t>(1280 * 720 * 4)}) == 0);
     CHECK_FALSE(anyPipelineCreated());
@@ -175,8 +180,8 @@ TEST_CASE("SP-01014.1 An unknown pipeline draws nothing")
     Scene scene(kPortrait, {backgroundRemoval()});
     clearLog();
     scene.update(scene.backgroundRemoval(), R"({"v2_PipelineId": 9999})");
-    CHECK(scene.width() == 0);
-    CHECK(scene.height() == 0);
+    CHECK(scene.width() == 1280);
+    CHECK(scene.height() == 720);
     const Image drawn = capture(scene.source(), 1280, 720);
     CHECK(maxDifference(drawn, Image{1280, 720, std::vector<std::uint8_t>(1280 * 720 * 4)}) == 0);
     CHECK(countLogLines("[obs-backgroundremoval] Unknown rendering pipeline ID: 9999") >= 1);
@@ -185,7 +190,8 @@ TEST_CASE("SP-01014.1 An unknown pipeline draws nothing")
 TEST_CASE("SP-01014.2 Selecting Auto recovers")
 {
     Scene scene(kPortrait, {backgroundRemoval(R"({"v2_PipelineId": 9999})")});
-    REQUIRE(scene.width() == 0);
+    REQUIRE(maxDifference(capture(scene.source(), 1280, 720),
+                          Image{1280, 720, std::vector<std::uint8_t>(1280 * 720 * 4)}) == 0);
     scene.update(scene.backgroundRemoval(), R"({"v2_PipelineId": 0})");
     CHECK(scene.width() == 1280);
     CHECK(scene.height() == 720);

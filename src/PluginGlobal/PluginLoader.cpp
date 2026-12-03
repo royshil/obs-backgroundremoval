@@ -8,21 +8,16 @@
 #include <mutex>
 #include <new>
 #include <optional>
-#include <stddef.h>
-#include <string_view>
 
 #ifdef PLUGIN_ENABLE_UPDATE_CHECKER
-#include <memory>
-#include <stdexcept>
 #include <thread>
-
-#include <curl/curl.h>
 #endif
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
 
 #include <BackgroundRemoval/FilterContext.hpp>
+#include <PluginGlobal/PluginVersion.hpp>
 #include <PluginGlobal/UpdateConfig.hpp>
 #include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
@@ -31,148 +26,13 @@
 namespace
 {
 
-constinit std::mutex g_remoteLatestVersionMutex;
-constinit std::optional<PluginGlobal::SemVer> g_remoteLatestVersion;
-
 #ifdef PLUGIN_ENABLE_UPDATE_CHECKER
-
-struct CurlHandle
-{
-    CURL *curl{nullptr};
-
-    CurlHandle()
-    {
-        if (CURLcode res = curl_global_init(CURL_GLOBAL_DEFAULT); res != CURLE_OK)
-        {
-            obs_log_warning("Failed to initialize cURL globally: %s", curl_easy_strerror(res));
-            throw std::runtime_error("Failed to initialize cURL globally");
-        }
-
-        curl = curl_easy_init();
-        if (!curl)
-        {
-            curl_global_cleanup();
-            obs_log_warning("Failed to initialize cURL handle");
-            throw std::runtime_error("Failed to initialize cURL handle");
-        }
-    }
-
-    CurlHandle(const CurlHandle &) = delete;
-    CurlHandle &operator=(const CurlHandle &) = delete;
-
-    ~CurlHandle()
-    {
-        if (curl)
-        {
-            curl_easy_cleanup(curl);
-        }
-        curl = nullptr;
-        curl_global_cleanup();
-    }
-};
-
-struct RemoteSemverBuffer
-{
-    char data[1024];
-    size_t size{0};
-
-    // A response that does not fit in data is an error.
-    static size_t writeCallback(void *contents, size_t size, size_t nmemb, void *userp) noexcept
-    {
-        auto *const buf = static_cast<RemoteSemverBuffer *>(userp);
-
-        if (buf == nullptr)
-        {
-            return CURL_WRITEFUNC_ERROR;
-        }
-        else if (size == 0 || nmemb == 0)
-        {
-            return 0;
-        }
-
-        const size_t available = sizeof(buf->data) - buf->size;
-        if (nmemb > available / size)
-        {
-            return CURL_WRITEFUNC_ERROR;
-        }
-
-        const size_t nbytes = size * nmemb;
-        for (size_t i = 0; i < nbytes; i += 1)
-        {
-            buf->data[buf->size + i] = static_cast<const char *>(contents)[i];
-        }
-        buf->size += nbytes;
-
-        return nbytes;
-    }
-
-    // The received bytes without trailing whitespace.
-    std::string_view view() const noexcept
-    {
-        std::string_view str(data, size);
-        while (!str.empty() && (str.back() == ' ' || str.back() == '\t' || str.back() == '\r' || str.back() == '\n'))
-        {
-            str.remove_suffix(1);
-        }
-        return str;
-    }
-};
-
-void fetchRemoteLatestVersion(CURL *curl) noexcept
-{
-    RemoteSemverBuffer buf;
-
-    curl_easy_setopt(curl, CURLOPT_URL, PLUGIN_LATEST_VERSION_URL);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, PLUGIN_NAME "/" PLUGIN_VERSION);
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &RemoteSemverBuffer::writeCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &buf);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 1L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-
-    if (const CURLcode res = curl_easy_perform(curl); res != CURLE_OK)
-    {
-        obs_log_warning("Failed to get remote latest version: %s", curl_easy_strerror(res));
-        return;
-    }
-
-    long statusCode = 0;
-    if (const CURLcode res = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode); res != CURLE_OK)
-    {
-        obs_log_warning("Failed to get HTTP status for remote latest version: %s", curl_easy_strerror(res));
-        return;
-    }
-    else if (statusCode / 100 != 2)
-    {
-        obs_log_warning("Getting remote latest version returned HTTP status %ld", statusCode);
-        return;
-    }
-
-    PluginGlobal::SemVer remoteLatestVersion;
-    if (!remoteLatestVersion.parse(buf.view()))
-    {
-        obs_log_warning("Failed to parse remote latest version");
-        return;
-    }
-
-    try
-    {
-        std::lock_guard lock(g_remoteLatestVersionMutex);
-        g_remoteLatestVersion = remoteLatestVersion;
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log_warning("Failed to store remote latest version: %s", exception.what());
-    }
-}
 
 struct StartupThread
 {
     std::thread thread_;
 
-    StartupThread()
-        : thread_([curl = std::make_unique<CurlHandle>()]() noexcept { fetchRemoteLatestVersion(curl->curl); })
+    StartupThread() : thread_([]() noexcept { PluginGlobal::fetchLatestRemoteVersion(); })
     {
     }
 
@@ -206,6 +66,9 @@ void joinStartupThread() noexcept
     {
         std::lock_guard lock(g_startupThreadMutex);
         g_startupThread.reset();
+    }
+    catch (const std::bad_alloc &)
+    {
     }
     catch (const std::exception &exception)
     {
@@ -259,9 +122,8 @@ try
         PluginLoaderFetchRemoteLatestVersionAsync();
     }
 }
-catch (const std::bad_alloc &exception)
+catch (const std::bad_alloc &)
 {
-    obs_crash("runStartupProcedure", "%s", exception.what());
 }
 catch (const std::exception &exception)
 {
@@ -288,9 +150,8 @@ void showStartupDialogHandler(enum obs_frontend_event event, void *) noexcept
             PluginLoaderFetchRemoteLatestVersionAsync();
         }
     }
-    catch (const std::bad_alloc &exception)
+    catch (const std::bad_alloc &)
     {
-        obs_crash("showStartupDialogHandler", "%s", exception.what());
     }
     catch (const std::exception &exception)
     {
@@ -322,9 +183,8 @@ try
 #endif
     }
 }
-catch (const std::bad_alloc &exception)
+catch (const std::bad_alloc &)
 {
-    obs_crash("PluginLoaderFetchRemoteLatestVersionAsync", "%s", exception.what());
 }
 catch (const std::exception &exception)
 {
@@ -342,7 +202,19 @@ extern "C"
 
 bool pluginloader_load(void) noexcept
 {
-    obs_register_source(&BackgroundRemoval::FilterContext::kSourceInfo);
+    obs_source_info br{};
+    br.id = "background_removal";
+    br.type = OBS_SOURCE_TYPE_FILTER;
+    br.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_SRGB;
+    br.get_name = BackgroundRemoval::getName;
+    br.create = BackgroundRemoval::create;
+    br.destroy = BackgroundRemoval::destroy;
+    br.get_defaults = BackgroundRemoval::getDefaults;
+    br.get_properties = BackgroundRemoval::getProperties;
+    br.update = BackgroundRemoval::update;
+    br.video_tick = BackgroundRemoval::videoTick;
+    br.video_render = BackgroundRemoval::videoRender;
+    obs_register_source(&br);
     return true;
 }
 
@@ -353,9 +225,8 @@ try
 {
     setStartupCallbackRegistration(true);
 }
-catch (const std::bad_alloc &exception)
+catch (const std::bad_alloc &)
 {
-    obs_crash("pluginloader_post_load", "%s", exception.what());
 }
 catch (const std::exception &exception)
 {
@@ -373,6 +244,9 @@ void pluginloader_unload(void) noexcept
     try
     {
         setStartupCallbackRegistration(false);
+    }
+    catch (const std::bad_alloc &)
+    {
     }
     catch (const std::exception &exception)
     {
@@ -404,30 +278,18 @@ const char *pluginloader_get_author(void) noexcept
 
 void pluginloader_set_locale(const char *locale) noexcept
 {
-    PluginLocale::setLocale(locale);
+    // libobs can pass a null pointer, which a std::string_view cannot hold.
+    PluginLocale::setCurrentLocaleName(locale != nullptr ? locale : "");
 }
 
 void pluginloader_free_locale(void) noexcept
 {
-    PluginLocale::resetLocale();
+    PluginLocale::setCurrentLocaleName("");
 }
 
-bool pluginloader_get_string(const char *lookup_string, const char **translated_string) noexcept
+bool pluginloader_get_string(const char *, const char **) noexcept
 {
-    return PluginLocale::currentLocale().getString(lookup_string, translated_string);
+    // The plugin looks its strings up by tag, not by text, and gives none to other modules (SP-00014).
+    return false;
 }
-}
-
-std::optional<PluginGlobal::SemVer> PluginLoaderGetRemoteLatestVersion() noexcept
-{
-    try
-    {
-        std::lock_guard lock(g_remoteLatestVersionMutex);
-        return g_remoteLatestVersion;
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log_warning("Failed to read remote latest version: %s", exception.what());
-        return std::nullopt;
-    }
 }

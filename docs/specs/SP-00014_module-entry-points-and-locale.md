@@ -105,33 +105,37 @@ C4503. The strings stay under CC0-1.0, as the `.ini` files were.
 
 ### Locale strings
 
-11. `src/PluginLocale/PluginLocale.hpp` declares each key as a struct named for its English text,
-    whose `static constexpr const char *value` is that text, such as `tAuto` for `"Auto"`.
-    `PluginLocale::BaseLocale`, which is `LocaleOf<tBackgroundRemoval, ...>`, lists every key
-    once, with one pure virtual `tr(T)` for each and `getString` to look a key up by its text.
+11. `src/PluginLocale/PluginLocale.hpp` declares each tag as an empty struct, such as `tAuto` for
+    "Auto". `PluginLocale::BaseLocale` lists every tag once, with one pure virtual `tr(T)` for each.
+    `PluginLocale::tr(tag)` gives the string of the tag in the current locale.
 12. Each locale is a `final` class derived from `BaseLocale`, in a source file of its own, such as
     `src/PluginLocale/EnUsLocale.cpp`. It is written as `TR(tAuto, "Auto")` lines between
-    `BEGIN_LOCALE(EnUsLocale)` and `END_LOCALE(EnUsLocale)`, which defines
-    `PluginLocale::getEnUsLocale()` returning a constant-initialized object. The macros exist only
-    where `PLUGIN_LOCALE_DEFINE_TR` is defined before `PluginLocale.hpp` is included, which only
-    the source file of a locale does, never a header. With GCC and Clang, the header fails the
-    build when it is then not included directly from a source file.
-13. The build fails for a locale that misses a key, a translation of a key that is not listed, a
-    key listed twice, two keys with the same text, and `PluginLocale::tr` with a key that is not
-    listed.
+    `BEGIN_LOCALE(EnUsLocale)` and `END_LOCALE(EnUsLocale)` of `src/PluginLocale/LocaleHelpers.hpp`,
+    which define `PluginLocale::getEnUsLocale()` returning a constant-initialized object. Only the
+    source file of a locale includes `LocaleHelpers.hpp`.
+13. The build fails for a locale that misses a tag, a translation of a tag that is not listed, a
+    tag listed twice, a tag translated twice in a locale, and `PluginLocale::tr` with a tag that is
+    not listed.
 14. `obs_module_set_locale`, `obs_module_free_locale` and `obs_module_get_string` delegate to
     `pluginloader_set_locale`, `pluginloader_free_locale` and `pluginloader_get_string`
     (SP-00013 Requirement 3). A locale is selected by the exact, case-sensitive match of its name.
     The locale is `en-US` when no name matches, when the name is a null pointer, and after
-    `obs_module_free_locale`. `obs_module_get_string` matches a key by its exact text and returns
-    `false` for anything else, a null pointer included, since any module or script can call it.
+    `obs_module_free_locale`. `obs_module_get_string` always returns `false`: the plugin looks its
+    strings up by tag, and gives none to other modules or scripts.
 15. A locale is added only when its translation is complete; until then its users see English. The
-    unfinished ones are ar-EG, bn-IN, es-SP, fr-FR, hi-IN, it-IT, ja-JP, ko-KR, pt-BR, ru-RU,
-    ta-IN, tr-TR and zh-CN.
+    locales are en-US, ar-SA, bn-BD, es-ES, fr-FR, hi-IN, it-IT, ja-JP, ko-KR, pt-BR, ru-RU, ta-IN,
+    tr-TR and zh-CN, named as OBS Studio names its own locales, which are the names that
+    `obs_module_set_locale` receives. The locale files removed on 2026-11-26 used ar-EG, bn-IN and
+    es-SP, which OBS Studio never passes. The translations other than en-US and ja-JP have not been
+    reviewed by native speakers.
 16. The module reads no locale files, and the plugin installs none.
 17. `src/PluginLocale/PluginLocale.hpp` and the source files of the locales are under CC0-1.0.
-18. `.clang-format` sets `BreakStringLiterals: false`, so that a long key stays one string literal
-    that can be searched for.
+18. `src/PluginLocale/.clang-format` sets `BreakStringLiterals: false`, so that a long string stays
+    one string literal that can be searched for.
+19. A translation is plain text, except the three version notices. Each locale writes them with
+    `VERSION_NOTICE_MSG` of `LocaleHelpers.hpp`, which joins the link, the plugin name and
+    `PLUGIN_VERSION` to the translated trailer at compile time, so that the code that shows a
+    notice only chooses one of them (SP-00021).
 
 ## Findings
 
@@ -247,8 +251,8 @@ on Linux and Windows.
 
 ## Verification
 
-- The build checks the keys as Requirement 13 lists.
-- SP-01023 tests the lookup by key and the selection of the locale of Requirement 14.
+- The build checks the tags as Requirement 13 lists.
+- SP-01023 tests `tr` and the selection of the locale of Requirement 14.
 - The built module imports no locale function from libobs, and the installed plugin has no
   `locale` directory.
 - The exported symbols of the built module are exactly the 11 functions of Requirement 1 on every

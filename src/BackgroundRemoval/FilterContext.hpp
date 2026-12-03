@@ -6,24 +6,50 @@
 
 #include <obs.h>
 
-#include <atomic>
 #include <cstdint>
 #include <memory>
-#include <mutex>
-#include <optional>
-#include <string>
 
-#include "PipelineFactory.hpp"
+#include <BackgroundRemoval/IRenderingPipeline.hpp>
 
 namespace BackgroundRemoval
 {
 
-class IRenderingPipeline;
+/// The values of the v2_PipelineId setting. They are assigned by date and never change (SP-00008).
+namespace PipelineIds
+{
 
+/// Selects the recommended pipeline.
+constexpr std::int64_t kAuto = 0;
+
+/// MediaPipe Selfie Segmenter (landscape) on OBS pixel shaders; see MPLSPipeline. 2026-11-20, 0.
+constexpr std::int64_t kMPLS = 5318912;
+
+/// The background image only; see BackgroundImagePipeline. 2026-11-29, 0.
+constexpr std::int64_t kBackgroundImage = 5321216;
+
+} // namespace PipelineIds
+
+// MARK: - OBS callbacks of the Background Removal filter
+//
+// pluginloader_load() registers them with obs_register_source(). The filter has no get_width and
+// get_height, so that libobs reports the size of the target (SP-00002).
+
+const char *getName(void *) noexcept;
+void *create(obs_data_t *settings, obs_source_t *source) noexcept;
+void destroy(void *data) noexcept;
+void getDefaults(obs_data_t *settings) noexcept;
+obs_properties_t *getProperties(void *) noexcept;
+void update(void *data, obs_data_t *settings) noexcept;
+void videoTick(void *data, float seconds) noexcept;
+void videoRender(void *data, gs_effect_t *effect) noexcept;
+
+/// The state of one Background Removal filter. The OBS callbacks hold it in a std::shared_ptr and
+/// call update(), videoTick() and videoRender().
 class FilterContext final
 {
   public:
-    FilterContext(obs_data_t *settings, obs_source_t *source);
+    explicit FilterContext(obs_source_t *source) noexcept;
+
     ~FilterContext() noexcept;
 
     // No copying allowed
@@ -34,77 +60,55 @@ class FilterContext final
     FilterContext(FilterContext &&) = delete;
     FilterContext &operator=(FilterContext &&) = delete;
 
-    static const char *getName(void *) noexcept;
-    static void *create(obs_data_t *settings, obs_source_t *source) noexcept;
-    static void destroy(void *data) noexcept;
-    static void getDefaults(obs_data_t *settings) noexcept;
-    static obs_properties_t *getProperties(void *data) noexcept;
-    static void update(void *data, obs_data_t *settings) noexcept;
-    static std::uint32_t getWidth(void *data) noexcept;
-    static std::uint32_t getHeight(void *data) noexcept;
-    static void videoTick(void *data, float seconds) noexcept;
-    static void videoRender(void *data, gs_effect_t *effect) noexcept;
+    // libobs defers update() of a video source into its video tick, so update(), videoTick() and
+    // videoRender() all run on the graphics thread. create() calls update() before libobs has the
+    // context.
 
-    // Assigned member by member: GCC warns about the members a designated initializer leaves out.
-    constexpr static const obs_source_info kSourceInfo = [] {
-        obs_source_info info{};
-        info.id = "background_removal";
-        info.type = OBS_SOURCE_TYPE_FILTER;
-        info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_SRGB;
-        info.get_name = getName;
-        info.create = create;
-        info.destroy = destroy;
-        info.get_width = getWidth;
-        info.get_height = getHeight;
-        info.get_defaults = getDefaults;
-        info.get_properties = getProperties;
-        info.update = update;
-        info.video_tick = videoTick;
-        info.video_render = videoRender;
-        return info;
-    }();
+    void update(obs_data_t *settings) noexcept;
+    void videoTick() noexcept;
+    void videoRender() noexcept;
 
   private:
-    /// What a pipeline is created for; any change recreates it.
-    struct PipelineKey
+    struct ObsDataDeleter
     {
-        std::int64_t pipelineId = 0;
-        std::uint32_t sourceWidth = 0;
-        std::uint32_t sourceHeight = 0;
-        /// The image of the background image pipeline, empty for the other pipelines.
-        std::string backgroundImagePath;
-        auto operator==(const PipelineKey &) const -> bool = default;
+        void operator()(obs_data_t *data) const noexcept
+        {
+            obs_data_release(data);
+        }
     };
 
-    void readSettings(obs_data_t *settings) noexcept;
-    void applySettings(IRenderingPipeline &pipeline) const noexcept;
-    void tick() noexcept;
-    void resetPipeline() noexcept;
-    void render() noexcept;
+    /// The v2_PipelineId setting, as it is: Auto is not resolved.
+    auto selectedPipelineId() const noexcept -> std::int64_t;
+
+    /// Creates the pipeline that selectedPipelineId() selects, at targetWidth_ x targetHeight_.
+    /// Call it inside the graphics context.
+    /// @return The pipeline, or null when the ID is unknown or creating it threw.
+    auto createPipeline() noexcept -> std::unique_ptr<IRenderingPipeline>;
 
     obs_source_t *const source_;
 
-    // Written by update() on the UI thread, read on the graphics thread and by getWidth() and
-    // getHeight() on any thread.
-    std::atomic<std::int64_t> pipelineId_{0};
-    // Written by video_tick on the graphics thread, read by getWidth() and getHeight() on any thread:
-    // the output size of pipeline_, or 0 without one.
-    std::atomic<std::uint32_t> outputWidth_{0};
-    std::atomic<std::uint32_t> outputHeight_{0};
-    std::atomic<bool> blurBgEnabled_{false};
-    std::atomic<double> blurBgStrength_{4.0};
-    std::atomic<double> blurBgFocusRatio_{-100.0};
-    // Written by update() on the UI thread, read on the graphics thread.
-    mutable std::mutex backgroundImagePathMutex_;
-    std::string backgroundImagePath_;
+    /// A copy of the settings that update() was last given, with the defaults. The settings of the
+    /// source itself are changed by obs_source_update() on any thread without a lock. The pipeline
+    /// borrows this object, which is never replaced.
+    const std::unique_ptr<obs_data_t, ObsDataDeleter> settings_{obs_data_create()};
 
-    // Graphics thread only: video_tick and video_render both run there.
+    /// The base size of the target, seen by the last videoRender() while the parent was showing;
+    /// 0 until then. The pipeline is created at this size.
+    std::uint32_t targetWidth_ = 0;
+    std::uint32_t targetHeight_ = 0;
+
+    /// Set when pipeline_ no longer matches the pipeline selection, the target's size or the
+    /// settings; the next videoTick() creates the pipeline anew and clears it. A creation that
+    /// fails clears it too, so that it is not tried again until one of them changes (SP-00002).
+    bool willRecreatePipelineOnNextTick_ = true;
+
+    /// Declared after settings_, so that it is destroyed first.
     std::unique_ptr<IRenderingPipeline> pipeline_;
-    /// What pipeline_ was created for, or failed to be created for.
-    std::optional<PipelineKey> pipelineKey_;
 
-    static std::string getVersionNotice();
-    static bool handleAboutButtonClicked(obs_properties_t *, obs_property_t *, void *);
+    /// Set when creating a pipeline threw, a failure that cannot be recovered from: the filter
+    /// creates no pipeline again and draws nothing. The handler of std::bad_alloc only sets it
+    /// (SP-00020). Only member functions set it, never an OBS callback through the shared_ptr.
+    bool isCrashed_ = false;
 };
 
 } // namespace BackgroundRemoval

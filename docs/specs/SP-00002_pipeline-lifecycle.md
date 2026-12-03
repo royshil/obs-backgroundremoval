@@ -11,15 +11,16 @@ platforms: All
 ## Principle
 
 A rendering pipeline is created for one fixed combination of the selected pipeline and the size of
-the filter's target, and is recreated whenever either of them changes. The filter reports the
-output size of the pipeline it has, which is the size of the target.
+the filter's target, and is recreated whenever either of them changes. The filter does not change
+the size: its output always has the size of the target.
 
 ## Rationale
 
 Fixing the sizes at creation keeps every GPU resource of a pipeline the right size for its whole
-life, and makes the output size the filter reports always match what it draws. OBS's own
-size-changing filters, Scaling/Aspect Ratio and Crop/Pad, follow the same pattern: they compute the
-output size in `video_tick` from the target's base size, and `get_width`/`get_height` return it.
+life. A filter that keeps the size has no size of its own to report: libobs reports the size of a
+filter without `get_width` and `get_height` by following its target. Reporting a size of its own
+would make the filter's size depend on a pipeline that exists only after the filter is drawn, while
+a scene does not draw a source whose size is 0.
 
 ## Requirements
 
@@ -31,16 +32,27 @@ output size in `video_tick` from the target's base size, and `get_width`/`get_he
 3. The target's size is its base size, `obs_source_get_base_width/height(target)`. It reflects
    any size-changing filter before this one. `obs_source_get_width/height` of the parent source
    would return the size of its first filter, possibly this filter, under the parent's filter
-   mutex.
-4. `get_width` and `get_height` return the output size of the current pipeline, or 0 without one,
-   and query no source size.
+   mutex. The filter reads the size in `video_render` while its parent is showing, and the next
+   `video_tick` creates the pipeline for it. The first frame after the filter is created draws
+   nothing. The frame in which the size changes is still drawn by the pipeline of the old size, a
+   transient state that discloses no background (SP-00001) and is kept for simpler control.
+4. The filter implements neither `get_width` nor `get_height`, so that libobs reports the size of
+   its target, with or without a pipeline. Without a pipeline the filter draws nothing at that size
+   (SP-00001).
 5. The filter creates no pipeline while its parent is not showing. A disabled filter keeps its
    pipeline as a hot standby and keeps it current: users toggle filters quickly, and enabling one
-   must draw at once without recreating anything.
+   must draw at once without recreating anything. libobs does not render a disabled filter, so it
+   keeps the pipeline current with the selection and the settings, and follows a size change once
+   it is rendered again.
 6. Effects are compiled once and shared by all pipelines and filters. `gs_effect_create` with a
    name never frees the effect and never reuses one, so a pipeline does not create its own.
 7. The frame is processed and drawn at the target's size. There is no setting that makes the
    output smaller: a source shown small is scaled by OBS after the filter.
+8. A pipeline throws from its constructor only on a failure that cannot be recovered from, such as
+   an effect that does not compile. The filter logs it and creates no pipeline again for the rest of
+   its life, so it draws nothing (SP-00001, SP-00020). `std::bad_alloc` stops it the same way but is
+   not logged. A failure that the user can fix, such as an unknown pipeline ID or a background
+   image that cannot be loaded, throws nothing.
 
 ## Verified by
 
@@ -55,3 +67,6 @@ output size in `video_tick` from the target's base size, and `get_width`/`get_he
 - SP-01015: Repeated pipeline selection changes
 - SP-02001: Preview only
 - SP-03001: Rendering does not stall
+
+Not tested: Requirement 8. It covers failures that only a broken build or an exhausted system
+causes, which no test can bring about without changing the code under test. Review checks it.

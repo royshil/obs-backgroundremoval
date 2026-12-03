@@ -16,13 +16,13 @@ Feature: Shown outside the program output
   @SP-01013.1
   Scenario: Showing but not active
     Given the source is showing but not active, as in a preview
-    When the source is rendered
-    Then the background is removed
+    When the source is rendered, a few frames pass, and the source is rendered again
+    Then the background is removed in the second rendering
 
   @SP-01013.2
   Scenario: Not shown
     Given the source is neither showing nor active
     When the source is rendered
-    Then the source size is 0 x 0
+    Then the source size is 1280 x 720
     And nothing of the source is drawn
     And the plugin logs no pipeline creation

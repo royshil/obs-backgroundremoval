@@ -29,6 +29,18 @@ void checkCleared(const SemVer &semver)
     CHECK(semver.build().empty());
 }
 
+// Every comparison of lhs with rhs is false, except !=.
+void checkUnordered(const SemVer &lhs, const SemVer &rhs)
+{
+    CHECK((lhs <=> rhs) == std::partial_ordering::unordered);
+    CHECK_FALSE(lhs < rhs);
+    CHECK_FALSE(lhs > rhs);
+    CHECK_FALSE(lhs <= rhs);
+    CHECK_FALSE(lhs >= rhs);
+    CHECK_FALSE(lhs == rhs);
+    CHECK(lhs != rhs);
+}
+
 // Parses str into a version that holds another one, so that clearing it is observable.
 void checkRejected(const std::string_view str)
 {
@@ -230,12 +242,25 @@ TEST_CASE("SP-01021.9 Build metadata does not affect precedence")
     }
 }
 
-TEST_CASE("SP-01021.10 A version that has not been parsed is cleared")
+TEST_CASE("SP-01021.10 A version that is not valid is unordered with every version")
 {
-    const SemVer semver;
-    checkCleared(semver);
     SemVer zero;
     REQUIRE(zero.parse("0.0.0"));
-    CHECK(std::is_eq(semver <=> zero));
-    CHECK(semver == zero);
+    REQUIRE(zero.isValid());
+
+    const SemVer unparsed;
+    checkCleared(unparsed);
+    CHECK_FALSE(unparsed.isValid());
+    checkUnordered(unparsed, zero);
+    checkUnordered(zero, unparsed);
+    checkUnordered(unparsed, unparsed);
+
+    SemVer rejected;
+    CHECK_FALSE(rejected.parse("01.2.3"));
+    checkCleared(rejected);
+    CHECK_FALSE(rejected.isValid());
+    checkUnordered(rejected, zero);
+    checkUnordered(zero, rejected);
+    checkUnordered(rejected, rejected);
+    checkUnordered(rejected, unparsed);
 }
