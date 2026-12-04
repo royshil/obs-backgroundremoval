@@ -88,6 +88,45 @@ jobs:
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      # Signs with the SSL.com eSigner certificate by CodeSignTool. Its exit code is not reliable, so
+      # the signature it leaves is checked. It writes to another directory, so as not to ask whether to
+      # replace the input.
+      - name: Sign plugin DLL (Windows)
+        if: inputs.release-build
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          CODESIGNTOOL_URL: https://github.com/SSLcom/CodeSignTool/releases/download/v1.3.2/CodeSignTool-v1.3.2.zip
+          CODESIGNTOOL_SHA256: f14b1e1ef14bfa1fd00279c363aab0debbf5dcfba0e4bcdce5d22bb771de0e3a
+          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
+        run: |
+          $ZIP = Join-Path $env:RUNNER_TEMP 'CodeSignTool.zip'
+          Invoke-WebRequest -Uri $env:CODESIGNTOOL_URL -OutFile $ZIP
+          if ((Get-FileHash -LiteralPath $ZIP -Algorithm SHA256).Hash -ne $env:CODESIGNTOOL_SHA256) {
+            throw 'CodeSignTool does not match its SHA-256.'
+          }
+          $env:CODE_SIGN_TOOL_PATH = Join-Path $env:RUNNER_TEMP 'CodeSignTool'
+          Expand-Archive -LiteralPath $ZIP -DestinationPath $env:CODE_SIGN_TOOL_PATH
+
+          $DLL = @(Get-ChildItem -LiteralPath build -Filter 'obs-backgroundremoval.dll' -File -Recurse)
+          if ($DLL.Count -ne 1) { throw "Expected exactly one obs-backgroundremoval.dll, found $($DLL.Count)." }
+          $SIGNED_DIR = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'signed')
+
+          Push-Location -LiteralPath $env:CODE_SIGN_TOOL_PATH
+          & (Join-Path $env:JAVA_HOME_21_X64 'bin' 'java.exe') -jar 'jar\code_sign_tool-1.3.2.jar' sign `
+            "-username=$($env:ESIGNER_USERNAME)" "-password=$($env:ESIGNER_PASSWORD)" `
+            "-credential_id=$($env:ESIGNER_CREDENTIAL_ID)" "-totp_secret=$($env:ESIGNER_TOTP_SECRET)" `
+            "-input_file_path=$($DLL[0].FullName)" "-output_dir_path=$($SIGNED_DIR.FullName)"
+          Pop-Location
+          Copy-Item -LiteralPath (Join-Path $SIGNED_DIR.FullName $DLL[0].Name) -Destination $DLL[0].FullName -Force
+
+          $SIGNATURE = Get-AuthenticodeSignature -LiteralPath $DLL[0].FullName
+          if ($SIGNATURE.Status -ne 'Valid' -or -not $SIGNATURE.TimeStamperCertificate) {
+            throw "The DLL is not validly signed with a timestamp: $($SIGNATURE.Status) $($SIGNATURE.StatusMessage)"
+          }
+
       - name: Package ZIP artifact (Windows)
         id: package-zip
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
