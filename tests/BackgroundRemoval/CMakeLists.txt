@@ -177,6 +177,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
     # job only.
     set(OBS_QUALITY_CASES
         SP-03003.2
+        SP-03003.3
         SP-03004.1
         SP-03004.2
         SP-03004.3

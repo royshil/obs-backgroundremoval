@@ -9,6 +9,8 @@
 
 #include <graphics/graphics.h>
 
+#include "MPLSLayerOp.hpp"
+
 /// The operators that MPLSPipeline draws with the passes of MPLSEffect, one struct each with its
 /// parameters named, and the tensors and layers they read.
 namespace BackgroundRemoval::MPLSOps
@@ -31,14 +33,20 @@ struct Tensor
     std::uint32_t slices = 0;
 };
 
-/// One layer of the network as it is drawn: the name of the technique of its pass, of static
-/// storage, its weight and bias textures, which the pipeline creates and owns, and the shape of its
-/// output from MPLS_LAYERS.
+/// One layer of the network as it is drawn: its name, its weight and bias textures, which the
+/// pipeline creates and owns, and its operator and shapes from MPLS_LAYERS, which the pipeline
+/// checks every tensor it is wired to against.
 struct Layer final
 {
-    const char *technique;
+    /// The name of the layer and of the technique of its pass, of static storage.
+    const char *name;
+    MPLSDetail::MPLSLayers::LayerOp op;
     gs_texture_t *weights;
     gs_texture_t *bias;
+    /// The shape of A, which the layer reads.
+    std::uint32_t inputWidth;
+    std::uint32_t inputHeight;
+    std::uint32_t inputSlices;
     /// The shape of the tensor the layer writes.
     std::uint32_t width;
     std::uint32_t height;
@@ -46,7 +54,7 @@ struct Layer final
 };
 
 /// A dense layer on A into a tensor of the layer's shape. The layer's operator fixes which of the
-/// optional inputs it reads.
+/// optional inputs it reads, and the pipeline checks that exactly those are given.
 struct DenseOp
 {
     const Layer &layer;
@@ -67,9 +75,11 @@ struct DepthwiseOp
     const Tensor &a;
 };
 
-/// ReduceMean over A, or over A + B of the shape of A, into a 1x1 tensor with the slices of A.
+/// ReduceMean over A, or over A + B of the shape of A, into a 1x1 tensor with the slices of A, for
+/// the layer that reads it, which errors name.
 struct MeanOp
 {
+    const Layer &reader;
     const Tensor &a;
     const Tensor *b = nullptr;
 };

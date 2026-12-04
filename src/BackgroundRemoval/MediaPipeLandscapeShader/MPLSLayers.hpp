@@ -139,13 +139,60 @@ struct LayerSpec
 namespace BackgroundRemoval::MPLSDetail::MPLSLayers
 {
 
+/// Returns the layers, after checking at compile time that the shape of each fits its operator.
+template <std::size_t N>
+consteval auto checkedLayers(const std::array<LayerSpec, N> &layers) -> std::array<LayerSpec, N>
+{
+    for (const LayerSpec &layer : layers)
+    {
+        const auto strided = [&layer](std::uint32_t input) { return (input + layer.stride - 1) / layer.stride; };
+        bool fits = true;
+        switch (layer.op)
+        {
+        case LayerOp::Conv3x3Stride2:
+            fits = layer.kernelSize == 3 && layer.stride == 2;
+            break;
+        case LayerOp::Conv1x1:
+        case LayerOp::Conv1x1Scaled:
+        case LayerOp::Conv1x1Residual:
+        case LayerOp::Conv1x1ScaledResidual:
+        case LayerOp::Conv1x1AddScaledB:
+            fits = layer.kernelSize == 1 && layer.stride == 1;
+            break;
+        case LayerOp::Depthwise:
+            fits = layer.inputChannels == layer.outputChannels;
+            break;
+        case LayerOp::DepthwiseReluAddInput:
+            fits = layer.inputChannels == layer.outputChannels && layer.stride == 1;
+            break;
+        case LayerOp::Resize2xConv1x1:
+        case LayerOp::Resize2xConv1x1Scaled:
+            fits = layer.kernelSize == 1 && layer.stride == 1 && layer.width == layer.inputWidth * 2 &&
+                   layer.height == layer.inputHeight * 2;
+            break;
+        case LayerOp::ConvTranspose2x2Sigmoid:
+            fits = layer.kernelSize == 2 && layer.stride == 2 && layer.outputChannels == 1 &&
+                   layer.width == layer.inputWidth * 2 && layer.height == layer.inputHeight * 2;
+            break;
+        }
+        const bool resizes = layer.op == LayerOp::Resize2xConv1x1 || layer.op == LayerOp::Resize2xConv1x1Scaled ||
+                             layer.op == LayerOp::ConvTranspose2x2Sigmoid;
+        if (!fits ||
+            (!resizes && (layer.width != strided(layer.inputWidth) || layer.height != strided(layer.inputHeight))))
+        {
+            throw "A MediaPipeLandscape layer has a shape that does not fit its operator";
+        }
+    }
+    return layers;
+}
+
 #define MPLS_LAYER_SPEC(name, op, activation, inputChannels, outputChannels, kernelSize, stride, padBegin, inputWidth, \
                         inputHeight, width, height)                                                                    \
     LayerSpec{#name,  LayerOp::op, inputChannels, outputChannels, kernelSize,                                          \
               stride, inputWidth,  inputHeight,   width,          height},
 
 /// The layers of the network, in the order of the model.
-inline constexpr auto kLayers = std::to_array<LayerSpec>({MPLS_LAYERS(MPLS_LAYER_SPEC)});
+inline constexpr auto kLayers = checkedLayers(std::to_array<LayerSpec>({MPLS_LAYERS(MPLS_LAYER_SPEC)}));
 
 #undef MPLS_LAYER_SPEC
 

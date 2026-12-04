@@ -22,15 +22,19 @@
 namespace BackgroundRemoval
 {
 
-/// The weight or bias texture of a layer of the network cannot be created. The message is fixed and the name of the
-/// layer, of static storage, is kept apart (SP-00021). Weights that do not fit their layer do not compile
-/// (MPLSLayers.hpp).
+/// The weight or bias texture of a layer of the network cannot be created, or the pipeline wires a layer to tensors
+/// other than those it is defined for, or to a ReduceMean of a shape that MPLS_MEANS does not list, which only a
+/// broken build causes. The message is fixed and the name of the
+/// layer, of static storage, is kept apart (SP-00021). Weights that do not fit their layer, and layers whose shapes do
+/// not fit their operators, do not compile (MPLSLayers.hpp).
 class MPLSLayerError final : public std::exception
 {
   public:
     enum class Reason
     {
         kWeightTexturesNotCreated,
+        kWiredToOtherInputs,
+        kNoMeanPassOfShape,
     };
 
     MPLSLayerError(const Reason reason, const char *const layerName) noexcept : reason_{reason}, layerName_{layerName}
@@ -43,6 +47,10 @@ class MPLSLayerError final : public std::exception
         {
         case Reason::kWeightTexturesNotCreated:
             return "Failed to create the weight textures of a MediaPipeLandscape layer";
+        case Reason::kWiredToOtherInputs:
+            return "A MediaPipeLandscape layer is wired to inputs other than those it is defined for";
+        case Reason::kNoMeanPassOfShape:
+            return "A MediaPipeLandscape layer reads a ReduceMean of a shape that has no pass";
         }
         return "MediaPipeLandscape layer error";
     }
@@ -116,6 +124,20 @@ class MPLSPipeline final : public IRenderingPipeline
         return probability_.get();
     }
 
+    /// Whether a videoRender() failed, after which the pipeline draws nothing. For tests and
+    /// diagnostics; the failure itself is logged.
+    auto failed() const noexcept -> bool
+    {
+        return failed_;
+    }
+
+    /// The number of videoRender() calls that evaluated the network to the end. For tests and
+    /// diagnostics: a test that checks failed() first checks that a frame was inferred at all.
+    auto inferredFrames() const noexcept -> std::uint64_t
+    {
+        return inferredFrames_;
+    }
+
     static constexpr std::uint32_t kModelWidth = 256;
     static constexpr std::uint32_t kModelHeight = 144;
 
@@ -154,9 +176,9 @@ class MPLSPipeline final : public IRenderingPipeline
         bool addsB;
     };
 
-    /// The ReduceMean pass over A, or over A + B.
-    /// @throws std::logic_error when the network has none of that shape.
-    auto meanPass(const Tensor &a, bool addsB) const -> const MeanPass &;
+    /// The ReduceMean pass over A, or over A + B, for the layer that reads it.
+    /// @throws MPLSLayerError when the network has none of that shape.
+    auto meanPass(const Layer &reader, const Tensor &a, bool addsB) const -> const MeanPass &;
     void draw(const char *technique, gs_texture_t *target, std::uint32_t width, std::uint32_t height,
               const PassTextures &textures) noexcept;
     void drawPass(const char *technique, const Tensor &output, const PassTextures &textures) noexcept;
@@ -188,6 +210,7 @@ class MPLSPipeline final : public IRenderingPipeline
     /// allocations repeats every frame; the textures are created on the first frame.
     std::deque<Tensor> tensors_;
     std::size_t nextTensor_ = 0;
+    std::uint64_t inferredFrames_ = 0;
     bool failed_ = false;
 };
 

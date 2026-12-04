@@ -6,9 +6,9 @@
 
 #include <cstdint>
 
-/// The operators of the layers. Apart from MPLSLayers.hpp, which defines the X-macros of the network and
-/// is included only by the .cpp files that expand them, so that headers can name an operator without
-/// carrying those macros to their includers.
+/// The operators of the layers, which MPLSOps::Layer carries. Apart from MPLSLayers.hpp, which defines
+/// the X-macros of the network and is included only by the .cpp files that expand them, so that the
+/// headers of MPLSPipeline do not carry those macros to their includers.
 namespace BackgroundRemoval::MPLSDetail::MPLSLayers
 {
 
@@ -64,6 +64,41 @@ constexpr auto kindOf(LayerOp op) noexcept -> LayerKind
     }
     // Not reached for a valid operator.
     return LayerKind::Dense;
+}
+
+/// The textures a pass of the operator reads besides the tensor, the weights and the bias.
+struct LayerInputs
+{
+    bool scale;
+    /// B and its scale.
+    bool b;
+    bool residual;
+};
+
+constexpr auto inputsOf(LayerOp op) noexcept -> LayerInputs
+{
+    // Every operator is listed, and none by default, so that -Wswitch flags a new one.
+    switch (op)
+    {
+    case LayerOp::Conv3x3Stride2:
+    case LayerOp::Conv1x1:
+    case LayerOp::Depthwise:
+    case LayerOp::DepthwiseReluAddInput:
+    case LayerOp::Resize2xConv1x1:
+    case LayerOp::ConvTranspose2x2Sigmoid:
+        return {.scale = false, .b = false, .residual = false};
+    case LayerOp::Conv1x1Scaled:
+    case LayerOp::Resize2xConv1x1Scaled:
+        return {.scale = true, .b = false, .residual = false};
+    case LayerOp::Conv1x1Residual:
+        return {.scale = false, .b = false, .residual = true};
+    case LayerOp::Conv1x1ScaledResidual:
+        return {.scale = true, .b = false, .residual = true};
+    case LayerOp::Conv1x1AddScaledB:
+        return {.scale = false, .b = true, .residual = false};
+    }
+    // Not reached for a valid operator.
+    return {.scale = false, .b = false, .residual = false};
 }
 
 } // namespace BackgroundRemoval::MPLSDetail::MPLSLayers

@@ -28,12 +28,25 @@ namespace
 constexpr std::uint32_t kWidth = BackgroundRemoval::MPLSPipeline::kModelWidth;
 constexpr std::uint32_t kHeight = BackgroundRemoval::MPLSPipeline::kModelHeight;
 
-/// Runs the shader pipeline once on the image source and returns its foreground probability.
-/// The pipeline renders the target of the filter it is given; a Color Correction filter with
-/// default settings serves only as that handle and is not rendered.
-auto inferProbability(obs_source_t *filter) -> std::vector<std::uint8_t>
+/// The result of running the shader pipeline once.
+struct Inference
 {
-    std::vector<std::uint8_t> probability(static_cast<std::size_t>(kWidth) * kHeight);
+    /// The foreground probability, kWidth x kHeight in R8.
+    std::vector<std::uint8_t> probability;
+    /// Whether the pipeline evaluated the network to the end.
+    bool inferred = false;
+    /// Whether the pipeline failed, which a wiring error causes.
+    bool failed = false;
+};
+
+/// Runs the shader pipeline once on the image source. The pipeline renders the target of the filter
+/// it is given; a Color Correction filter with default settings serves only as that handle and is
+/// not rendered.
+auto infer(obs_source_t *filter) -> Inference
+{
+    Inference inference;
+    std::vector<std::uint8_t> &probability = inference.probability;
+    probability.resize(static_cast<std::size_t>(kWidth) * kHeight);
     // Empty settings turn the blur off; the probability does not depend on them.
     obs_data_t *const settings = obs_data_create();
     obs_enter_graphics();
@@ -48,6 +61,8 @@ auto inferProbability(obs_source_t *filter) -> std::vector<std::uint8_t>
             gs_texrender_end(texrender);
         }
         gs_texrender_destroy(texrender);
+        inference.inferred = pipeline.inferredFrames() == 1;
+        inference.failed = pipeline.failed();
 
         gs_stagesurf_t *stage = gs_stagesurface_create(kWidth, kHeight, GS_R8);
         gs_stage_texture(stage, pipeline.probability());
@@ -68,7 +83,12 @@ auto inferProbability(obs_source_t *filter) -> std::vector<std::uint8_t>
     }
     obs_leave_graphics();
     obs_data_release(settings);
-    return probability;
+    return inference;
+}
+
+auto makeScene() -> Scene
+{
+    return Scene(testDataFile("portrait-umireon-256x144.png"), {{"color_filter_v2", "{}"}});
 }
 
 } // namespace
@@ -79,10 +99,13 @@ TEST_CASE("SP-03003.2 The foreground mask matches ONNX Runtime")
     REQUIRE(reference.width == kWidth);
     REQUIRE(reference.height == kHeight);
 
-    const Scene scene(testDataFile("portrait-umireon-256x144.png"), {{"color_filter_v2", "{}"}});
+    const Scene scene = makeScene();
     REQUIRE(scene.filter(0) != nullptr);
     REQUIRE(obs_source_get_base_width(scene.source()) == kWidth);
-    const std::vector<std::uint8_t> probability = inferProbability(scene.filter(0));
+    const Inference inference = infer(scene.filter(0));
+    REQUIRE_FALSE(inference.failed);
+    REQUIRE(inference.inferred);
+    const std::vector<std::uint8_t> &probability = inference.probability;
 
     std::size_t intersection = 0;
     std::size_t unionCount = 0;
@@ -97,4 +120,16 @@ TEST_CASE("SP-03003.2 The foreground mask matches ONNX Runtime")
     const double iou = static_cast<double>(intersection) / static_cast<double>(unionCount);
     CAPTURE(iou);
     CHECK(iou >= 0.99);
+}
+
+// MPLSPipeline checks each layer against the tensors it is wired to, and fails on the first that does
+// not fit; the layer is named in the log. A frame that is never inferred checks nothing, so the pipeline
+// must have either failed or inferred one.
+TEST_CASE("SP-03003.3 Every layer reads tensors of the shapes it is defined for")
+{
+    const Scene scene = makeScene();
+    REQUIRE(scene.filter(0) != nullptr);
+    const Inference inference = infer(scene.filter(0));
+    CHECK_FALSE(inference.failed);
+    CHECK(inference.inferred);
 }
