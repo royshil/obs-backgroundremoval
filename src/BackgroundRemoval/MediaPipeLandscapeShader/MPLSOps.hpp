@@ -31,29 +31,26 @@ struct Tensor
     std::uint32_t slices = 0;
 };
 
-/// One convolution layer: an RGBA16F weight texture of weightsWidth x weightsHeight texels and
-/// an RGBA16F bias texture of biasWidth x 1 texels, both listed row by row without padding as
-/// IEEE half bit patterns. The effect technique for the layer has the same name. The layers are
-/// defined in generated/MPLSPipeline.generated.cpp.
+/// One layer of the network as it is drawn: the name of the technique of its pass, of static
+/// storage, its weight and bias textures, which the pipeline creates and owns, and the shape of its
+/// output from MPLS_LAYERS.
 struct Layer final
 {
-    const char *name;
-    const std::uint16_t *weights;
-    std::uint32_t weightsWidth;
-    std::uint32_t weightsHeight;
-    const std::uint16_t *bias;
-    std::uint32_t biasWidth;
+    const char *technique;
+    gs_texture_t *weights;
+    gs_texture_t *bias;
+    /// The shape of the tensor the layer writes.
+    std::uint32_t width;
+    std::uint32_t height;
+    std::uint32_t outputSlices;
 };
 
-/// A dense layer on A into a tensor of channels x width x height. The layer's technique fixes
-/// which of the optional inputs it reads.
+/// A dense layer on A into a tensor of the layer's shape. The layer's operator fixes which of the
+/// optional inputs it reads.
 struct DenseOp
 {
     const Layer &layer;
     const Tensor &a;
-    std::uint32_t channels;
-    std::uint32_t width;
-    std::uint32_t height;
     /// Mul: A scaled per channel by this 1x1 tensor.
     const Tensor *scale = nullptr;
     /// Mul + Add: B, of the size of A, scaled per channel by the 1x1 tensor scaleB and added to A.
@@ -63,16 +60,14 @@ struct DenseOp
     const Tensor *residual = nullptr;
 };
 
-/// A depthwise layer on A into a tensor of width x height with the slices of A.
+/// A depthwise layer on A into a tensor of the layer's shape.
 struct DepthwiseOp
 {
     const Layer &layer;
     const Tensor &a;
-    std::uint32_t width;
-    std::uint32_t height;
 };
 
-/// ReduceMean over A, or over A + B, into a 1x1 tensor with the slices of A.
+/// ReduceMean over A, or over A + B of the shape of A, into a 1x1 tensor with the slices of A.
 struct MeanOp
 {
     const Tensor &a;
@@ -86,11 +81,9 @@ struct SqueezeExcitationOp
     const Layer &reduce;
     const Layer &expand;
     const Tensor &a;
-    /// The channels between reduce and expand.
-    std::uint32_t hidden;
 };
 
-/// final_blockN: resizes low 2x to the size of skip, projects it to channels, merges skip
+/// final_blockN: resizes low 2x to the size of skip, projects it with conv1, merges skip
 /// through a channel gate, then refines the result with a residual depthwise layer.
 struct DecoderBlockOp
 {
@@ -103,7 +96,6 @@ struct DecoderBlockOp
     /// The per-channel scale of low, if any.
     const Tensor *lowScale = nullptr;
     const Tensor &skip;
-    std::uint32_t channels;
 };
 
 /// conv_transpose + Sigmoid on A into the probability texture.

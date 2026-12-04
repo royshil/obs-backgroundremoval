@@ -4,9 +4,12 @@
 
 """Pack the MediaPipe Selfie Segmenter weights for the OBS shader pipeline.
 
-Only the weights are generated. The network itself is written by hand in
-src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.cpp and
-src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSEffect.cpp.
+Only the weights and biases are generated, into kLayerWeights, placed by the
+name of each layer. The network itself is written by hand: the names, operators and
+shapes of the layers, from which their pixel shaders are built, in MPLS_LAYERS in
+src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSLayers.hpp, and how they connect in
+MPLSPipeline.cpp. The generated file compiles only if its layers are exactly
+those of kLayers in MPLSLayers.hpp, with weights of their shapes.
 
 Every convolution layer gets its own RGBA16F weight texture and bias texture,
 created once and set per pass. The model's weights are exact in IEEE half, so
@@ -49,7 +52,7 @@ MODEL_FILENAME = "onnx/model.onnx"
 MODEL_SHA256 = "7a0adcfdb1715d3b0ff0f61486d8a181c33f4a208343a5abfccbc6540e872d24"
 
 OUTPUT_PATH = (
-    pathlib.Path(__file__).resolve().parents[3] / "src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSPipeline.generated.cpp"
+    pathlib.Path(__file__).resolve().parents[3] / "src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSWeights.generated.cpp"
 )
 
 
@@ -152,15 +155,12 @@ alignas(8) constexpr std::array<std::uint16_t, {layer.bias.size}> {layer.name}_b
 
 
 def render_layer(layer: Layer) -> str:
-    height, width, _ = layer.weights.shape
-    return (f'extern constexpr Layer {layer.name}{{"{layer.name}", {layer.name}_weights.data(), {width}, {height}, '
-            f'{layer.name}_bias.data(), {layer.bias.shape[0]}}};')
+    return f'\tweights[layerIndex("{layer.name}")] = {{{layer.name}_weights, {layer.name}_bias}};'
 
 
 def render(layers: list[Layer]) -> str:
     arrays = "\n".join(render_arrays(layer) for layer in layers)
     definitions = "\n".join(render_layer(layer) for layer in layers)
-    layer_list = ", ".join(f"&{layer.name}" for layer in layers)
     # REUSE-IgnoreStart
     return f"""\
 // SPDX-FileCopyrightText: 2021 Google LLC
@@ -173,20 +173,24 @@ def render(layers: list[Layer]) -> str:
 #include <array>
 #include <cstdint>
 
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSLayers.hpp>
 
-namespace BackgroundRemoval::MPLSDetail::MPLSWeights {{
+namespace BackgroundRemoval::MPLSDetail::MPLSLayers {{
 
 namespace {{
 
 {arrays}
+consteval auto makeLayerWeights() -> AllLayerWeights {{
+    AllLayerWeights weights{{}};
+{definitions}
+    return checkedLayerWeights(weights);
+}}
+
 }} // namespace
 
-{definitions}
+constexpr AllLayerWeights kLayerWeights = makeLayerWeights();
 
-extern constexpr std::array<const Layer *, {len(layers)}> layers{{{{{layer_list}}}}};
-
-}} // namespace BackgroundRemoval::MPLSDetail::MPLSWeights
+}} // namespace BackgroundRemoval::MPLSDetail::MPLSLayers
 """
     # REUSE-IgnoreEnd
 

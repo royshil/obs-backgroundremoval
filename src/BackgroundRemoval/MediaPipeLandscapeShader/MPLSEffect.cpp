@@ -3,25 +3,71 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "MPLSEffect.hpp"
+#include "MPLSLayers.hpp"
 
 #include <memory>
 #include <stdexcept>
 
 #include <util/bmem.h>
 
-// A pass: the pixel shader PS_<name> with the given body, and the technique <name> that draws with it.
+// A pass: the pixel shader PS_<name> with the given body, and the technique <name> that draws with it. The name is a
+// string literal.
 #define MPLS_PASS(name, body)                                                                                          \
-    "\nfloat4 PS_" #name "(VertData v_in) : TARGET\n{\n" body "}\n"                                                    \
-    "technique " #name " { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_" #name "(v_in); } }\n"
+    "\nfloat4 PS_" name "(VertData v_in) : TARGET\n{\n" body "}\n"                                                     \
+    "technique " name " { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_" name "(v_in); } }\n"
 
-// A layer on an output tensor of shape width x height x slices: opos is the position of the
-// fragment in it, and the pixel shader returns the expression, written in HLSL as is.
-#define MPLS_LAYER(name, width, height, slices, ...)                                                                   \
-    MPLS_PASS(name, "\tint3 opos = vertToPos(v_in, " #width ", " #height ", " #slices ");\n"                           \
-                    "\treturn " #__VA_ARGS__ ";\n")
+// The call of the HLSL function of each LayerOp, as a string literal, from the shape of the layer as MPLS_LAYERS gives
+// it; inputSlices is a string literal too. Each passes only the arguments its function takes.
+#define MPLS_CALL_Conv3x3Stride2(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width, height)    \
+    "conv3x3Stride2(opos, " #inputWidth ", " #inputHeight ", " inputSlices ")"
+#define MPLS_CALL_Conv1x1(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width, height)           \
+    "conv1x1(opos, " #inputWidth ", " inputSlices ")"
+#define MPLS_CALL_Conv1x1Scaled(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width, height)     \
+    "conv1x1Scaled(opos, " #inputWidth ", " inputSlices ")"
+#define MPLS_CALL_Conv1x1Residual(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width, height)   \
+    "conv1x1Residual(opos, " #inputWidth ", " inputSlices ")"
+#define MPLS_CALL_Conv1x1ScaledResidual(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width,     \
+                                        height)                                                                        \
+    "conv1x1ScaledResidual(opos, " #inputWidth ", " inputSlices ")"
+#define MPLS_CALL_Conv1x1AddScaledB(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width, height) \
+    "conv1x1AddScaledB(opos, " #inputWidth ", " inputSlices ")"
+#define MPLS_CALL_Depthwise(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width, height)         \
+    "depthwise(opos, " #inputWidth ", " #inputHeight ", " #kernelSize ", " #stride ", " #padBegin ")"
+#define MPLS_CALL_DepthwiseReluAddInput(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width,     \
+                                        height)                                                                        \
+    "depthwiseReluAddInput(opos, " #inputWidth ", " #inputHeight ", " #kernelSize ", " #stride ", " #padBegin ")"
+#define MPLS_CALL_Resize2xConv1x1(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width, height)   \
+    "resize2xConv1x1(opos, " #inputWidth ", " #inputHeight ", " inputSlices ")"
+#define MPLS_CALL_Resize2xConv1x1Scaled(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width,     \
+                                        height)                                                                        \
+    "resize2xConv1x1Scaled(opos, " #inputWidth ", " #inputHeight ", " inputSlices ")"
+#define MPLS_CALL_ConvTranspose2x2Sigmoid(inputWidth, inputHeight, inputSlices, kernelSize, stride, padBegin, width,   \
+                                          height)                                                                      \
+    "convTranspose2x2Sigmoid(v_in, " #width ", " #height ", " #inputWidth ", " inputSlices ")"
+
+// The pass of a layer as MPLS_LAYERS lists it: opos is the position of the fragment in its output tensor, and the
+// pixel shader returns the activation of the call of its operator.
+#define MPLS_LAYER(name, op, activation, inputChannels, outputChannels, kernelSize, stride, padBegin, inputWidth,      \
+                   inputHeight, width, height)                                                                         \
+    MPLS_PASS(#name,                                                                                                   \
+              "\tint3 opos = vertToPos(v_in, " #width ", " #height ", (" #outputChannels " + 3) / 4);\n"               \
+              "\treturn " #activation "(" MPLS_CALL_##op(inputWidth, inputHeight, "(" #inputChannels " + 3) / 4",      \
+                                                         kernelSize, stride, padBegin, width, height) ")"              \
+                                                                                                      ";\n")
+
+// The HLSL function of the column sums of a kind of ReduceMean pass.
+#define MPLS_COLUMN_SUM_Mean "columnSum"
+#define MPLS_COLUMN_SUM_MeanAddB "columnSumAddB"
+
+// The two passes of a ReduceMean pass as MPLS_MEANS lists it.
+#define MPLS_MEAN(kind, width, height, slices)                                                                         \
+    MPLS_PASS(MPLS_MEAN_TECHNIQUE(kind, width, height, slices, ColumnSum),                                             \
+              "\treturn " MPLS_COLUMN_SUM_##kind "(v_in, " #width ", " #height ", " #slices ");\n")                    \
+    MPLS_PASS(MPLS_MEAN_TECHNIQUE(kind, width, height, slices, RowMean),                                               \
+              "\treturn rowMean(v_in, " #width ", " #height ", " #slices ");\n")
 
 // A pass whose pixel shader returns the expression, written in HLSL as is.
-#define MPLS_SIMPLE(name, ...) MPLS_PASS(name, "\treturn " #__VA_ARGS__ ";\n")
+#define MPLS_SIMPLE(name, ...) MPLS_PASS(#name, "\treturn " #__VA_ARGS__ ";\n")
 
 namespace BackgroundRemoval
 {
@@ -30,8 +76,9 @@ namespace
 {
 
 // The effect source of MediaPipe Selfie Segmenter (landscape): the preamble, then a pixel shader
-// and a technique per pass. Layers are named after the ONNX initializers (conv2_1 for
-// conv2_1.weight). The preprocessor joins it all into one string literal.
+// and a technique per pass. The passes of the layers come from MPLS_LAYERS (MPLSLayers.hpp), named
+// after the ONNX initializers (conv2_1 for conv2_1.weight). The preprocessor joins it all into one
+// string literal.
 // clang-format off
 constexpr char kMPLSEffectCode[] = R"EFFECT(
 /*
@@ -136,6 +183,11 @@ float zeroIfPosIsOutside(int3 pos, int width, int height)
 }
 
 /* MARK: Activations */
+
+float4 identity(float4 value)
+{
+	return value;
+}
 
 float4 relu(float4 value)
 {
@@ -401,28 +453,56 @@ float4 drawImage(VertData v_in)
 /* MARK: Decoder inputs: resize by 2x, then pointwise convolution */
 
 /*
- * final_block1_conv1: the head (16x9x32) gated per channel by scale, resized by 2x to 32x18, then 1x1 to 32x18x6.
- * The resize is ONNX Resize (linear, half_pixel) for exactly 2x: per axis, 3/4 of the nearest
- * element (opos / 2) and 1/4 of the next one toward opos, clamped at the edges.
- * Uniforms: tensor, scale, weights, bias.
+ * A of the given shape resized by 2x to the output, then pointwise convolution. The resize is
+ * ONNX Resize (linear, half_pixel) for exactly 2x: per axis, 3/4 of the nearest element (opos / 2)
+ * and 1/4 of the next one toward opos, clamped at the edges.
+ * Uniforms: tensor, weights, bias.
  */
-float4 PS_final_block1_conv1(VertData v_in) : TARGET
+float4 resize2xConv1x1(int3 opos, int width, int height, int slices)
 {
-	int3 opos = vertToPos(v_in, 32, 18, 6);
 	int nx = opos.x / 2;
 	int ny = opos.y / 2;
-	int fx = clamp(nx + (opos.x - nx * 2) * 2 - 1, 0, 15);
-	int fy = clamp(ny + (opos.y - ny * 2) * 2 - 1, 0, 8);
+	int fx = clamp(nx + (opos.x - nx * 2) * 2 - 1, 0, width - 1);
+	int fy = clamp(ny + (opos.y - ny * 2) * 2 - 1, 0, height - 1);
 	int3 biaspos = int3(0, 0, opos.z);
 	float4 sum = bias.Load(posToCoords(biaspos, 1));
-	for (int si = 0; si < 32; si++) {
+	for (int si = 0; si < slices; si++) {
+		int3 apos00 = int3(nx, ny, si);
+		int3 apos10 = int3(fx, ny, si);
+		int3 apos01 = int3(nx, fy, si);
+		int3 apos11 = int3(fx, fy, si);
+		float4 value = (tensor.Load(posToCoords(apos00, width)) * 0.5625 + tensor.Load(posToCoords(apos10, width)) * 0.1875 +
+				tensor.Load(posToCoords(apos01, width)) * 0.1875 + tensor.Load(posToCoords(apos11, width)) * 0.0625);
+		int x = si * 4;
+		sum += weights.Load(int3(x, opos.z, 0)) * value.x;
+		sum += weights.Load(int3(x + 1, opos.z, 0)) * value.y;
+		sum += weights.Load(int3(x + 2, opos.z, 0)) * value.z;
+		sum += weights.Load(int3(x + 3, opos.z, 0)) * value.w;
+	}
+	return sum;
+}
+
+/*
+ * resize2xConv1x1, with A gated per channel by scale before the resize (final_block1_conv1, where
+ * A is the head).
+ * Uniforms: tensor, scale, weights, bias.
+ */
+float4 resize2xConv1x1Scaled(int3 opos, int width, int height, int slices)
+{
+	int nx = opos.x / 2;
+	int ny = opos.y / 2;
+	int fx = clamp(nx + (opos.x - nx * 2) * 2 - 1, 0, width - 1);
+	int fy = clamp(ny + (opos.y - ny * 2) * 2 - 1, 0, height - 1);
+	int3 biaspos = int3(0, 0, opos.z);
+	float4 sum = bias.Load(posToCoords(biaspos, 1));
+	for (int si = 0; si < slices; si++) {
 		int3 apos00 = int3(nx, ny, si);
 		int3 apos10 = int3(fx, ny, si);
 		int3 apos01 = int3(nx, fy, si);
 		int3 apos11 = int3(fx, fy, si);
 		int3 spos = int3(0, 0, si);
-		float4 value = (tensor.Load(posToCoords(apos00, 16)) * 0.5625 + tensor.Load(posToCoords(apos10, 16)) * 0.1875 +
-				tensor.Load(posToCoords(apos01, 16)) * 0.1875 + tensor.Load(posToCoords(apos11, 16)) * 0.0625) * scale.Load(posToCoords(spos, 1));
+		float4 value = (tensor.Load(posToCoords(apos00, width)) * 0.5625 + tensor.Load(posToCoords(apos10, width)) * 0.1875 +
+				tensor.Load(posToCoords(apos01, width)) * 0.1875 + tensor.Load(posToCoords(apos11, width)) * 0.0625) * scale.Load(posToCoords(spos, 1));
 		int x = si * 4;
 		sum += weights.Load(int3(x, opos.z, 0)) * value.x;
 		sum += weights.Load(int3(x + 1, opos.z, 0)) * value.y;
@@ -431,145 +511,12 @@ float4 PS_final_block1_conv1(VertData v_in) : TARGET
 	}
 	return sum;
 }
-
-technique final_block1_conv1 { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_final_block1_conv1(v_in); } }
-
-/*
- * final_block2_conv1: final_block1 (32x18x6) resized by 2x to 64x36, then 1x1 to 64x36x4.
- * The resize is ONNX Resize (linear, half_pixel) for exactly 2x: per axis, 3/4 of the nearest
- * element (opos / 2) and 1/4 of the next one toward opos, clamped at the edges.
- * Uniforms: tensor, weights, bias.
- */
-float4 PS_final_block2_conv1(VertData v_in) : TARGET
-{
-	int3 opos = vertToPos(v_in, 64, 36, 4);
-	int nx = opos.x / 2;
-	int ny = opos.y / 2;
-	int fx = clamp(nx + (opos.x - nx * 2) * 2 - 1, 0, 31);
-	int fy = clamp(ny + (opos.y - ny * 2) * 2 - 1, 0, 17);
-	int3 biaspos = int3(0, 0, opos.z);
-	float4 sum = bias.Load(posToCoords(biaspos, 1));
-	for (int si = 0; si < 6; si++) {
-		int3 apos00 = int3(nx, ny, si);
-		int3 apos10 = int3(fx, ny, si);
-		int3 apos01 = int3(nx, fy, si);
-		int3 apos11 = int3(fx, fy, si);
-		float4 value = (tensor.Load(posToCoords(apos00, 32)) * 0.5625 + tensor.Load(posToCoords(apos10, 32)) * 0.1875 +
-				tensor.Load(posToCoords(apos01, 32)) * 0.1875 + tensor.Load(posToCoords(apos11, 32)) * 0.0625);
-		int x = si * 4;
-		sum += weights.Load(int3(x, opos.z, 0)) * value.x;
-		sum += weights.Load(int3(x + 1, opos.z, 0)) * value.y;
-		sum += weights.Load(int3(x + 2, opos.z, 0)) * value.z;
-		sum += weights.Load(int3(x + 3, opos.z, 0)) * value.w;
-	}
-	return sum;
-}
-
-technique final_block2_conv1 { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_final_block2_conv1(v_in); } }
-
-/*
- * final_block3_conv1: final_block2 (64x36x4) resized by 2x to 128x72, then 1x1 to 128x72x4.
- * The resize is ONNX Resize (linear, half_pixel) for exactly 2x: per axis, 3/4 of the nearest
- * element (opos / 2) and 1/4 of the next one toward opos, clamped at the edges.
- * Uniforms: tensor, weights, bias.
- */
-float4 PS_final_block3_conv1(VertData v_in) : TARGET
-{
-	int3 opos = vertToPos(v_in, 128, 72, 4);
-	int nx = opos.x / 2;
-	int ny = opos.y / 2;
-	int fx = clamp(nx + (opos.x - nx * 2) * 2 - 1, 0, 63);
-	int fy = clamp(ny + (opos.y - ny * 2) * 2 - 1, 0, 35);
-	int3 biaspos = int3(0, 0, opos.z);
-	float4 sum = bias.Load(posToCoords(biaspos, 1));
-	for (int si = 0; si < 4; si++) {
-		int3 apos00 = int3(nx, ny, si);
-		int3 apos10 = int3(fx, ny, si);
-		int3 apos01 = int3(nx, fy, si);
-		int3 apos11 = int3(fx, fy, si);
-		float4 value = (tensor.Load(posToCoords(apos00, 64)) * 0.5625 + tensor.Load(posToCoords(apos10, 64)) * 0.1875 +
-				tensor.Load(posToCoords(apos01, 64)) * 0.1875 + tensor.Load(posToCoords(apos11, 64)) * 0.0625);
-		int x = si * 4;
-		sum += weights.Load(int3(x, opos.z, 0)) * value.x;
-		sum += weights.Load(int3(x + 1, opos.z, 0)) * value.y;
-		sum += weights.Load(int3(x + 2, opos.z, 0)) * value.z;
-		sum += weights.Load(int3(x + 3, opos.z, 0)) * value.w;
-	}
-	return sum;
-}
-
-technique final_block3_conv1 { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_final_block3_conv1(v_in); } }
 )EFFECT"
-	// MARK: Encoder
-	MPLS_LAYER(conv1, 128, 72, 4, hardSwish(conv3x3Stride2(opos, 256, 144, 1)))
-	MPLS_LAYER(conv2_1, 128, 72, 4, relu(conv1x1(opos, 128, 4)))
-	MPLS_LAYER(conv2_2, 64, 36, 4, relu(depthwise(opos, 128, 72, 3, 2, 0)))
-	MPLS_LAYER(conv3_1, 1, 1, 2, relu(conv1x1(opos, 1, 4)))
-	MPLS_LAYER(conv3_2, 1, 1, 4, sigmoid(conv1x1(opos, 1, 2)))
-	MPLS_LAYER(conv3_3, 64, 36, 4, conv1x1Scaled(opos, 64, 4))
-	MPLS_LAYER(conv4_1, 64, 36, 18, relu(conv1x1(opos, 64, 4)))
-	MPLS_LAYER(conv4_2, 32, 18, 18, relu(depthwise(opos, 64, 36, 3, 2, 0)))
-	MPLS_LAYER(conv4_3, 32, 18, 6, conv1x1(opos, 32, 18))
-	MPLS_LAYER(conv5_1, 32, 18, 22, relu(conv1x1(opos, 32, 6)))
-	MPLS_LAYER(conv5_2, 32, 18, 22, relu(depthwise(opos, 32, 18, 3, 1, 1)))
-	MPLS_LAYER(conv5_3, 32, 18, 6, conv1x1Residual(opos, 32, 22))
-	MPLS_LAYER(conv6_1, 32, 18, 24, hardSwish(conv1x1(opos, 32, 6)))
-	MPLS_LAYER(conv6_2, 16, 9, 24, hardSwish(depthwise(opos, 32, 18, 5, 2, 1)))
-	MPLS_LAYER(sub_block1_conv1, 1, 1, 6, relu(conv1x1(opos, 1, 24)))
-	MPLS_LAYER(sub_block1_conv2, 1, 1, 24, sigmoid(conv1x1(opos, 1, 6)))
-	MPLS_LAYER(sub_block1_conv3, 16, 9, 8, conv1x1Scaled(opos, 16, 24))
-	MPLS_LAYER(block1_conv1, 16, 9, 32, hardSwish(conv1x1(opos, 16, 8)))
-	MPLS_LAYER(block1_conv2, 16, 9, 32, hardSwish(depthwise(opos, 16, 9, 5, 1, 2)))
-	MPLS_LAYER(block1_sub_block_conv1, 1, 1, 8, relu(conv1x1(opos, 1, 32)))
-	MPLS_LAYER(block1_sub_block_conv2, 1, 1, 32, sigmoid(conv1x1(opos, 1, 8)))
-	MPLS_LAYER(block1_sub_block_conv3, 16, 9, 8, conv1x1ScaledResidual(opos, 16, 32))
-	MPLS_LAYER(block2_conv1, 16, 9, 32, hardSwish(conv1x1(opos, 16, 8)))
-	MPLS_LAYER(block2_conv2, 16, 9, 32, hardSwish(depthwise(opos, 16, 9, 5, 1, 2)))
-	MPLS_LAYER(block2_sub_block_conv1, 1, 1, 8, relu(conv1x1(opos, 1, 32)))
-	MPLS_LAYER(block2_sub_block_conv2, 1, 1, 32, sigmoid(conv1x1(opos, 1, 8)))
-	MPLS_LAYER(block2_sub_block_conv3, 16, 9, 8, conv1x1ScaledResidual(opos, 16, 32))
-	MPLS_LAYER(block3_conv1, 16, 9, 24, hardSwish(conv1x1(opos, 16, 8)))
-	MPLS_LAYER(block3_conv2, 16, 9, 24, hardSwish(depthwise(opos, 16, 9, 5, 1, 2)))
-	MPLS_LAYER(block3_sub_block_conv1, 1, 1, 6, relu(conv1x1(opos, 1, 24)))
-	MPLS_LAYER(block3_sub_block_conv2, 1, 1, 24, sigmoid(conv1x1(opos, 1, 6)))
-	MPLS_LAYER(block3_sub_block_conv3, 16, 9, 8, conv1x1ScaledResidual(opos, 16, 24))
-	MPLS_LAYER(block4_conv1, 16, 9, 24, hardSwish(conv1x1(opos, 16, 8)))
-	MPLS_LAYER(block4_conv2, 16, 9, 24, hardSwish(depthwise(opos, 16, 9, 5, 1, 2)))
-	MPLS_LAYER(block4_sub_block_conv1, 1, 1, 6, relu(conv1x1(opos, 1, 24)))
-	MPLS_LAYER(block4_sub_block_conv2, 1, 1, 24, sigmoid(conv1x1(opos, 1, 6)))
-	MPLS_LAYER(block4_sub_block_conv3, 16, 9, 8, conv1x1ScaledResidual(opos, 16, 24))
-	MPLS_LAYER(conv7, 16, 9, 32, relu(conv1x1(opos, 16, 8)))
-	MPLS_LAYER(conv8, 1, 1, 32, sigmoid(conv1x1(opos, 1, 8)))
-
-	// MARK: Decoder
-	MPLS_LAYER(final_block1_conv2, 1, 1, 6, relu(conv1x1(opos, 1, 6)))
-	MPLS_LAYER(final_block1_conv3, 1, 1, 6, sigmoid(conv1x1(opos, 1, 6)))
-	MPLS_LAYER(final_block1_conv4, 32, 18, 6, relu(conv1x1AddScaledB(opos, 32, 6)))
-	MPLS_LAYER(final_block1_conv5, 32, 18, 6, depthwiseReluAddInput(opos, 32, 18, 3, 1, 1))
-	MPLS_LAYER(final_block2_conv2, 1, 1, 4, relu(conv1x1(opos, 1, 4)))
-	MPLS_LAYER(final_block2_conv3, 1, 1, 4, sigmoid(conv1x1(opos, 1, 4)))
-	MPLS_LAYER(final_block2_conv4, 64, 36, 4, relu(conv1x1AddScaledB(opos, 64, 4)))
-	MPLS_LAYER(final_block2_conv5, 64, 36, 4, depthwiseReluAddInput(opos, 64, 36, 3, 1, 1))
-	MPLS_LAYER(final_block3_conv2, 1, 1, 4, relu(conv1x1(opos, 1, 4)))
-	MPLS_LAYER(final_block3_conv3, 1, 1, 4, sigmoid(conv1x1(opos, 1, 4)))
-	MPLS_LAYER(final_block3_conv4, 128, 72, 4, relu(conv1x1AddScaledB(opos, 128, 4)))
-	MPLS_LAYER(final_block3_conv5, 128, 72, 4, depthwiseReluAddInput(opos, 128, 72, 3, 1, 1))
-	MPLS_SIMPLE(conv_transpose, convTranspose2x2Sigmoid(v_in, 256, 144, 128, 4))
+	// MARK: Layers
+	MPLS_LAYERS(MPLS_LAYER)
 
 	// MARK: ReduceMean
-	MPLS_SIMPLE(ColumnSum_64x36x4, columnSum(v_in, 64, 36, 4))
-	MPLS_SIMPLE(ColumnSum_16x9x24, columnSum(v_in, 16, 9, 24))
-	MPLS_SIMPLE(ColumnSum_16x9x32, columnSum(v_in, 16, 9, 32))
-	MPLS_SIMPLE(ColumnSum_16x9x8, columnSum(v_in, 16, 9, 8))
-	MPLS_SIMPLE(ColumnSumAddB_32x18x6, columnSumAddB(v_in, 32, 18, 6))
-	MPLS_SIMPLE(ColumnSumAddB_64x36x4, columnSumAddB(v_in, 64, 36, 4))
-	MPLS_SIMPLE(ColumnSumAddB_128x72x4, columnSumAddB(v_in, 128, 72, 4))
-	MPLS_SIMPLE(RowMean_64x36x4, rowMean(v_in, 64, 36, 4))
-	MPLS_SIMPLE(RowMean_16x9x24, rowMean(v_in, 16, 9, 24))
-	MPLS_SIMPLE(RowMean_16x9x32, rowMean(v_in, 16, 9, 32))
-	MPLS_SIMPLE(RowMean_16x9x8, rowMean(v_in, 16, 9, 8))
-	MPLS_SIMPLE(RowMean_32x18x6, rowMean(v_in, 32, 18, 6))
-	MPLS_SIMPLE(RowMean_128x72x4, rowMean(v_in, 128, 72, 4))
+	MPLS_MEANS(MPLS_MEAN)
 
 	// MARK: Drawing
 	MPLS_SIMPLE(Draw, drawImage(v_in));

@@ -12,8 +12,8 @@ namespace BackgroundRemoval
 {
 
 /// The effect that evaluates the network lacks a parameter or a technique, which only a broken build causes. The
-/// message is fixed and the name of what is missing is kept apart (SP-00021). The name is a string literal, a layer
-/// name, or a technique name owned by the MPLSPipeline that handles the error.
+/// message is fixed and the name of what is missing is kept apart (SP-00021). The name is a string literal: the name of
+/// a parameter, of a layer, or of a technique, all of static storage.
 class MPLSEffectError final : public std::exception
 {
   public:

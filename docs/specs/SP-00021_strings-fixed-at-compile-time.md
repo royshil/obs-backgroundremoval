@@ -55,8 +55,10 @@ are allowed by a comment:
   run time.
 - `RemoteSemverBuffer` in `src/PluginGlobal/PluginVersion+UpdateChecker.cpp`, which receives the
   latest version in pieces: receiving it is the feature itself.
-- `MPLSPipeline::mean`, which builds the names of its techniques from the shape, for now. A
-  `FIXME` marks it: it is to be wired statically (Requirement 6), and its comment is removed then.
+
+The names of the ReduceMean techniques, which `MPLSPipeline` built from the shape, were wired
+statically on 2026-12-04 (Requirement 6): they are listed once in `kMeans` and looked up when the
+pipeline is created.
 
 ## Verification
 

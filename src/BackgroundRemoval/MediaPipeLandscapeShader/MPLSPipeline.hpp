@@ -9,9 +9,7 @@
 #include <deque>
 #include <exception>
 #include <memory>
-#include <string>
-#include <unordered_map>
-#include <unordered_set>
+#include <vector>
 
 #include <obs.h>
 
@@ -24,24 +22,15 @@
 namespace BackgroundRemoval
 {
 
-namespace MPLSDetail::MPLSWeights
-{
-
-/// The layers in generated/MPLSPipeline.generated.cpp are of this type.
-using Layer = MPLSOps::Layer;
-
-} // namespace MPLSDetail::MPLSWeights
-
-/// A layer of the network cannot be set up or does not fit where it is wired, which only a broken build causes. The
-/// message is fixed and the name of the layer, of static storage, is kept apart (SP-00021).
+/// The weight or bias texture of a layer of the network cannot be created. The message is fixed and the name of the
+/// layer, of static storage, is kept apart (SP-00021). Weights that do not fit their layer do not compile
+/// (MPLSLayers.hpp).
 class MPLSLayerError final : public std::exception
 {
   public:
     enum class Reason
     {
         kWeightTexturesNotCreated,
-        kNoResources,
-        kShapeMismatch,
     };
 
     MPLSLayerError(const Reason reason, const char *const layerName) noexcept : reason_{reason}, layerName_{layerName}
@@ -54,10 +43,6 @@ class MPLSLayerError final : public std::exception
         {
         case Reason::kWeightTexturesNotCreated:
             return "Failed to create the weight textures of a MediaPipeLandscape layer";
-        case Reason::kNoResources:
-            return "MediaPipeLandscape layer has no resources";
-        case Reason::kShapeMismatch:
-            return "MediaPipeLandscape layer shape mismatch";
         }
         return "MediaPipeLandscape layer error";
     }
@@ -138,13 +123,6 @@ class MPLSPipeline final : public IRenderingPipeline
     using Tensor = MPLSOps::Tensor;
     using Layer = MPLSOps::Layer;
 
-    /// The weight and bias textures of one layer, created once. The technique has the layer's name.
-    struct LayerResources
-    {
-        std::unique_ptr<gs_texture_t, MPLSOps::TextureDeleter> weights;
-        std::unique_ptr<gs_texture_t, MPLSOps::TextureDeleter> bias;
-    };
-
     /// The textures of one pass, one per texture parameter; null for the ones it does not read.
     struct PassTextures
     {
@@ -164,13 +142,24 @@ class MPLSPipeline final : public IRenderingPipeline
     void infer();
 
     auto allocate(std::uint32_t width, std::uint32_t height, std::uint32_t slices) -> const Tensor &;
-    /// Checks the technique on first use, and returns its name, valid for the pipeline's lifetime.
-    auto technique(const std::string &name) -> const char *;
-    auto resources(const Layer &layer) const -> const LayerResources &;
+    /// A ReduceMean pass over A of width x height x slices, or over A + B: the names of the
+    /// techniques of its column sums and of its row means, of static storage and checked once.
+    struct MeanPass
+    {
+        const char *columnSum;
+        const char *rowMean;
+        std::uint32_t width;
+        std::uint32_t height;
+        std::uint32_t slices;
+        bool addsB;
+    };
+
+    /// The ReduceMean pass over A, or over A + B.
+    /// @throws std::logic_error when the network has none of that shape.
+    auto meanPass(const Tensor &a, bool addsB) const -> const MeanPass &;
     void draw(const char *technique, gs_texture_t *target, std::uint32_t width, std::uint32_t height,
               const PassTextures &textures) noexcept;
     void drawPass(const char *technique, const Tensor &output, const PassTextures &textures) noexcept;
-    auto layerTextures(const Layer &layer, const Tensor &a) const -> PassTextures;
 
     // Draws an operator, and returns its output, a tensor of the pipeline valid until the next frame.
     auto run(const MPLSOps::DenseOp &op) -> const Tensor &;
@@ -184,9 +173,11 @@ class MPLSPipeline final : public IRenderingPipeline
     obs_source_t *const source_;
     const MPLSEffect &effect_;
     MaskCompositor compositor_;
-    std::unordered_map<const Layer *, LayerResources> layers_;
-    /// Technique names checked on first use (the per-shape ReduceMean passes).
-    std::unordered_set<std::string> techniques_;
+    /// The weight and bias textures of the layers, and the layers indexed as MPLSLayers::kLayers
+    /// (MPLSPipeline.cpp), created once.
+    std::vector<std::unique_ptr<gs_texture_t, MPLSOps::TextureDeleter>> layerTextures_;
+    std::vector<Layer> layers_;
+    std::vector<MeanPass> meanPasses_;
     const std::uint32_t sourceWidth_;
     const std::uint32_t sourceHeight_;
     /// The filter's target, rendered at its own size.

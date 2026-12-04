@@ -8,9 +8,9 @@
 #include <array>
 #include <cstdint>
 
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSLayers.hpp>
 
-namespace BackgroundRemoval::MPLSDetail::MPLSWeights
+namespace BackgroundRemoval::MPLSDetail::MPLSLayers
 {
 
 namespace
@@ -1516,65 +1516,69 @@ alignas(8) constexpr std::array<std::uint16_t, 4> conv_transpose_bias{{
     0x0000,
 }};
 
+consteval auto makeLayerWeights() -> AllLayerWeights
+{
+    AllLayerWeights weights{};
+    weights[layerIndex("conv1")] = {conv1_weights, conv1_bias};
+    weights[layerIndex("conv2_1")] = {conv2_1_weights, conv2_1_bias};
+    weights[layerIndex("conv2_2")] = {conv2_2_weights, conv2_2_bias};
+    weights[layerIndex("conv3_1")] = {conv3_1_weights, conv3_1_bias};
+    weights[layerIndex("conv3_2")] = {conv3_2_weights, conv3_2_bias};
+    weights[layerIndex("conv3_3")] = {conv3_3_weights, conv3_3_bias};
+    weights[layerIndex("conv4_1")] = {conv4_1_weights, conv4_1_bias};
+    weights[layerIndex("conv4_2")] = {conv4_2_weights, conv4_2_bias};
+    weights[layerIndex("conv4_3")] = {conv4_3_weights, conv4_3_bias};
+    weights[layerIndex("conv5_1")] = {conv5_1_weights, conv5_1_bias};
+    weights[layerIndex("conv5_2")] = {conv5_2_weights, conv5_2_bias};
+    weights[layerIndex("conv5_3")] = {conv5_3_weights, conv5_3_bias};
+    weights[layerIndex("conv6_1")] = {conv6_1_weights, conv6_1_bias};
+    weights[layerIndex("conv6_2")] = {conv6_2_weights, conv6_2_bias};
+    weights[layerIndex("sub_block1_conv1")] = {sub_block1_conv1_weights, sub_block1_conv1_bias};
+    weights[layerIndex("sub_block1_conv2")] = {sub_block1_conv2_weights, sub_block1_conv2_bias};
+    weights[layerIndex("sub_block1_conv3")] = {sub_block1_conv3_weights, sub_block1_conv3_bias};
+    weights[layerIndex("block1_conv1")] = {block1_conv1_weights, block1_conv1_bias};
+    weights[layerIndex("block1_conv2")] = {block1_conv2_weights, block1_conv2_bias};
+    weights[layerIndex("block1_sub_block_conv1")] = {block1_sub_block_conv1_weights, block1_sub_block_conv1_bias};
+    weights[layerIndex("block1_sub_block_conv2")] = {block1_sub_block_conv2_weights, block1_sub_block_conv2_bias};
+    weights[layerIndex("block1_sub_block_conv3")] = {block1_sub_block_conv3_weights, block1_sub_block_conv3_bias};
+    weights[layerIndex("block2_conv1")] = {block2_conv1_weights, block2_conv1_bias};
+    weights[layerIndex("block2_conv2")] = {block2_conv2_weights, block2_conv2_bias};
+    weights[layerIndex("block2_sub_block_conv1")] = {block2_sub_block_conv1_weights, block2_sub_block_conv1_bias};
+    weights[layerIndex("block2_sub_block_conv2")] = {block2_sub_block_conv2_weights, block2_sub_block_conv2_bias};
+    weights[layerIndex("block2_sub_block_conv3")] = {block2_sub_block_conv3_weights, block2_sub_block_conv3_bias};
+    weights[layerIndex("block3_conv1")] = {block3_conv1_weights, block3_conv1_bias};
+    weights[layerIndex("block3_conv2")] = {block3_conv2_weights, block3_conv2_bias};
+    weights[layerIndex("block3_sub_block_conv1")] = {block3_sub_block_conv1_weights, block3_sub_block_conv1_bias};
+    weights[layerIndex("block3_sub_block_conv2")] = {block3_sub_block_conv2_weights, block3_sub_block_conv2_bias};
+    weights[layerIndex("block3_sub_block_conv3")] = {block3_sub_block_conv3_weights, block3_sub_block_conv3_bias};
+    weights[layerIndex("block4_conv1")] = {block4_conv1_weights, block4_conv1_bias};
+    weights[layerIndex("block4_conv2")] = {block4_conv2_weights, block4_conv2_bias};
+    weights[layerIndex("block4_sub_block_conv1")] = {block4_sub_block_conv1_weights, block4_sub_block_conv1_bias};
+    weights[layerIndex("block4_sub_block_conv2")] = {block4_sub_block_conv2_weights, block4_sub_block_conv2_bias};
+    weights[layerIndex("block4_sub_block_conv3")] = {block4_sub_block_conv3_weights, block4_sub_block_conv3_bias};
+    weights[layerIndex("conv7")] = {conv7_weights, conv7_bias};
+    weights[layerIndex("conv8")] = {conv8_weights, conv8_bias};
+    weights[layerIndex("final_block1_conv1")] = {final_block1_conv1_weights, final_block1_conv1_bias};
+    weights[layerIndex("final_block1_conv2")] = {final_block1_conv2_weights, final_block1_conv2_bias};
+    weights[layerIndex("final_block1_conv3")] = {final_block1_conv3_weights, final_block1_conv3_bias};
+    weights[layerIndex("final_block1_conv4")] = {final_block1_conv4_weights, final_block1_conv4_bias};
+    weights[layerIndex("final_block1_conv5")] = {final_block1_conv5_weights, final_block1_conv5_bias};
+    weights[layerIndex("final_block2_conv1")] = {final_block2_conv1_weights, final_block2_conv1_bias};
+    weights[layerIndex("final_block2_conv2")] = {final_block2_conv2_weights, final_block2_conv2_bias};
+    weights[layerIndex("final_block2_conv3")] = {final_block2_conv3_weights, final_block2_conv3_bias};
+    weights[layerIndex("final_block2_conv4")] = {final_block2_conv4_weights, final_block2_conv4_bias};
+    weights[layerIndex("final_block2_conv5")] = {final_block2_conv5_weights, final_block2_conv5_bias};
+    weights[layerIndex("final_block3_conv1")] = {final_block3_conv1_weights, final_block3_conv1_bias};
+    weights[layerIndex("final_block3_conv2")] = {final_block3_conv2_weights, final_block3_conv2_bias};
+    weights[layerIndex("final_block3_conv3")] = {final_block3_conv3_weights, final_block3_conv3_bias};
+    weights[layerIndex("final_block3_conv4")] = {final_block3_conv4_weights, final_block3_conv4_bias};
+    weights[layerIndex("final_block3_conv5")] = {final_block3_conv5_weights, final_block3_conv5_bias};
+    weights[layerIndex("conv_transpose")] = {conv_transpose_weights, conv_transpose_bias};
+    return checkedLayerWeights(weights);
+}
+
 } // namespace
 
-extern constexpr Layer conv1{"conv1", conv1_weights.data(), 36, 4, conv1_bias.data(), 4};
-extern constexpr Layer conv2_1{"conv2_1", conv2_1_weights.data(), 16, 4, conv2_1_bias.data(), 4};
-extern constexpr Layer conv2_2{"conv2_2", conv2_2_weights.data(), 9, 4, conv2_2_bias.data(), 4};
-extern constexpr Layer conv3_1{"conv3_1", conv3_1_weights.data(), 16, 2, conv3_1_bias.data(), 2};
-extern constexpr Layer conv3_2{"conv3_2", conv3_2_weights.data(), 8, 4, conv3_2_bias.data(), 4};
-extern constexpr Layer conv3_3{"conv3_3", conv3_3_weights.data(), 16, 4, conv3_3_bias.data(), 4};
-extern constexpr Layer conv4_1{"conv4_1", conv4_1_weights.data(), 16, 18, conv4_1_bias.data(), 18};
-extern constexpr Layer conv4_2{"conv4_2", conv4_2_weights.data(), 9, 18, conv4_2_bias.data(), 18};
-extern constexpr Layer conv4_3{"conv4_3", conv4_3_weights.data(), 72, 6, conv4_3_bias.data(), 6};
-extern constexpr Layer conv5_1{"conv5_1", conv5_1_weights.data(), 24, 22, conv5_1_bias.data(), 22};
-extern constexpr Layer conv5_2{"conv5_2", conv5_2_weights.data(), 9, 22, conv5_2_bias.data(), 22};
-extern constexpr Layer conv5_3{"conv5_3", conv5_3_weights.data(), 88, 6, conv5_3_bias.data(), 6};
-extern constexpr Layer conv6_1{"conv6_1", conv6_1_weights.data(), 24, 24, conv6_1_bias.data(), 24};
-extern constexpr Layer conv6_2{"conv6_2", conv6_2_weights.data(), 25, 24, conv6_2_bias.data(), 24};
-extern constexpr Layer sub_block1_conv1{"sub_block1_conv1", sub_block1_conv1_weights.data(), 96, 6, sub_block1_conv1_bias.data(), 6};
-extern constexpr Layer sub_block1_conv2{"sub_block1_conv2", sub_block1_conv2_weights.data(), 24, 24, sub_block1_conv2_bias.data(), 24};
-extern constexpr Layer sub_block1_conv3{"sub_block1_conv3", sub_block1_conv3_weights.data(), 96, 8, sub_block1_conv3_bias.data(), 8};
-extern constexpr Layer block1_conv1{"block1_conv1", block1_conv1_weights.data(), 32, 32, block1_conv1_bias.data(), 32};
-extern constexpr Layer block1_conv2{"block1_conv2", block1_conv2_weights.data(), 25, 32, block1_conv2_bias.data(), 32};
-extern constexpr Layer block1_sub_block_conv1{"block1_sub_block_conv1", block1_sub_block_conv1_weights.data(), 128, 8, block1_sub_block_conv1_bias.data(), 8};
-extern constexpr Layer block1_sub_block_conv2{"block1_sub_block_conv2", block1_sub_block_conv2_weights.data(), 32, 32, block1_sub_block_conv2_bias.data(), 32};
-extern constexpr Layer block1_sub_block_conv3{"block1_sub_block_conv3", block1_sub_block_conv3_weights.data(), 128, 8, block1_sub_block_conv3_bias.data(), 8};
-extern constexpr Layer block2_conv1{"block2_conv1", block2_conv1_weights.data(), 32, 32, block2_conv1_bias.data(), 32};
-extern constexpr Layer block2_conv2{"block2_conv2", block2_conv2_weights.data(), 25, 32, block2_conv2_bias.data(), 32};
-extern constexpr Layer block2_sub_block_conv1{"block2_sub_block_conv1", block2_sub_block_conv1_weights.data(), 128, 8, block2_sub_block_conv1_bias.data(), 8};
-extern constexpr Layer block2_sub_block_conv2{"block2_sub_block_conv2", block2_sub_block_conv2_weights.data(), 32, 32, block2_sub_block_conv2_bias.data(), 32};
-extern constexpr Layer block2_sub_block_conv3{"block2_sub_block_conv3", block2_sub_block_conv3_weights.data(), 128, 8, block2_sub_block_conv3_bias.data(), 8};
-extern constexpr Layer block3_conv1{"block3_conv1", block3_conv1_weights.data(), 32, 24, block3_conv1_bias.data(), 24};
-extern constexpr Layer block3_conv2{"block3_conv2", block3_conv2_weights.data(), 25, 24, block3_conv2_bias.data(), 24};
-extern constexpr Layer block3_sub_block_conv1{"block3_sub_block_conv1", block3_sub_block_conv1_weights.data(), 96, 6, block3_sub_block_conv1_bias.data(), 6};
-extern constexpr Layer block3_sub_block_conv2{"block3_sub_block_conv2", block3_sub_block_conv2_weights.data(), 24, 24, block3_sub_block_conv2_bias.data(), 24};
-extern constexpr Layer block3_sub_block_conv3{"block3_sub_block_conv3", block3_sub_block_conv3_weights.data(), 96, 8, block3_sub_block_conv3_bias.data(), 8};
-extern constexpr Layer block4_conv1{"block4_conv1", block4_conv1_weights.data(), 32, 24, block4_conv1_bias.data(), 24};
-extern constexpr Layer block4_conv2{"block4_conv2", block4_conv2_weights.data(), 25, 24, block4_conv2_bias.data(), 24};
-extern constexpr Layer block4_sub_block_conv1{"block4_sub_block_conv1", block4_sub_block_conv1_weights.data(), 96, 6, block4_sub_block_conv1_bias.data(), 6};
-extern constexpr Layer block4_sub_block_conv2{"block4_sub_block_conv2", block4_sub_block_conv2_weights.data(), 24, 24, block4_sub_block_conv2_bias.data(), 24};
-extern constexpr Layer block4_sub_block_conv3{"block4_sub_block_conv3", block4_sub_block_conv3_weights.data(), 96, 8, block4_sub_block_conv3_bias.data(), 8};
-extern constexpr Layer conv7{"conv7", conv7_weights.data(), 32, 32, conv7_bias.data(), 32};
-extern constexpr Layer conv8{"conv8", conv8_weights.data(), 32, 32, conv8_bias.data(), 32};
-extern constexpr Layer final_block1_conv1{"final_block1_conv1", final_block1_conv1_weights.data(), 128, 6, final_block1_conv1_bias.data(), 6};
-extern constexpr Layer final_block1_conv2{"final_block1_conv2", final_block1_conv2_weights.data(), 24, 6, final_block1_conv2_bias.data(), 6};
-extern constexpr Layer final_block1_conv3{"final_block1_conv3", final_block1_conv3_weights.data(), 24, 6, final_block1_conv3_bias.data(), 6};
-extern constexpr Layer final_block1_conv4{"final_block1_conv4", final_block1_conv4_weights.data(), 24, 6, final_block1_conv4_bias.data(), 6};
-extern constexpr Layer final_block1_conv5{"final_block1_conv5", final_block1_conv5_weights.data(), 9, 6, final_block1_conv5_bias.data(), 6};
-extern constexpr Layer final_block2_conv1{"final_block2_conv1", final_block2_conv1_weights.data(), 24, 4, final_block2_conv1_bias.data(), 4};
-extern constexpr Layer final_block2_conv2{"final_block2_conv2", final_block2_conv2_weights.data(), 16, 4, final_block2_conv2_bias.data(), 4};
-extern constexpr Layer final_block2_conv3{"final_block2_conv3", final_block2_conv3_weights.data(), 16, 4, final_block2_conv3_bias.data(), 4};
-extern constexpr Layer final_block2_conv4{"final_block2_conv4", final_block2_conv4_weights.data(), 16, 4, final_block2_conv4_bias.data(), 4};
-extern constexpr Layer final_block2_conv5{"final_block2_conv5", final_block2_conv5_weights.data(), 9, 4, final_block2_conv5_bias.data(), 4};
-extern constexpr Layer final_block3_conv1{"final_block3_conv1", final_block3_conv1_weights.data(), 16, 4, final_block3_conv1_bias.data(), 4};
-extern constexpr Layer final_block3_conv2{"final_block3_conv2", final_block3_conv2_weights.data(), 16, 4, final_block3_conv2_bias.data(), 4};
-extern constexpr Layer final_block3_conv3{"final_block3_conv3", final_block3_conv3_weights.data(), 16, 4, final_block3_conv3_bias.data(), 4};
-extern constexpr Layer final_block3_conv4{"final_block3_conv4", final_block3_conv4_weights.data(), 16, 4, final_block3_conv4_bias.data(), 4};
-extern constexpr Layer final_block3_conv5{"final_block3_conv5", final_block3_conv5_weights.data(), 9, 4, final_block3_conv5_bias.data(), 4};
-extern constexpr Layer conv_transpose{"conv_transpose", conv_transpose_weights.data(), 4, 4, conv_transpose_bias.data(), 1};
+constexpr AllLayerWeights kLayerWeights = makeLayerWeights();
 
-extern constexpr std::array<const Layer *, 55> layers{
-    {&conv1, &conv2_1, &conv2_2, &conv3_1, &conv3_2, &conv3_3, &conv4_1, &conv4_2, &conv4_3, &conv5_1, &conv5_2, &conv5_3, &conv6_1, &conv6_2, &sub_block1_conv1, &sub_block1_conv2, &sub_block1_conv3, &block1_conv1, &block1_conv2, &block1_sub_block_conv1, &block1_sub_block_conv2, &block1_sub_block_conv3, &block2_conv1, &block2_conv2, &block2_sub_block_conv1, &block2_sub_block_conv2, &block2_sub_block_conv3, &block3_conv1, &block3_conv2, &block3_sub_block_conv1, &block3_sub_block_conv2, &block3_sub_block_conv3, &block4_conv1, &block4_conv2, &block4_sub_block_conv1, &block4_sub_block_conv2, &block4_sub_block_conv3, &conv7, &conv8, &final_block1_conv1, &final_block1_conv2, &final_block1_conv3, &final_block1_conv4, &final_block1_conv5, &final_block2_conv1, &final_block2_conv2, &final_block2_conv3, &final_block2_conv4, &final_block2_conv5, &final_block3_conv1, &final_block3_conv2, &final_block3_conv3, &final_block3_conv4, &final_block3_conv5, &conv_transpose}};
-
-} // namespace BackgroundRemoval::MPLSDetail::MPLSWeights
+} // namespace BackgroundRemoval::MPLSDetail::MPLSLayers

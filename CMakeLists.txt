@@ -129,7 +129,7 @@ target_sources(
         src/BackgroundRemoval/MaskCompositor/MaskCompositor.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSEffect.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.cpp
-        src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSPipeline.generated.cpp
+        src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSWeights.generated.cpp
         src/PluginGlobal/PluginLoader.cpp
         src/PluginGlobal/UpdateConfig.cpp
         src/PluginLocale/ArSaLocale.cpp
