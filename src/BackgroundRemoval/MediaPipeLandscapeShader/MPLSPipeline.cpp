@@ -19,6 +19,7 @@
 #include <plugin-support.h>
 
 #include "MPLSEffect.hpp"
+#include "MPLSOps.hpp"
 
 // The layers, defined in generated/MPLSPipeline.generated.cpp by
 // Models/MediaPipeLandscape/Shader/GenerateWeights.py.
@@ -165,6 +166,12 @@ using MPLSDetail::RenderStateGuard;
 using MPLSDetail::requireTechnique;
 using MPLSDetail::slicesOf;
 using MPLSDetail::toInt;
+using MPLSOps::DecoderBlockOp;
+using MPLSOps::DeconvOp;
+using MPLSOps::DenseOp;
+using MPLSOps::DepthwiseOp;
+using MPLSOps::MeanOp;
+using MPLSOps::SqueezeExcitationOp;
 
 } // namespace
 
@@ -308,26 +315,35 @@ void MPLSPipeline::infer()
     // MARK: Encoder
 
     // conv1 + HardSwish; also the 128x72 skip connection.
-    const Tensor &stem = conv(W::conv1, modelInput_, 16, 128, 72);
-    const Tensor &expanded1 = conv(W::conv2_1, stem, 16, 128, 72);
-    const Tensor &reduced1 = depthwise(W::conv2_2, expanded1, 64, 36);
-    const Tensor &gate1 = squeezeExcitation(W::conv3_1, W::conv3_2, 8, reduced1);
+    const Tensor &stem = run(DenseOp{.layer = W::conv1, .a = modelInput_, .channels = 16, .width = 128, .height = 72});
+    const Tensor &expanded1 = run(DenseOp{.layer = W::conv2_1, .a = stem, .channels = 16, .width = 128, .height = 72});
+    const Tensor &reduced1 = run(DepthwiseOp{.layer = W::conv2_2, .a = expanded1, .width = 64, .height = 36});
+    const Tensor &gate1 =
+        run(SqueezeExcitationOp{.reduce = W::conv3_1, .expand = W::conv3_2, .a = reduced1, .hidden = 8});
     // Mul + conv3_3; also the 64x36 skip connection.
-    const Tensor &skip64x36 = scaledConv(W::conv3_3, reduced1, gate1, 16, 64, 36);
+    const Tensor &skip64x36 =
+        run(DenseOp{.layer = W::conv3_3, .a = reduced1, .channels = 16, .width = 64, .height = 36, .scale = &gate1});
 
-    const Tensor &expanded2 = conv(W::conv4_1, skip64x36, 72, 64, 36);
-    const Tensor &reduced2 = depthwise(W::conv4_2, expanded2, 32, 18);
-    const Tensor &projected2 = conv(W::conv4_3, reduced2, 24, 32, 18);
+    const Tensor &expanded2 =
+        run(DenseOp{.layer = W::conv4_1, .a = skip64x36, .channels = 72, .width = 64, .height = 36});
+    const Tensor &reduced2 = run(DepthwiseOp{.layer = W::conv4_2, .a = expanded2, .width = 32, .height = 18});
+    const Tensor &projected2 =
+        run(DenseOp{.layer = W::conv4_3, .a = reduced2, .channels = 24, .width = 32, .height = 18});
 
-    const Tensor &expanded3 = conv(W::conv5_1, projected2, 88, 32, 18);
-    const Tensor &filtered3 = depthwise(W::conv5_2, expanded3, 32, 18);
+    const Tensor &expanded3 =
+        run(DenseOp{.layer = W::conv5_1, .a = projected2, .channels = 88, .width = 32, .height = 18});
+    const Tensor &filtered3 = run(DepthwiseOp{.layer = W::conv5_2, .a = expanded3, .width = 32, .height = 18});
     // conv5_3 + Add; also the 32x18 skip connection.
-    const Tensor &skip32x18 = residualConv(W::conv5_3, filtered3, projected2, 24, 32, 18);
+    const Tensor &skip32x18 = run(DenseOp{
+        .layer = W::conv5_3, .a = filtered3, .channels = 24, .width = 32, .height = 18, .residual = &projected2});
 
-    const Tensor &expanded4 = conv(W::conv6_1, skip32x18, 96, 32, 18);
-    const Tensor &reduced4 = depthwise(W::conv6_2, expanded4, 16, 9);
-    const Tensor &gate4 = squeezeExcitation(W::sub_block1_conv1, W::sub_block1_conv2, 24, reduced4);
-    const Tensor *features = &scaledConv(W::sub_block1_conv3, reduced4, gate4, 32, 16, 9);
+    const Tensor &expanded4 =
+        run(DenseOp{.layer = W::conv6_1, .a = skip32x18, .channels = 96, .width = 32, .height = 18});
+    const Tensor &reduced4 = run(DepthwiseOp{.layer = W::conv6_2, .a = expanded4, .width = 16, .height = 9});
+    const Tensor &gate4 = run(
+        SqueezeExcitationOp{.reduce = W::sub_block1_conv1, .expand = W::sub_block1_conv2, .a = reduced4, .hidden = 24});
+    const Tensor *features = &run(DenseOp{
+        .layer = W::sub_block1_conv3, .a = reduced4, .channels = 32, .width = 16, .height = 9, .scale = &gate4});
 
     // block1 .. block4: inverted residual blocks with squeeze-and-excitation at 16x9.
     struct ResidualBlock
@@ -352,61 +368,94 @@ void MPLSPipeline::infer()
     };
     for (const ResidualBlock &block : blocks)
     {
-        const Tensor &expanded = conv(block.conv1, *features, block.channels, 16, 9);
-        const Tensor &filtered = depthwise(block.conv2, expanded, 16, 9);
-        const Tensor &gate = squeezeExcitation(block.reduce, block.expand, block.hidden, filtered);
+        const Tensor &expanded =
+            run(DenseOp{.layer = block.conv1, .a = *features, .channels = block.channels, .width = 16, .height = 9});
+        const Tensor &filtered = run(DepthwiseOp{.layer = block.conv2, .a = expanded, .width = 16, .height = 9});
+        const Tensor &gate = run(
+            SqueezeExcitationOp{.reduce = block.reduce, .expand = block.expand, .a = filtered, .hidden = block.hidden});
         // Mul + conv3 + Add
-        features = &scaledResidualConv(block.conv3, filtered, gate, *features, 32, 16, 9);
+        features = &run(DenseOp{.layer = block.conv3,
+                                .a = filtered,
+                                .channels = 32,
+                                .width = 16,
+                                .height = 9,
+                                .scale = &gate,
+                                .residual = features});
     }
 
     // conv7 + Relu, gated by sigmoid(conv8(mean(block4))). The gate is applied when the decoder
     // reads the head, which is exact because resizing commutes with a per-channel scale.
-    const Tensor &head = conv(W::conv7, *features, 128, 16, 9);
-    const Tensor &headGate = conv(W::conv8, mean(*features), 128, 1, 1);
+    const Tensor &head = run(DenseOp{.layer = W::conv7, .a = *features, .channels = 128, .width = 16, .height = 9});
+    const Tensor &headGate =
+        run(DenseOp{.layer = W::conv8, .a = run(MeanOp{.a = *features}), .channels = 128, .width = 1, .height = 1});
 
     // MARK: Decoder
 
-    const Tensor &decoded1 = decoderBlock(W::final_block1_conv1, W::final_block1_conv2, W::final_block1_conv3,
-                                          W::final_block1_conv4, W::final_block1_conv5, head, &headGate, skip32x18, 24);
-    const Tensor &decoded2 =
-        decoderBlock(W::final_block2_conv1, W::final_block2_conv2, W::final_block2_conv3, W::final_block2_conv4,
-                     W::final_block2_conv5, decoded1, nullptr, skip64x36, 16);
-    const Tensor &decoded3 = decoderBlock(W::final_block3_conv1, W::final_block3_conv2, W::final_block3_conv3,
-                                          W::final_block3_conv4, W::final_block3_conv5, decoded2, nullptr, stem, 16);
+    const Tensor &decoded1 = run(DecoderBlockOp{.conv1 = W::final_block1_conv1,
+                                                .conv2 = W::final_block1_conv2,
+                                                .conv3 = W::final_block1_conv3,
+                                                .conv4 = W::final_block1_conv4,
+                                                .conv5 = W::final_block1_conv5,
+                                                .low = head,
+                                                .lowScale = &headGate,
+                                                .skip = skip32x18,
+                                                .channels = 24});
+    const Tensor &decoded2 = run(DecoderBlockOp{.conv1 = W::final_block2_conv1,
+                                                .conv2 = W::final_block2_conv2,
+                                                .conv3 = W::final_block2_conv3,
+                                                .conv4 = W::final_block2_conv4,
+                                                .conv5 = W::final_block2_conv5,
+                                                .low = decoded1,
+                                                .skip = skip64x36,
+                                                .channels = 16});
+    const Tensor &decoded3 = run(DecoderBlockOp{.conv1 = W::final_block3_conv1,
+                                                .conv2 = W::final_block3_conv2,
+                                                .conv3 = W::final_block3_conv3,
+                                                .conv4 = W::final_block3_conv4,
+                                                .conv5 = W::final_block3_conv5,
+                                                .low = decoded2,
+                                                .skip = stem,
+                                                .channels = 16});
 
     // conv_transpose + Sigmoid into the 256x144 probability texture.
-    deconv(W::conv_transpose, decoded3);
+    run(DeconvOp{.layer = W::conv_transpose, .a = decoded3});
 }
 
-// final_blockN: resize 2x, project, merge the skip connection through a channel gate, then a
-// residual depthwise refinement.
-auto MPLSPipeline::decoderBlock(const Layer &conv1, const Layer &conv2, const Layer &conv3, const Layer &conv4,
-                                const Layer &conv5, const Tensor &low, const Tensor *lowScale, const Tensor &skip,
-                                std::uint32_t channels) -> const Tensor &
+auto MPLSPipeline::run(const DecoderBlockOp &op) -> const Tensor &
 {
-    const std::uint32_t width = skip.width;
-    const std::uint32_t height = skip.height;
+    const std::uint32_t width = op.skip.width;
+    const std::uint32_t height = op.skip.height;
 
     // interp/Resize + conv1
-    const Tensor &projected = lowScale ? scaledConv(conv1, low, *lowScale, channels, width, height)
-                                       : conv(conv1, low, channels, width, height);
+    const Tensor &projected = run(DenseOp{.layer = op.conv1,
+                                          .a = op.low,
+                                          .channels = op.channels,
+                                          .width = width,
+                                          .height = height,
+                                          .scale = op.lowScale});
     // Add + ReduceMean + conv2 + Relu + conv3 + Sigmoid
-    const Tensor &pooled = mean(projected, &skip);
-    const Tensor &hidden = conv(conv2, pooled, channels, 1, 1);
-    const Tensor &gate = conv(conv3, hidden, channels, 1, 1);
+    const Tensor &pooled = run(MeanOp{.a = projected, .b = &op.skip});
+    const Tensor &hidden =
+        run(DenseOp{.layer = op.conv2, .a = pooled, .channels = op.channels, .width = 1, .height = 1});
+    const Tensor &gate = run(DenseOp{.layer = op.conv3, .a = hidden, .channels = op.channels, .width = 1, .height = 1});
     // Mul + Add_1 + conv4 + Relu_1
-    const Tensor &merged = mergeConv(conv4, projected, skip, gate, channels, width, height);
+    const Tensor &merged = run(DenseOp{.layer = op.conv4,
+                                       .a = projected,
+                                       .channels = op.channels,
+                                       .width = width,
+                                       .height = height,
+                                       .b = &op.skip,
+                                       .scaleB = &gate});
     // conv5 + Relu_2 + Add_2
-    return depthwise(conv5, merged, width, height);
+    return run(DepthwiseOp{.layer = op.conv5, .a = merged, .width = width, .height = height});
 }
 
-// ReduceMean + conv1 + Relu + conv2 + Sigmoid: the per-channel gate of a squeeze-and-excitation block.
-auto MPLSPipeline::squeezeExcitation(const Layer &reduce, const Layer &expand, std::uint32_t hidden, const Tensor &a)
-    -> const Tensor &
+auto MPLSPipeline::run(const SqueezeExcitationOp &op) -> const Tensor &
 {
-    const Tensor &pooled = mean(a);
-    const Tensor &squeezed = conv(reduce, pooled, hidden, 1, 1);
-    return conv(expand, squeezed, a.slices * 4, 1, 1);
+    const Tensor &pooled = run(MeanOp{.a = op.a});
+    const Tensor &squeezed =
+        run(DenseOp{.layer = op.reduce, .a = pooled, .channels = op.hidden, .width = 1, .height = 1});
+    return run(DenseOp{.layer = op.expand, .a = squeezed, .channels = op.a.slices * 4, .width = 1, .height = 1});
 }
 
 // MARK: - Passes
@@ -493,84 +542,42 @@ auto MPLSPipeline::layerTextures(const Layer &layer, const Tensor &a) const -> P
     };
 }
 
-// A dense layer reading A only.
-auto MPLSPipeline::conv(const Layer &layer, const Tensor &a, std::uint32_t channels, std::uint32_t width,
-                        std::uint32_t height) -> const Tensor &
-{
-    return dense(layer, a, channels, width, height, layerTextures(layer, a));
-}
-
-// Mul + a dense layer: A scaled per channel by a 1x1 tensor.
-auto MPLSPipeline::scaledConv(const Layer &layer, const Tensor &a, const Tensor &scale, std::uint32_t channels,
-                              std::uint32_t width, std::uint32_t height) -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.scale = scale.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
-// A dense layer + Add: a residual of the output size added after the activation.
-auto MPLSPipeline::residualConv(const Layer &layer, const Tensor &a, const Tensor &residual, std::uint32_t channels,
-                                std::uint32_t width, std::uint32_t height) -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.tensorR = residual.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
-// Mul + a dense layer + Add.
-auto MPLSPipeline::scaledResidualConv(const Layer &layer, const Tensor &a, const Tensor &scale, const Tensor &residual,
-                                      std::uint32_t channels, std::uint32_t width, std::uint32_t height)
-    -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.scale = scale.texture.get();
-    textures.tensorR = residual.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
-// Mul + Add + a dense layer: B, of the size of A, scaled per channel by a 1x1 tensor and added to A.
-auto MPLSPipeline::mergeConv(const Layer &layer, const Tensor &a, const Tensor &b, const Tensor &scaleB,
-                             std::uint32_t channels, std::uint32_t width, std::uint32_t height) -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.tensorB = b.texture.get();
-    textures.scaleB = scaleB.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
 // Draws a dense layer. Its technique fixes all shapes; the weight texture shape is checked against
 // A and the output so that a wrong layer cannot be wired in silently.
-auto MPLSPipeline::dense(const Layer &layer, const Tensor &a, std::uint32_t channels, std::uint32_t width,
-                         std::uint32_t height, const PassTextures &textures) -> const Tensor &
+auto MPLSPipeline::run(const DenseOp &op) -> const Tensor &
 {
-    const std::uint32_t slices = slicesOf(channels);
-    if (layer.weightsHeight != slices || layer.weightsWidth % (a.slices * 4) != 0)
+    const std::uint32_t slices = slicesOf(op.channels);
+    if (op.layer.weightsHeight != slices || op.layer.weightsWidth % (op.a.slices * 4) != 0)
     {
-        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, layer.name);
+        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, op.layer.name);
     }
-    const Tensor &output = allocate(width, height, slices);
-    drawPass(layer.name, output, textures);
+    PassTextures textures = layerTextures(op.layer, op.a);
+    textures.scale = op.scale ? op.scale->texture.get() : nullptr;
+    textures.tensorB = op.b ? op.b->texture.get() : nullptr;
+    textures.scaleB = op.scaleB ? op.scaleB->texture.get() : nullptr;
+    textures.tensorR = op.residual ? op.residual->texture.get() : nullptr;
+    const Tensor &output = allocate(op.width, op.height, slices);
+    drawPass(op.layer.name, output, textures);
     return output;
 }
 
-// A depthwise layer; the output has the slices of A.
-auto MPLSPipeline::depthwise(const Layer &layer, const Tensor &a, std::uint32_t width, std::uint32_t height)
-    -> const Tensor &
+auto MPLSPipeline::run(const DepthwiseOp &op) -> const Tensor &
 {
-    if (layer.weightsHeight != a.slices)
+    if (op.layer.weightsHeight != op.a.slices)
     {
-        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, layer.name);
+        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, op.layer.name);
     }
-    const Tensor &output = allocate(width, height, a.slices);
-    drawPass(layer.name, output, layerTextures(layer, a));
+    const Tensor &output = allocate(op.width, op.height, op.a.slices);
+    drawPass(op.layer.name, output, layerTextures(op.layer, op.a));
     return output;
 }
 
-// ReduceMean over A, or over A + B: per-column sums, then per-slice means. The techniques are
-// named after the shape of A.
-auto MPLSPipeline::mean(const Tensor &a, const Tensor *b) -> const Tensor &
+// Per-column sums, then per-slice means. The techniques are named after the shape of A.
+auto MPLSPipeline::run(const MeanOp &op) -> const Tensor &
 {
+    const Tensor &a = op.a;
+    const Tensor *const b = op.b;
+
     // FIXME: Wire the techniques statically. The names are built from the shape until then (SP-00021).
     // Dynamic string: temporary, until the FIXME above is resolved.
     const std::string shape = std::to_string(a.width) + "x" + std::to_string(a.height) + "x" + std::to_string(a.slices);
@@ -584,9 +591,9 @@ auto MPLSPipeline::mean(const Tensor &a, const Tensor *b) -> const Tensor &
     return output;
 }
 
-void MPLSPipeline::deconv(const Layer &layer, const Tensor &a)
+void MPLSPipeline::run(const DeconvOp &op)
 {
-    draw(layer.name, probability_.get(), kModelWidth, kModelHeight, layerTextures(layer, a));
+    draw(op.layer.name, probability_.get(), kModelWidth, kModelHeight, layerTextures(op.layer, op.a));
 }
 
 } // namespace BackgroundRemoval

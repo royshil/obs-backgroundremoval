@@ -19,6 +19,7 @@
 #include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
 
 #include "MPLSEffect.hpp"
+#include "MPLSOps.hpp"
 
 namespace BackgroundRemoval
 {
@@ -26,19 +27,8 @@ namespace BackgroundRemoval
 namespace MPLSDetail::MPLSWeights
 {
 
-/// One convolution layer: an RGBA16F weight texture of weightsWidth x weightsHeight texels and
-/// an RGBA16F bias texture of biasWidth x 1 texels, both listed row by row without padding as
-/// IEEE half bit patterns. The effect technique for the layer has the same name. The layers are
-/// defined in generated/MPLSPipeline.generated.cpp.
-struct Layer final
-{
-    const char *name;
-    const std::uint16_t *weights;
-    std::uint32_t weightsWidth;
-    std::uint32_t weightsHeight;
-    const std::uint16_t *bias;
-    std::uint32_t biasWidth;
-};
+/// The layers in generated/MPLSPipeline.generated.cpp are of this type.
+using Layer = MPLSOps::Layer;
 
 } // namespace MPLSDetail::MPLSWeights
 
@@ -145,31 +135,14 @@ class MPLSPipeline final : public IRenderingPipeline
     static constexpr std::uint32_t kModelHeight = 144;
 
   private:
-    struct TextureDeleter
-    {
-        void operator()(gs_texture_t *texture) const noexcept
-        {
-            gs_texture_destroy(texture);
-        }
-    };
-    using UniqueTexture = std::unique_ptr<gs_texture_t, TextureDeleter>;
-
-    /// A packed tensor; see MPLSEffect.cpp for the layout.
-    struct Tensor
-    {
-        UniqueTexture texture;
-        std::uint32_t width = 0;
-        std::uint32_t height = 0;
-        std::uint32_t slices = 0;
-    };
-
-    using Layer = MPLSDetail::MPLSWeights::Layer;
+    using Tensor = MPLSOps::Tensor;
+    using Layer = MPLSOps::Layer;
 
     /// The weight and bias textures of one layer, created once. The technique has the layer's name.
     struct LayerResources
     {
-        UniqueTexture weights;
-        UniqueTexture bias;
+        std::unique_ptr<gs_texture_t, MPLSOps::TextureDeleter> weights;
+        std::unique_ptr<gs_texture_t, MPLSOps::TextureDeleter> bias;
     };
 
     /// The textures of one pass, one per texture parameter; null for the ones it does not read.
@@ -199,27 +172,13 @@ class MPLSPipeline final : public IRenderingPipeline
     void drawPass(const char *technique, const Tensor &output, const PassTextures &textures) noexcept;
     auto layerTextures(const Layer &layer, const Tensor &a) const -> PassTextures;
 
-    // Dense layers, one per combination of inputs its technique reads.
-    auto conv(const Layer &layer, const Tensor &a, std::uint32_t channels, std::uint32_t width, std::uint32_t height)
-        -> const Tensor &;
-    auto scaledConv(const Layer &layer, const Tensor &a, const Tensor &scale, std::uint32_t channels,
-                    std::uint32_t width, std::uint32_t height) -> const Tensor &;
-    auto residualConv(const Layer &layer, const Tensor &a, const Tensor &residual, std::uint32_t channels,
-                      std::uint32_t width, std::uint32_t height) -> const Tensor &;
-    auto scaledResidualConv(const Layer &layer, const Tensor &a, const Tensor &scale, const Tensor &residual,
-                            std::uint32_t channels, std::uint32_t width, std::uint32_t height) -> const Tensor &;
-    auto mergeConv(const Layer &layer, const Tensor &a, const Tensor &b, const Tensor &scaleB, std::uint32_t channels,
-                   std::uint32_t width, std::uint32_t height) -> const Tensor &;
-    auto dense(const Layer &layer, const Tensor &a, std::uint32_t channels, std::uint32_t width, std::uint32_t height,
-               const PassTextures &textures) -> const Tensor &;
-    auto depthwise(const Layer &layer, const Tensor &a, std::uint32_t width, std::uint32_t height) -> const Tensor &;
-    auto mean(const Tensor &a, const Tensor *b = nullptr) -> const Tensor &;
-    auto squeezeExcitation(const Layer &reduce, const Layer &expand, std::uint32_t hidden, const Tensor &a)
-        -> const Tensor &;
-    auto decoderBlock(const Layer &conv1, const Layer &conv2, const Layer &conv3, const Layer &conv4,
-                      const Layer &conv5, const Tensor &low, const Tensor *lowScale, const Tensor &skip,
-                      std::uint32_t channels) -> const Tensor &;
-    void deconv(const Layer &layer, const Tensor &a);
+    // Draws an operator, and returns its output, a tensor of the pipeline valid until the next frame.
+    auto run(const MPLSOps::DenseOp &op) -> const Tensor &;
+    auto run(const MPLSOps::DepthwiseOp &op) -> const Tensor &;
+    auto run(const MPLSOps::MeanOp &op) -> const Tensor &;
+    auto run(const MPLSOps::SqueezeExcitationOp &op) -> const Tensor &;
+    auto run(const MPLSOps::DecoderBlockOp &op) -> const Tensor &;
+    void run(const MPLSOps::DeconvOp &op);
 
     obs_data_t *const settings_;
     obs_source_t *const source_;
@@ -231,9 +190,9 @@ class MPLSPipeline final : public IRenderingPipeline
     const std::uint32_t sourceWidth_;
     const std::uint32_t sourceHeight_;
     /// The filter's target, rendered at its own size.
-    UniqueTexture sourceTexture_;
+    std::unique_ptr<gs_texture_t, MPLSOps::TextureDeleter> sourceTexture_;
     Tensor modelInput_;
-    UniqueTexture probability_;
+    std::unique_ptr<gs_texture_t, MPLSOps::TextureDeleter> probability_;
     /// Intermediate tensors in program order. The program is fixed, so the same sequence of
     /// allocations repeats every frame; the textures are created on the first frame.
     std::deque<Tensor> tensors_;
