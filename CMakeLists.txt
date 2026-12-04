@@ -11,11 +11,16 @@ set(PACKAGE_VERSION_SUFFIX "" CACHE STRING "Version suffix for plugin package")
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
 
+project(obs-backgroundremoval VERSION 2.0.0 LANGUAGES C CXX)
+
 if(NOT DEFINED PLUGIN_VERSION)
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PLUGIN_VERSION LIMIT_COUNT 1)
 endif()
-
-project(obs-backgroundremoval VERSION "${PLUGIN_VERSION}" LANGUAGES C CXX)
+# PLUGIN_VERSION is a semantic version, maybe a pre-release of PROJECT_VERSION.
+string(REPLACE "." "\\." project_version_pattern "${PROJECT_VERSION}")
+if(NOT PLUGIN_VERSION MATCHES "^${project_version_pattern}([-+][0-9A-Za-z.-]+)*$")
+    message(FATAL_ERROR "VERSION ${PLUGIN_VERSION} is not ${PROJECT_VERSION} or a pre-release of it")
+endif()
 
 set(PLUGIN_DISPLAY_NAME "OBS Background Removal")
 set(PLUGIN_COPYRIGHT "Copyright (C) 2021-2026 Roy Shilkrot; Copyright (C) 2023-2026 Kaito Udagawa")
@@ -264,7 +269,9 @@ endif()
 # MARK: Packaging configuration
 
 set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
-set(CPACK_PACKAGE_VERSION "${CMAKE_PROJECT_VERSION}${PACKAGE_VERSION_SUFFIX}")
+# A pre-release follows a tilde, so that Debian orders 2.0.0~beta.0 before 2.0.0.
+string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
+set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}${PACKAGE_VERSION_SUFFIX}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
 
 set(CPACK_ARCHIVE_THREADS 0)
