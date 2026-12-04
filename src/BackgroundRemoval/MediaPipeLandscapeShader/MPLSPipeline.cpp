@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <new>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 #include <graphics/vec4.h>
@@ -19,82 +18,14 @@
 #include <plugin-support.h>
 
 #include "MPLSEffect.hpp"
-
-// The layers, defined in generated/MPLSPipeline.generated.cpp by
-// Models/MediaPipeLandscape/Shader/GenerateWeights.py.
-namespace BackgroundRemoval::MPLSDetail::MPLSWeights
-{
-
-extern const Layer conv1;
-extern const Layer conv2_1;
-extern const Layer conv2_2;
-extern const Layer conv3_1;
-extern const Layer conv3_2;
-extern const Layer conv3_3;
-extern const Layer conv4_1;
-extern const Layer conv4_2;
-extern const Layer conv4_3;
-extern const Layer conv5_1;
-extern const Layer conv5_2;
-extern const Layer conv5_3;
-extern const Layer conv6_1;
-extern const Layer conv6_2;
-extern const Layer sub_block1_conv1;
-extern const Layer sub_block1_conv2;
-extern const Layer sub_block1_conv3;
-extern const Layer block1_conv1;
-extern const Layer block1_conv2;
-extern const Layer block1_sub_block_conv1;
-extern const Layer block1_sub_block_conv2;
-extern const Layer block1_sub_block_conv3;
-extern const Layer block2_conv1;
-extern const Layer block2_conv2;
-extern const Layer block2_sub_block_conv1;
-extern const Layer block2_sub_block_conv2;
-extern const Layer block2_sub_block_conv3;
-extern const Layer block3_conv1;
-extern const Layer block3_conv2;
-extern const Layer block3_sub_block_conv1;
-extern const Layer block3_sub_block_conv2;
-extern const Layer block3_sub_block_conv3;
-extern const Layer block4_conv1;
-extern const Layer block4_conv2;
-extern const Layer block4_sub_block_conv1;
-extern const Layer block4_sub_block_conv2;
-extern const Layer block4_sub_block_conv3;
-extern const Layer conv7;
-extern const Layer conv8;
-extern const Layer final_block1_conv1;
-extern const Layer final_block1_conv2;
-extern const Layer final_block1_conv3;
-extern const Layer final_block1_conv4;
-extern const Layer final_block1_conv5;
-extern const Layer final_block2_conv1;
-extern const Layer final_block2_conv2;
-extern const Layer final_block2_conv3;
-extern const Layer final_block2_conv4;
-extern const Layer final_block2_conv5;
-extern const Layer final_block3_conv1;
-extern const Layer final_block3_conv2;
-extern const Layer final_block3_conv3;
-extern const Layer final_block3_conv4;
-extern const Layer final_block3_conv5;
-extern const Layer conv_transpose;
-
-extern const std::array<const Layer *, 55> layers;
-
-} // namespace BackgroundRemoval::MPLSDetail::MPLSWeights
+#include "MPLSLayers.hpp"
+#include "MPLSOps.hpp"
 
 namespace BackgroundRemoval::MPLSDetail
 {
 
 namespace
 {
-
-constexpr auto slicesOf(std::uint32_t channels) noexcept -> std::uint32_t
-{
-    return (channels + 3) / 4;
-}
 
 auto toInt(std::uint32_t value) noexcept -> int
 {
@@ -140,12 +71,61 @@ class RenderStateGuard final
     const bool framebufferSrgb_;
 };
 
-// gs_effect_loop() draws nothing when a technique is missing, so check the names up front.
-void requireTechnique(gs_effect_t *effect, const char *name)
+// gs_effect_loop() draws nothing when a technique is missing, so check the names up front, and
+// return the name.
+auto requireTechnique(gs_effect_t *effect, const char *name) -> const char *
 {
     if (!gs_effect_get_technique(effect, name))
     {
         throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, name);
+    }
+    return name;
+}
+
+/// A ReduceMean pass of the network, over A of width x height x slices, or over A + B: the names of
+/// the techniques of its column sums and of its row means in MPLSEffect.cpp.
+struct MeanSpec
+{
+    const char *columnSum;
+    const char *rowMean;
+    std::uint32_t width;
+    std::uint32_t height;
+    std::uint32_t slices;
+    bool addsB;
+};
+
+#define MPLS_MEAN_SPEC(kind, width, height, slices)                                                                    \
+    MeanSpec{MPLS_MEAN_TECHNIQUE(kind, width, height, slices, ColumnSum),                                              \
+             MPLS_MEAN_TECHNIQUE(kind, width, height, slices, RowMean),                                                \
+             width,                                                                                                    \
+             height,                                                                                                   \
+             slices,                                                                                                   \
+             MPLSLayers::MeanKind::kind == MPLSLayers::MeanKind::MeanAddB},
+
+/// The ReduceMean passes, as MPLS_MEANS lists them.
+constexpr MeanSpec kMeans[] = {MPLS_MEANS(MPLS_MEAN_SPEC)};
+
+#undef MPLS_MEAN_SPEC
+
+auto hasShape(const MPLSOps::Tensor &tensor, std::uint32_t width, std::uint32_t height, std::uint32_t slices) noexcept
+    -> bool
+{
+    return tensor.width == width && tensor.height == height && tensor.slices == slices;
+}
+
+/// Whether an optional input is given exactly when the layer reads it, and then of the shape it reads.
+auto fitsOptional(const MPLSOps::Tensor *tensor, bool reads, std::uint32_t width, std::uint32_t height,
+                  std::uint32_t slices) noexcept -> bool
+{
+    return reads ? tensor && hasShape(*tensor, width, height, slices) : !tensor;
+}
+
+/// Throws unless A is of the shape that the layer reads, and the layer has weights of the kind.
+void requireInput(const MPLSOps::Layer &layer, MPLSLayers::LayerKind kind, const MPLSOps::Tensor &a)
+{
+    if (MPLSLayers::kindOf(layer.op) != kind || !hasShape(a, layer.inputWidth, layer.inputHeight, layer.inputSlices))
+    {
+        throw MPLSLayerError(MPLSLayerError::Reason::kWiredToOtherInputs, layer.name);
     }
 }
 
@@ -159,12 +139,35 @@ namespace BackgroundRemoval
 namespace
 {
 
-namespace W = MPLSDetail::MPLSWeights;
-
+using MPLSDetail::fitsOptional;
+using MPLSDetail::hasShape;
+using MPLSDetail::kMeans;
+using MPLSDetail::MeanSpec;
 using MPLSDetail::RenderStateGuard;
+using MPLSDetail::requireInput;
 using MPLSDetail::requireTechnique;
-using MPLSDetail::slicesOf;
 using MPLSDetail::toInt;
+using MPLSDetail::MPLSLayers::inputsOf;
+using MPLSDetail::MPLSLayers::kLayers;
+using MPLSDetail::MPLSLayers::kLayerWeights;
+using MPLSDetail::MPLSLayers::LayerInputs;
+using MPLSDetail::MPLSLayers::LayerKind;
+using MPLSDetail::MPLSLayers::LayerSpec;
+using MPLSDetail::MPLSLayers::LayerTextureShape;
+using MPLSDetail::MPLSLayers::LayerWeights;
+using MPLSDetail::MPLSLayers::slicesOf;
+using MPLSDetail::MPLSLayers::textureShapeOf;
+using MPLSOps::DecoderBlockOp;
+using MPLSOps::DeconvOp;
+using MPLSOps::DenseOp;
+using MPLSOps::DepthwiseOp;
+using MPLSOps::MeanOp;
+using MPLSOps::SqueezeExcitationOp;
+
+/// The index of the layer of the name in kLayers and in MPLSPipeline::layers_, as in
+/// layers_[kLayer<"conv1">]. A name that is not in kLayers does not compile.
+template <MPLSDetail::MPLSLayers::LayerName Name>
+constexpr std::size_t kLayer = MPLSDetail::MPLSLayers::layerIndex(Name.view());
 
 } // namespace
 
@@ -178,23 +181,57 @@ MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint
         throw std::invalid_argument("MPLSPipeline requires settings, a source and a frame size");
     }
 
+    meanPasses_.reserve(std::size(kMeans));
+    for (const MeanSpec &spec : kMeans)
+    {
+        meanPasses_.push_back(MeanPass{
+            .columnSum = requireTechnique(effect_.effect, spec.columnSum),
+            .rowMean = requireTechnique(effect_.effect, spec.rowMean),
+            .width = spec.width,
+            .height = spec.height,
+            .slices = spec.slices,
+            .addsB = spec.addsB,
+        });
+    }
+
     // One technique (named after the layer) and one weight and bias texture per layer. Weights are
     // RGBA16F, which holds them exactly; the generated arrays are rows of IEEE half texels without
     // padding, as gs_texture_create() reads them. Shaders read them as floats.
-    for (const Layer *layer : W::layers)
+    layerTextures_.reserve(kLayers.size() * 2);
+    layers_.reserve(kLayers.size());
+    // The lengths of the weights fit the shapes, which MPLSWeights.generated.cpp checks at compile time.
+    for (std::size_t index = 0; index < kLayers.size(); ++index)
     {
-        LayerResources resources;
-        requireTechnique(effect_.effect, layer->name);
-        const auto *weights = reinterpret_cast<const std::uint8_t *>(layer->weights);
-        const auto *bias = reinterpret_cast<const std::uint8_t *>(layer->bias);
-        resources.weights.reset(
-            gs_texture_create(layer->weightsWidth, layer->weightsHeight, GS_RGBA16F, 1, &weights, 0));
-        resources.bias.reset(gs_texture_create(layer->biasWidth, 1, GS_RGBA16F, 1, &bias, 0));
-        if (!resources.weights || !resources.bias)
+        // The names are string literals, so their data is null-terminated and of static storage.
+        const char *const name = kLayers[index].name.data();
+        const LayerTextureShape shape = textureShapeOf(kLayers[index]);
+        const LayerWeights &layerWeights = kLayerWeights[index];
+        requireTechnique(effect_.effect, name);
+        const auto *weightsData = reinterpret_cast<const std::uint8_t *>(layerWeights.weights.data());
+        const auto *biasData = reinterpret_cast<const std::uint8_t *>(layerWeights.bias.data());
+        gs_texture_t *const weights = layerTextures_
+                                          .emplace_back(gs_texture_create(shape.weightsWidth, shape.weightsHeight,
+                                                                          GS_RGBA16F, 1, &weightsData, 0))
+                                          .get();
+        gs_texture_t *const bias =
+            layerTextures_.emplace_back(gs_texture_create(shape.biasWidth, 1, GS_RGBA16F, 1, &biasData, 0)).get();
+        if (!weights || !bias)
         {
-            throw MPLSLayerError(MPLSLayerError::Reason::kWeightTexturesNotCreated, layer->name);
+            throw MPLSLayerError(MPLSLayerError::Reason::kWeightTexturesNotCreated, name);
         }
-        layers_.emplace(layer, std::move(resources));
+        const LayerSpec &spec = kLayers[index];
+        layers_.push_back(Layer{
+            .name = name,
+            .op = spec.op,
+            .weights = weights,
+            .bias = bias,
+            .inputWidth = spec.inputWidth,
+            .inputHeight = spec.inputHeight,
+            .inputSlices = slicesOf(spec.inputChannels),
+            .width = spec.width,
+            .height = spec.height,
+            .outputSlices = slicesOf(spec.outputChannels),
+        });
     }
 
     modelInput_.texture.reset(gs_texture_create(kModelWidth, kModelHeight, GS_BGRA, 1, nullptr, GS_RENDER_TARGET));
@@ -269,6 +306,7 @@ void MPLSPipeline::videoRender() noexcept
         drawPass("Draw", modelInput_, PassTextures{.image = sourceTexture_.get()});
 
         infer();
+        ++inferredFrames_;
         compositor_.prepare(sourceTexture_.get(), probability_.get(), width, height);
     }
     catch (const std::bad_alloc &)
@@ -308,26 +346,30 @@ void MPLSPipeline::infer()
     // MARK: Encoder
 
     // conv1 + HardSwish; also the 128x72 skip connection.
-    const Tensor &stem = conv(W::conv1, modelInput_, 16, 128, 72);
-    const Tensor &expanded1 = conv(W::conv2_1, stem, 16, 128, 72);
-    const Tensor &reduced1 = depthwise(W::conv2_2, expanded1, 64, 36);
-    const Tensor &gate1 = squeezeExcitation(W::conv3_1, W::conv3_2, 8, reduced1);
+    const Tensor &stem = run(DenseOp{.layer = layers_[kLayer<"conv1">], .a = modelInput_});
+    const Tensor &expanded1 = run(DenseOp{.layer = layers_[kLayer<"conv2_1">], .a = stem});
+    const Tensor &reduced1 = run(DepthwiseOp{.layer = layers_[kLayer<"conv2_2">], .a = expanded1});
+    const Tensor &gate1 = run(
+        SqueezeExcitationOp{.reduce = layers_[kLayer<"conv3_1">], .expand = layers_[kLayer<"conv3_2">], .a = reduced1});
     // Mul + conv3_3; also the 64x36 skip connection.
-    const Tensor &skip64x36 = scaledConv(W::conv3_3, reduced1, gate1, 16, 64, 36);
+    const Tensor &skip64x36 = run(DenseOp{.layer = layers_[kLayer<"conv3_3">], .a = reduced1, .scale = &gate1});
 
-    const Tensor &expanded2 = conv(W::conv4_1, skip64x36, 72, 64, 36);
-    const Tensor &reduced2 = depthwise(W::conv4_2, expanded2, 32, 18);
-    const Tensor &projected2 = conv(W::conv4_3, reduced2, 24, 32, 18);
+    const Tensor &expanded2 = run(DenseOp{.layer = layers_[kLayer<"conv4_1">], .a = skip64x36});
+    const Tensor &reduced2 = run(DepthwiseOp{.layer = layers_[kLayer<"conv4_2">], .a = expanded2});
+    const Tensor &projected2 = run(DenseOp{.layer = layers_[kLayer<"conv4_3">], .a = reduced2});
 
-    const Tensor &expanded3 = conv(W::conv5_1, projected2, 88, 32, 18);
-    const Tensor &filtered3 = depthwise(W::conv5_2, expanded3, 32, 18);
+    const Tensor &expanded3 = run(DenseOp{.layer = layers_[kLayer<"conv5_1">], .a = projected2});
+    const Tensor &filtered3 = run(DepthwiseOp{.layer = layers_[kLayer<"conv5_2">], .a = expanded3});
     // conv5_3 + Add; also the 32x18 skip connection.
-    const Tensor &skip32x18 = residualConv(W::conv5_3, filtered3, projected2, 24, 32, 18);
+    const Tensor &skip32x18 =
+        run(DenseOp{.layer = layers_[kLayer<"conv5_3">], .a = filtered3, .residual = &projected2});
 
-    const Tensor &expanded4 = conv(W::conv6_1, skip32x18, 96, 32, 18);
-    const Tensor &reduced4 = depthwise(W::conv6_2, expanded4, 16, 9);
-    const Tensor &gate4 = squeezeExcitation(W::sub_block1_conv1, W::sub_block1_conv2, 24, reduced4);
-    const Tensor *features = &scaledConv(W::sub_block1_conv3, reduced4, gate4, 32, 16, 9);
+    const Tensor &expanded4 = run(DenseOp{.layer = layers_[kLayer<"conv6_1">], .a = skip32x18});
+    const Tensor &reduced4 = run(DepthwiseOp{.layer = layers_[kLayer<"conv6_2">], .a = expanded4});
+    const Tensor &gate4 = run(SqueezeExcitationOp{
+        .reduce = layers_[kLayer<"sub_block1_conv1">], .expand = layers_[kLayer<"sub_block1_conv2">], .a = reduced4});
+    const Tensor *features =
+        &run(DenseOp{.layer = layers_[kLayer<"sub_block1_conv3">], .a = reduced4, .scale = &gate4});
 
     // block1 .. block4: inverted residual blocks with squeeze-and-excitation at 16x9.
     struct ResidualBlock
@@ -337,76 +379,80 @@ void MPLSPipeline::infer()
         const Layer &reduce;
         const Layer &expand;
         const Layer &conv3;
-        std::uint32_t channels;
-        std::uint32_t hidden;
     };
     const ResidualBlock blocks[] = {
-        {W::block1_conv1, W::block1_conv2, W::block1_sub_block_conv1, W::block1_sub_block_conv2,
-         W::block1_sub_block_conv3, 128, 32},
-        {W::block2_conv1, W::block2_conv2, W::block2_sub_block_conv1, W::block2_sub_block_conv2,
-         W::block2_sub_block_conv3, 128, 32},
-        {W::block3_conv1, W::block3_conv2, W::block3_sub_block_conv1, W::block3_sub_block_conv2,
-         W::block3_sub_block_conv3, 96, 24},
-        {W::block4_conv1, W::block4_conv2, W::block4_sub_block_conv1, W::block4_sub_block_conv2,
-         W::block4_sub_block_conv3, 96, 24},
+        {layers_[kLayer<"block1_conv1">], layers_[kLayer<"block1_conv2">], layers_[kLayer<"block1_sub_block_conv1">],
+         layers_[kLayer<"block1_sub_block_conv2">], layers_[kLayer<"block1_sub_block_conv3">]},
+        {layers_[kLayer<"block2_conv1">], layers_[kLayer<"block2_conv2">], layers_[kLayer<"block2_sub_block_conv1">],
+         layers_[kLayer<"block2_sub_block_conv2">], layers_[kLayer<"block2_sub_block_conv3">]},
+        {layers_[kLayer<"block3_conv1">], layers_[kLayer<"block3_conv2">], layers_[kLayer<"block3_sub_block_conv1">],
+         layers_[kLayer<"block3_sub_block_conv2">], layers_[kLayer<"block3_sub_block_conv3">]},
+        {layers_[kLayer<"block4_conv1">], layers_[kLayer<"block4_conv2">], layers_[kLayer<"block4_sub_block_conv1">],
+         layers_[kLayer<"block4_sub_block_conv2">], layers_[kLayer<"block4_sub_block_conv3">]},
     };
     for (const ResidualBlock &block : blocks)
     {
-        const Tensor &expanded = conv(block.conv1, *features, block.channels, 16, 9);
-        const Tensor &filtered = depthwise(block.conv2, expanded, 16, 9);
-        const Tensor &gate = squeezeExcitation(block.reduce, block.expand, block.hidden, filtered);
+        const Tensor &expanded = run(DenseOp{.layer = block.conv1, .a = *features});
+        const Tensor &filtered = run(DepthwiseOp{.layer = block.conv2, .a = expanded});
+        const Tensor &gate = run(SqueezeExcitationOp{.reduce = block.reduce, .expand = block.expand, .a = filtered});
         // Mul + conv3 + Add
-        features = &scaledResidualConv(block.conv3, filtered, gate, *features, 32, 16, 9);
+        features = &run(DenseOp{.layer = block.conv3, .a = filtered, .scale = &gate, .residual = features});
     }
 
     // conv7 + Relu, gated by sigmoid(conv8(mean(block4))). The gate is applied when the decoder
     // reads the head, which is exact because resizing commutes with a per-channel scale.
-    const Tensor &head = conv(W::conv7, *features, 128, 16, 9);
-    const Tensor &headGate = conv(W::conv8, mean(*features), 128, 1, 1);
+    const Tensor &head = run(DenseOp{.layer = layers_[kLayer<"conv7">], .a = *features});
+    const Tensor &headGate = run(DenseOp{.layer = layers_[kLayer<"conv8">],
+                                         .a = run(MeanOp{.reader = layers_[kLayer<"conv8">], .a = *features})});
 
     // MARK: Decoder
 
-    const Tensor &decoded1 = decoderBlock(W::final_block1_conv1, W::final_block1_conv2, W::final_block1_conv3,
-                                          W::final_block1_conv4, W::final_block1_conv5, head, &headGate, skip32x18, 24);
-    const Tensor &decoded2 =
-        decoderBlock(W::final_block2_conv1, W::final_block2_conv2, W::final_block2_conv3, W::final_block2_conv4,
-                     W::final_block2_conv5, decoded1, nullptr, skip64x36, 16);
-    const Tensor &decoded3 = decoderBlock(W::final_block3_conv1, W::final_block3_conv2, W::final_block3_conv3,
-                                          W::final_block3_conv4, W::final_block3_conv5, decoded2, nullptr, stem, 16);
+    const Tensor &decoded1 = run(DecoderBlockOp{.conv1 = layers_[kLayer<"final_block1_conv1">],
+                                                .conv2 = layers_[kLayer<"final_block1_conv2">],
+                                                .conv3 = layers_[kLayer<"final_block1_conv3">],
+                                                .conv4 = layers_[kLayer<"final_block1_conv4">],
+                                                .conv5 = layers_[kLayer<"final_block1_conv5">],
+                                                .low = head,
+                                                .lowScale = &headGate,
+                                                .skip = skip32x18});
+    const Tensor &decoded2 = run(DecoderBlockOp{.conv1 = layers_[kLayer<"final_block2_conv1">],
+                                                .conv2 = layers_[kLayer<"final_block2_conv2">],
+                                                .conv3 = layers_[kLayer<"final_block2_conv3">],
+                                                .conv4 = layers_[kLayer<"final_block2_conv4">],
+                                                .conv5 = layers_[kLayer<"final_block2_conv5">],
+                                                .low = decoded1,
+                                                .skip = skip64x36});
+    const Tensor &decoded3 = run(DecoderBlockOp{.conv1 = layers_[kLayer<"final_block3_conv1">],
+                                                .conv2 = layers_[kLayer<"final_block3_conv2">],
+                                                .conv3 = layers_[kLayer<"final_block3_conv3">],
+                                                .conv4 = layers_[kLayer<"final_block3_conv4">],
+                                                .conv5 = layers_[kLayer<"final_block3_conv5">],
+                                                .low = decoded2,
+                                                .skip = stem});
 
     // conv_transpose + Sigmoid into the 256x144 probability texture.
-    deconv(W::conv_transpose, decoded3);
+    run(DeconvOp{.layer = layers_[kLayer<"conv_transpose">], .a = decoded3});
 }
 
-// final_blockN: resize 2x, project, merge the skip connection through a channel gate, then a
-// residual depthwise refinement.
-auto MPLSPipeline::decoderBlock(const Layer &conv1, const Layer &conv2, const Layer &conv3, const Layer &conv4,
-                                const Layer &conv5, const Tensor &low, const Tensor *lowScale, const Tensor &skip,
-                                std::uint32_t channels) -> const Tensor &
+auto MPLSPipeline::run(const DecoderBlockOp &op) -> const Tensor &
 {
-    const std::uint32_t width = skip.width;
-    const std::uint32_t height = skip.height;
-
     // interp/Resize + conv1
-    const Tensor &projected = lowScale ? scaledConv(conv1, low, *lowScale, channels, width, height)
-                                       : conv(conv1, low, channels, width, height);
+    const Tensor &projected = run(DenseOp{.layer = op.conv1, .a = op.low, .scale = op.lowScale});
     // Add + ReduceMean + conv2 + Relu + conv3 + Sigmoid
-    const Tensor &pooled = mean(projected, &skip);
-    const Tensor &hidden = conv(conv2, pooled, channels, 1, 1);
-    const Tensor &gate = conv(conv3, hidden, channels, 1, 1);
+    const Tensor &pooled = run(MeanOp{.reader = op.conv2, .a = projected, .b = &op.skip});
+    const Tensor &hidden = run(DenseOp{.layer = op.conv2, .a = pooled});
+    const Tensor &gate = run(DenseOp{.layer = op.conv3, .a = hidden});
     // Mul + Add_1 + conv4 + Relu_1
-    const Tensor &merged = mergeConv(conv4, projected, skip, gate, channels, width, height);
+    const Tensor &merged = run(DenseOp{.layer = op.conv4, .a = projected, .b = &op.skip, .scaleB = &gate});
     // conv5 + Relu_2 + Add_2
-    return depthwise(conv5, merged, width, height);
+    return run(DepthwiseOp{.layer = op.conv5, .a = merged});
 }
 
-// ReduceMean + conv1 + Relu + conv2 + Sigmoid: the per-channel gate of a squeeze-and-excitation block.
-auto MPLSPipeline::squeezeExcitation(const Layer &reduce, const Layer &expand, std::uint32_t hidden, const Tensor &a)
-    -> const Tensor &
+auto MPLSPipeline::run(const SqueezeExcitationOp &op) -> const Tensor &
 {
-    const Tensor &pooled = mean(a);
-    const Tensor &squeezed = conv(reduce, pooled, hidden, 1, 1);
-    return conv(expand, squeezed, a.slices * 4, 1, 1);
+    const Tensor &pooled = run(MeanOp{.reader = op.reduce, .a = op.a});
+    const Tensor &squeezed = run(DenseOp{.layer = op.reduce, .a = pooled});
+    return run(DenseOp{.layer = op.expand, .a = squeezed});
 }
 
 // MARK: - Passes
@@ -435,24 +481,16 @@ auto MPLSPipeline::allocate(std::uint32_t width, std::uint32_t height, std::uint
     return tensor;
 }
 
-auto MPLSPipeline::technique(const std::string &name) -> const char *
+auto MPLSPipeline::meanPass(const Layer &reader, const Tensor &a, bool addsB) const -> const MeanPass &
 {
-    auto [it, inserted] = techniques_.insert(name);
-    if (inserted)
+    for (const MeanPass &pass : meanPasses_)
     {
-        requireTechnique(effect_.effect, it->c_str());
+        if (pass.width == a.width && pass.height == a.height && pass.slices == a.slices && pass.addsB == addsB)
+        {
+            return pass;
+        }
     }
-    return it->c_str();
-}
-
-auto MPLSPipeline::resources(const Layer &layer) const -> const LayerResources &
-{
-    const auto it = layers_.find(&layer);
-    if (it == layers_.end())
-    {
-        throw MPLSLayerError(MPLSLayerError::Reason::kNoResources, layer.name);
-    }
-    return it->second;
+    throw MPLSLayerError(MPLSLayerError::Reason::kNoMeanPassOfShape, reader.name);
 }
 
 // Draws a pass. Every texture parameter is set in the loop body, right before the draw it is for;
@@ -482,111 +520,72 @@ void MPLSPipeline::drawPass(const char *technique, const Tensor &output, const P
     draw(technique, output.texture.get(), output.width * output.slices, output.height, textures);
 }
 
-// The textures of a layer's pass on input A: A, and the layer's weights and bias.
-auto MPLSPipeline::layerTextures(const Layer &layer, const Tensor &a) const -> PassTextures
+// Draws a dense layer. Its technique fixes all shapes; every input is checked against the layer so
+// that a wrong tensor cannot be wired in silently.
+auto MPLSPipeline::run(const DenseOp &op) -> const Tensor &
 {
-    const LayerResources &layerResources = resources(layer);
-    return PassTextures{
-        .tensor = a.texture.get(),
-        .weights = layerResources.weights.get(),
-        .bias = layerResources.bias.get(),
-    };
-}
-
-// A dense layer reading A only.
-auto MPLSPipeline::conv(const Layer &layer, const Tensor &a, std::uint32_t channels, std::uint32_t width,
-                        std::uint32_t height) -> const Tensor &
-{
-    return dense(layer, a, channels, width, height, layerTextures(layer, a));
-}
-
-// Mul + a dense layer: A scaled per channel by a 1x1 tensor.
-auto MPLSPipeline::scaledConv(const Layer &layer, const Tensor &a, const Tensor &scale, std::uint32_t channels,
-                              std::uint32_t width, std::uint32_t height) -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.scale = scale.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
-// A dense layer + Add: a residual of the output size added after the activation.
-auto MPLSPipeline::residualConv(const Layer &layer, const Tensor &a, const Tensor &residual, std::uint32_t channels,
-                                std::uint32_t width, std::uint32_t height) -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.tensorR = residual.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
-// Mul + a dense layer + Add.
-auto MPLSPipeline::scaledResidualConv(const Layer &layer, const Tensor &a, const Tensor &scale, const Tensor &residual,
-                                      std::uint32_t channels, std::uint32_t width, std::uint32_t height)
-    -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.scale = scale.texture.get();
-    textures.tensorR = residual.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
-// Mul + Add + a dense layer: B, of the size of A, scaled per channel by a 1x1 tensor and added to A.
-auto MPLSPipeline::mergeConv(const Layer &layer, const Tensor &a, const Tensor &b, const Tensor &scaleB,
-                             std::uint32_t channels, std::uint32_t width, std::uint32_t height) -> const Tensor &
-{
-    PassTextures textures = layerTextures(layer, a);
-    textures.tensorB = b.texture.get();
-    textures.scaleB = scaleB.texture.get();
-    return dense(layer, a, channels, width, height, textures);
-}
-
-// Draws a dense layer. Its technique fixes all shapes; the weight texture shape is checked against
-// A and the output so that a wrong layer cannot be wired in silently.
-auto MPLSPipeline::dense(const Layer &layer, const Tensor &a, std::uint32_t channels, std::uint32_t width,
-                         std::uint32_t height, const PassTextures &textures) -> const Tensor &
-{
-    const std::uint32_t slices = slicesOf(channels);
-    if (layer.weightsHeight != slices || layer.weightsWidth % (a.slices * 4) != 0)
+    const Layer &layer = op.layer;
+    requireInput(layer, LayerKind::Dense, op.a);
+    const LayerInputs reads = inputsOf(layer.op);
+    if (!fitsOptional(op.scale, reads.scale, 1, 1, layer.inputSlices) ||
+        !fitsOptional(op.b, reads.b, layer.inputWidth, layer.inputHeight, layer.inputSlices) ||
+        !fitsOptional(op.scaleB, reads.b, 1, 1, layer.inputSlices) ||
+        !fitsOptional(op.residual, reads.residual, layer.width, layer.height, layer.outputSlices))
     {
-        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, layer.name);
+        throw MPLSLayerError(MPLSLayerError::Reason::kWiredToOtherInputs, layer.name);
     }
-    const Tensor &output = allocate(width, height, slices);
-    drawPass(layer.name, output, textures);
+    const Tensor &output = allocate(op.layer.width, op.layer.height, op.layer.outputSlices);
+    drawPass(op.layer.name, output,
+             PassTextures{
+                 .tensor = op.a.texture.get(),
+                 .scale = op.scale ? op.scale->texture.get() : nullptr,
+                 .tensorB = op.b ? op.b->texture.get() : nullptr,
+                 .scaleB = op.scaleB ? op.scaleB->texture.get() : nullptr,
+                 .tensorR = op.residual ? op.residual->texture.get() : nullptr,
+                 .weights = op.layer.weights,
+                 .bias = op.layer.bias,
+             });
     return output;
 }
 
-// A depthwise layer; the output has the slices of A.
-auto MPLSPipeline::depthwise(const Layer &layer, const Tensor &a, std::uint32_t width, std::uint32_t height)
-    -> const Tensor &
+auto MPLSPipeline::run(const DepthwiseOp &op) -> const Tensor &
 {
-    if (layer.weightsHeight != a.slices)
-    {
-        throw MPLSLayerError(MPLSLayerError::Reason::kShapeMismatch, layer.name);
-    }
-    const Tensor &output = allocate(width, height, a.slices);
-    drawPass(layer.name, output, layerTextures(layer, a));
+    requireInput(op.layer, LayerKind::Depthwise, op.a);
+    const Tensor &output = allocate(op.layer.width, op.layer.height, op.layer.outputSlices);
+    drawPass(op.layer.name, output,
+             PassTextures{.tensor = op.a.texture.get(), .weights = op.layer.weights, .bias = op.layer.bias});
     return output;
 }
 
-// ReduceMean over A, or over A + B: per-column sums, then per-slice means. The techniques are
-// named after the shape of A.
-auto MPLSPipeline::mean(const Tensor &a, const Tensor *b) -> const Tensor &
+// Per-column sums, then per-slice means, by the techniques for the shape of A (kMeans).
+auto MPLSPipeline::run(const MeanOp &op) -> const Tensor &
 {
-    // FIXME: Wire the techniques statically. The names are built from the shape until then (SP-00021).
-    // Dynamic string: temporary, until the FIXME above is resolved.
-    const std::string shape = std::to_string(a.width) + "x" + std::to_string(a.height) + "x" + std::to_string(a.slices);
+    const Tensor &a = op.a;
+    const Tensor *const b = op.b;
+    if (b && !hasShape(*b, a.width, a.height, a.slices))
+    {
+        throw MPLSLayerError(MPLSLayerError::Reason::kWiredToOtherInputs, op.reader.name);
+    }
+    const MeanPass &pass = meanPass(op.reader, a, b != nullptr);
 
     const Tensor &columns = allocate(a.width * a.slices, 1, 1);
-    drawPass(technique((b ? "ColumnSumAddB_" : "ColumnSum_") + shape), columns,
+    drawPass(pass.columnSum, columns,
              PassTextures{.tensor = a.texture.get(), .tensorB = b ? b->texture.get() : nullptr});
 
     const Tensor &output = allocate(1, 1, a.slices);
-    drawPass(technique("RowMean_" + shape), output, PassTextures{.tensor = columns.texture.get()});
+    drawPass(pass.rowMean, output, PassTextures{.tensor = columns.texture.get()});
     return output;
 }
 
-void MPLSPipeline::deconv(const Layer &layer, const Tensor &a)
+// The probability texture is of the model's size, which the last layer writes.
+static_assert(kLayers[kLayer<"conv_transpose">].width == MPLSPipeline::kModelWidth &&
+              kLayers[kLayer<"conv_transpose">].height == MPLSPipeline::kModelHeight);
+
+void MPLSPipeline::run(const DeconvOp &op)
 {
-    draw(layer.name, probability_.get(), kModelWidth, kModelHeight, layerTextures(layer, a));
+    requireInput(op.layer, LayerKind::Transposed, op.a);
+    draw(op.layer.name, probability_.get(), op.layer.width, op.layer.height,
+         PassTextures{.tensor = op.a.texture.get(), .weights = op.layer.weights, .bias = op.layer.bias});
 }
 
 } // namespace BackgroundRemoval
