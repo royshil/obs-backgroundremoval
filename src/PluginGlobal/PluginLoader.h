@@ -16,8 +16,13 @@ extern "C" void pluginloader_set_locale(const char *locale) noexcept;
 extern "C" void pluginloader_free_locale(void) noexcept;
 extern "C" bool pluginloader_get_string(const char *lookup_string, const char **translated_string) noexcept;
 
+namespace PluginGlobal
+{
+
 // Starts fetching the remote latest version once per session, unless the user has turned update checks off.
-void PluginLoaderFetchRemoteLatestVersionAsync() noexcept;
+void fetchRemoteLatestVersionAsync() noexcept;
+
+} // namespace PluginGlobal
 
 #else // __cplusplus
 

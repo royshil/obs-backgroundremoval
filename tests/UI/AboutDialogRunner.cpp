@@ -10,9 +10,23 @@
 #include <QDebug>
 #include <QString>
 
+#include <cstdarg>
+#include <cstdio>
 #include <cstdlib>
 
+#include <plugin-support.h>
+
 #define PLUGIN_VERSION "0.0.0"
+
+// AboutDialog.cpp logs through blog of libobs, which the runner does not link, so it is written to stderr here.
+extern "C" void blog(int, const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    std::vfprintf(stderr, format, args);
+    va_end(args);
+    std::fputc('\n', stderr);
+}
 
 int main(int argc, char *argv[])
 {

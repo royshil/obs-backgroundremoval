@@ -7,6 +7,9 @@
 
 #include "AboutDialog.hpp"
 
+#include <exception>
+#include <new>
+
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFont>
@@ -18,6 +21,8 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
+
+#include <plugin-support.h>
 
 AboutDialog::AboutDialog(const QString &version, const QString &logoPath, QWidget *parent,
                          bool updateNotificationsEnabled)
@@ -204,14 +209,45 @@ void AboutDialog::setupUi(const QString &version, const QString &logoPath, bool 
 
     licensesButton->setText(tr("Licenses"));
     buttonBox->addButton(licensesButton, QDialogButtonBox::ActionRole);
-    connect(licensesButton, &QPushButton::clicked, licensesDialog, [dialog = licensesDialog] {
-        dialog->showMaximized();
-        dialog->raise();
-        dialog->activateWindow();
+    // Qt callbacks, so no exception may leave them (SP-00020).
+    connect(licensesButton, &QPushButton::clicked, licensesDialog, [dialog = licensesDialog]() noexcept {
+        try
+        {
+            dialog->showMaximized();
+            dialog->raise();
+            dialog->activateWindow();
+        }
+        catch (const std::bad_alloc &)
+        {
+        }
+        catch (const std::exception &exception)
+        {
+            obs_log_warning("Failed to show the licenses: %s", exception.what());
+        }
+        catch (...)
+        {
+            obs_log_warning("Failed to show the licenses: Unknown error");
+        }
     });
     aboutQtButton->setText(tr("About Qt"));
     buttonBox->addButton(aboutQtButton, QDialogButtonBox::ActionRole);
-    connect(aboutQtButton, &QPushButton::clicked, this, [this] { QMessageBox::aboutQt(this); });
+    connect(aboutQtButton, &QPushButton::clicked, this, [this]() noexcept {
+        try
+        {
+            QMessageBox::aboutQt(this);
+        }
+        catch (const std::bad_alloc &)
+        {
+        }
+        catch (const std::exception &exception)
+        {
+            obs_log_warning("Failed to show About Qt: %s", exception.what());
+        }
+        catch (...)
+        {
+            obs_log_warning("Failed to show About Qt: Unknown error");
+        }
+    });
     connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     rootLayout->addWidget(buttonBox);
 }

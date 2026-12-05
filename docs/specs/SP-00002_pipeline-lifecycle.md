@@ -34,8 +34,8 @@ a scene does not draw a source whose size is 0.
    would return the size of its first filter, possibly this filter, under the parent's filter
    mutex. The filter reads the size in `video_render` while its parent is showing, and the next
    `video_tick` creates the pipeline for it. The first frame after the filter is created draws
-   nothing. The frame in which the size changes is still drawn by the pipeline of the old size, a
-   transient state that discloses no background (SP-00001) and is kept for simpler control.
+   nothing. The frame in which the size changes is still passed to the pipeline of the old size,
+   which draws nothing for it (SP-00001), a transient state that is kept for simpler control.
 4. The filter implements neither `get_width` nor `get_height`, so that libobs reports the size of
    its target, with or without a pipeline. Without a pipeline the filter draws nothing at that size
    (SP-00001).

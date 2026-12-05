@@ -362,6 +362,9 @@ void MaskCompositor::prepare(gs_texture_t *image, gs_texture_t *probability, std
     while (gs_effect_loop(effect, "RefineMask"))
     {
         gs_effect_set_texture(effect_.epProbability, probability);
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
         gs_effect_set_float(effect_.epThreshold, kForegroundThreshold);
         gs_effect_set_int(effect_.epMaskWidth, static_cast<int>(maskWidth));
         gs_effect_set_int(effect_.epMaskHeight, static_cast<int>(maskHeight));
@@ -395,6 +398,9 @@ void MaskCompositor::prepare(gs_texture_t *image, gs_texture_t *probability, std
         while (gs_effect_loop(effect, "Downsample"))
         {
             gs_effect_set_texture(effect_.epImage, above);
+            gs_effect_set_texture(effect_.epBlurred, nullptr);
+            gs_effect_set_texture(effect_.epMask, nullptr);
+            gs_effect_set_texture(effect_.epProbability, nullptr);
             gs_effect_set_vec2(effect_.epHalfPixel, &halfPixel);
             gs_draw_sprite(nullptr, 0, level.width, level.height);
         }
@@ -418,6 +424,7 @@ void MaskCompositor::prepare(gs_texture_t *image, gs_texture_t *probability, std
             gs_effect_set_texture(effect_.epBlurred, lower);
             gs_effect_set_texture(effect_.epImage, unblurred);
             gs_effect_set_texture(effect_.epMask, refinedMask_.get());
+            gs_effect_set_texture(effect_.epProbability, nullptr);
             gs_effect_set_float(effect_.epFocusPoint, blurFocusPoint_);
             gs_effect_set_vec2(effect_.epHalfPixel, &halfPixel);
             gs_effect_set_float(effect_.epStrength, blurStrength_);
@@ -446,6 +453,7 @@ void MaskCompositor::draw(gs_texture_t *image, std::uint32_t width, std::uint32_
             gs_effect_set_texture_srgb(effect_.epImage, image);
             gs_effect_set_texture_srgb(effect_.epBlurred, blurredFrame_);
             gs_effect_set_texture(effect_.epMask, refinedMask_.get());
+            gs_effect_set_texture(effect_.epProbability, nullptr);
             gs_effect_set_float(effect_.epFocusPoint, blurFocusPoint_);
             gs_effect_set_float(effect_.epStrength, blurStrength_);
             gs_effect_set_float(effect_.epLevelOffset, 0.0F);
@@ -458,6 +466,9 @@ void MaskCompositor::draw(gs_texture_t *image, std::uint32_t width, std::uint32_
         while (gs_effect_loop(effect, "DrawFrame"))
         {
             gs_effect_set_texture_srgb(effect_.epImage, blurredFrame_);
+            gs_effect_set_texture(effect_.epBlurred, nullptr);
+            gs_effect_set_texture(effect_.epMask, nullptr);
+            gs_effect_set_texture(effect_.epProbability, nullptr);
             gs_draw_sprite(nullptr, 0, width, height);
         }
     }
@@ -467,6 +478,8 @@ void MaskCompositor::draw(gs_texture_t *image, std::uint32_t width, std::uint32_
         {
             gs_effect_set_texture_srgb(effect_.epImage, image);
             gs_effect_set_texture(effect_.epMask, refinedMask_.get());
+            gs_effect_set_texture(effect_.epBlurred, nullptr);
+            gs_effect_set_texture(effect_.epProbability, nullptr);
             gs_draw_sprite(nullptr, 0, width, height);
         }
     }

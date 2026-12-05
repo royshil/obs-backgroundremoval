@@ -4,7 +4,9 @@
 
 #include "AboutDialogIntegration.hpp"
 
+#include <exception>
 #include <memory>
+#include <new>
 
 #include <QApplication>
 #include <QDialog>
@@ -45,9 +47,24 @@ void checkModalDialog(QObject *waiter, void (*callback)() noexcept)
         return;
     }
 
-    const auto recheck = [modal, waiter, callback]() {
-        QObject::disconnect(modal, nullptr, waiter, nullptr);
-        scheduleModalDialogCheck(waiter, callback);
+    // A Qt callback, so no exception may leave it (SP-00020).
+    const auto recheck = [modal, waiter, callback]() noexcept {
+        try
+        {
+            QObject::disconnect(modal, nullptr, waiter, nullptr);
+            scheduleModalDialogCheck(waiter, callback);
+        }
+        catch (const std::bad_alloc &)
+        {
+        }
+        catch (const std::exception &exception)
+        {
+            obs_log_warning("Failed to wait for modal dialogs: %s", exception.what());
+        }
+        catch (...)
+        {
+            obs_log_warning("Failed to wait for modal dialogs: Unknown error");
+        }
     };
     QObject::connect(modal, &QObject::destroyed, waiter, recheck);
     if (auto *const dialog = qobject_cast<QDialog *>(modal))
@@ -60,7 +77,24 @@ void checkModalDialog(QObject *waiter, void (*callback)() noexcept)
 // OBS_FRONTEND_EVENT_FINISHED_LOADING, so the wizard is open when the first check runs.
 void scheduleModalDialogCheck(QObject *waiter, void (*callback)() noexcept)
 {
-    QTimer::singleShot(0, waiter, [waiter, callback]() { checkModalDialog(waiter, callback); });
+    // A Qt callback, so no exception may leave it (SP-00020).
+    QTimer::singleShot(0, waiter, [waiter, callback]() noexcept {
+        try
+        {
+            checkModalDialog(waiter, callback);
+        }
+        catch (const std::bad_alloc &)
+        {
+        }
+        catch (const std::exception &exception)
+        {
+            obs_log_warning("Failed to check for modal dialogs: %s", exception.what());
+        }
+        catch (...)
+        {
+            obs_log_warning("Failed to check for modal dialogs: Unknown error");
+        }
+    });
 }
 
 } // namespace
@@ -104,15 +138,30 @@ bool show()
         new AboutDialog(QString::fromUtf8(PLUGIN_VERSION), logoPath ? QString::fromUtf8(logoPath.get()) : QString(),
                         parent, updateNotificationsEnabled);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    QObject::connect(dialog, &QDialog::finished, dialog, [dialog](int) {
-        const bool enabled = dialog->updateNotificationsEnabled();
-        if (!PluginGlobal::UpdateConfig::setCheckForUpdates(enabled))
+    // A Qt callback, so no exception may leave it (SP-00020).
+    QObject::connect(dialog, &QDialog::finished, dialog, [dialog](int) noexcept {
+        try
         {
-            obs_log(LOG_WARNING, "Failed to save the update notification setting to update.ini");
+            const bool enabled = dialog->updateNotificationsEnabled();
+            if (!PluginGlobal::UpdateConfig::setCheckForUpdates(enabled))
+            {
+                obs_log(LOG_WARNING, "Failed to save the update notification setting to update.ini");
+            }
+            if (enabled && PluginGlobal::UpdateConfig::checkForUpdatesEnabled())
+            {
+                PluginGlobal::fetchRemoteLatestVersionAsync();
+            }
         }
-        if (enabled && PluginGlobal::UpdateConfig::checkForUpdatesEnabled())
+        catch (const std::bad_alloc &)
         {
-            PluginLoaderFetchRemoteLatestVersionAsync();
+        }
+        catch (const std::exception &exception)
+        {
+            obs_log_warning("Failed to handle the closing of the About dialog: %s", exception.what());
+        }
+        catch (...)
+        {
+            obs_log_warning("Failed to handle the closing of the About dialog: Unknown error");
         }
     });
     dialog->show();

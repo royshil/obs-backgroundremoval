@@ -23,9 +23,10 @@ class BackgroundImagePipeline final : public IRenderingPipeline
 {
   public:
     /// Loads the image of the v2_BackgroundImagePath setting in settings, which it borrows
-    /// (IRenderingPipeline), and draws it at width x height, the size of the filter's target. When
-    /// the setting is empty or the image cannot be loaded, it logs a warning and draws nothing.
-    BackgroundImagePipeline(obs_data_t *settings, std::uint32_t width, std::uint32_t height);
+    /// (IRenderingPipeline), and draws it at width x height, the size of the target of source, the
+    /// filter. When the setting is empty or the image cannot be loaded, it logs a warning and draws
+    /// nothing. While the target has another size, it draws nothing (SP-00001).
+    BackgroundImagePipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t width, std::uint32_t height);
     ~BackgroundImagePipeline() noexcept override;
 
     BackgroundImagePipeline(const BackgroundImagePipeline &) = delete;
@@ -41,6 +42,7 @@ class BackgroundImagePipeline final : public IRenderingPipeline
 
   private:
     obs_data_t *const settings_;
+    obs_source_t *const source_;
     /// The image that was loaded, compared with the setting on update().
     const std::string imagePath_;
     const std::uint32_t width_;
