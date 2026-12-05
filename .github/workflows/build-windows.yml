@@ -108,6 +108,19 @@ jobs:
           }
           $signature.SignerCertificate | Format-List Subject, Issuer, NotAfter, Thumbprint
 
+          # The signer must be our certificate, not just any trusted one. Only the parts of the
+          # subject that a renewal keeps are compared: CN, O and C, by OID.
+          $expected = [ordered]@{ '2.5.4.3' = 'KAITO UDAGAWA'; '2.5.4.10' = 'KAITO UDAGAWA'; '2.5.4.6' = 'JP' }
+          $subject = @{}
+          foreach ($rdn in $signature.SignerCertificate.SubjectName.EnumerateRelativeDistinguishedNames()) {
+            $subject[$rdn.GetSingleElementType().Value] = $rdn.GetSingleElementValue()
+          }
+          foreach ($oid in $expected.Keys) {
+            if (-not $subject.ContainsKey($oid) -or $subject[$oid] -cne $expected[$oid]) {
+              throw "The DLL is signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
+            }
+          }
+
       - name: Package ZIP artifact (Windows)
         id: package-zip
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
