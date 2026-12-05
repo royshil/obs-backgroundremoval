@@ -88,6 +88,26 @@ jobs:
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      # kaito-tokyo-cloudsigner signs with SSL.com eSigner on Cloud Run, authenticated by the
+      # OIDC token of this job through Workload Identity Federation, so the eSigner credentials
+      # never reach this repository. Its WIF condition allows only this workflow file, on a tag
+      # pushed by umireon.
+      - name: Sign plugin DLL (Windows)
+        if: inputs.release-build
+        uses: kaito-tokyo/kaito-tokyo-cloudsigner@v1.0.0
+        with:
+          files: build/RelWithDebInfo/obs-backgroundremoval.dll
+
+      - name: Check plugin DLL signature (Windows)
+        if: inputs.release-build
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath 'build/RelWithDebInfo/obs-backgroundremoval.dll'
+          if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+            throw "The DLL is not validly signed with a timestamp: $($signature.Status) $($signature.StatusMessage)"
+          }
+          $signature.SignerCertificate | Format-List Subject, Issuer, NotAfter, Thumbprint
+
       - name: Package ZIP artifact (Windows)
         id: package-zip
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
