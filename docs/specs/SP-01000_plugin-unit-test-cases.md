@@ -6,8 +6,6 @@
 
 # SP-01000: Plugin unit test cases
 
-Draft. The shape of this category is not settled yet.
-
 ## Purpose
 
 Unit test cases pin down the behavior of the plugin that a program can check without the OBS

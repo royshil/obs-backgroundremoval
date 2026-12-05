@@ -22,9 +22,9 @@ default for scenes saved before, so the user's setting is lost without a message
 
 The keys of release 1.x, such as `blur_background`, `threshold` and `useGPU`, belong to the ONNX
 Runtime pipelines and mean things the shader pipelines cannot honor. Reading them would carry
-settings over that no longer have the effect they had. The `v2_` prefix keeps the two sets apart, and
-the filter starts from its defaults on scenes saved with 1.x. This break is deliberate and has no
-migration.
+settings over that no longer have the effect they had. The `v2_` prefix keeps the two sets apart,
+and the filter starts from its defaults on scenes saved with 1.x. This break is deliberate and has
+no migration.
 
 ## Requirements
 
@@ -47,8 +47,8 @@ migration.
     | `v2_BackgroundImagePath` | string |   empty | The path of an image file                        | SP-00010     |
 
 3. The filter reads its settings when it is created and in `update`, and never writes them. A value
-   it does not know, such as a pipeline ID that no pipeline has, stays in the scene as it is, and the
-   filter behaves as specified for it (SP-01014).
+   it does not know, such as a pipeline ID that no pipeline has, stays in the scene as it is, and
+   the filter behaves as specified for it (SP-01014).
 4. A key is added to this table, with its type, default and values, before it is first written in a
    release. A key that has been released is never removed from the scene, renamed, or given another
    type or meaning. A setting that needs one of those changes gets a new key, and the old key is no

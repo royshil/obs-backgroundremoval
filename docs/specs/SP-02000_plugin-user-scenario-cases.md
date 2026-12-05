@@ -6,8 +6,6 @@
 
 # SP-02000: Plugin user scenario cases
 
-Draft. The shape of this category is not settled yet.
-
 ## Purpose
 
 User scenario cases describe what a user does with the plugin in the OBS Studio frontend and what

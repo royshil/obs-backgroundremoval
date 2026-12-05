@@ -119,7 +119,7 @@ try
     else
     {
         obs_log_info("The About dialog is not shown on startup");
-        PluginLoaderFetchRemoteLatestVersionAsync();
+        PluginGlobal::fetchRemoteLatestVersionAsync();
     }
 }
 catch (const std::bad_alloc &)
@@ -147,7 +147,7 @@ void showStartupDialogHandler(enum obs_frontend_event event, void *) noexcept
         // When the wait for modal dialogs cannot be set up, the startup procedure gives up, and only the fetch runs.
         if (setStartupCallbackRegistration(false) && !AboutDialogIntegration::runWhenNoModalDialog(runStartupProcedure))
         {
-            PluginLoaderFetchRemoteLatestVersionAsync();
+            PluginGlobal::fetchRemoteLatestVersionAsync();
         }
     }
     catch (const std::bad_alloc &)
@@ -166,7 +166,7 @@ void showStartupDialogHandler(enum obs_frontend_event event, void *) noexcept
 } // namespace
 
 // Called from the OBS frontend and from Qt, so no exception may leave it. A fetch that cannot be started is skipped.
-void PluginLoaderFetchRemoteLatestVersionAsync() noexcept
+void PluginGlobal::fetchRemoteLatestVersionAsync() noexcept
 try
 {
     if (!PluginGlobal::UpdateConfig::checkForUpdatesEnabled())
@@ -259,6 +259,7 @@ void pluginloader_unload(void) noexcept
 
     AboutDialogIntegration::cancelRunWhenNoModalDialog();
     joinStartupThread();
+    PluginGlobal::clearLatestRemoteVersion();
 }
 
 const char *pluginloader_get_name(void) noexcept

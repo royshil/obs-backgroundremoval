@@ -25,6 +25,9 @@ bool fetchLatestRemoteVersion() noexcept;
 // The version that the last successful fetch stored, or a version that is not valid until one has.
 SemVer latestRemoteVersion() noexcept;
 
+// Forgets the stored version, so that none is kept after pluginloader_unload (SP-00015).
+void clearLatestRemoteVersion() noexcept;
+
 #else // PLUGIN_ENABLE_UPDATE_CHECKER
 
 inline bool fetchLatestRemoteVersion() noexcept
@@ -36,6 +39,11 @@ inline bool fetchLatestRemoteVersion() noexcept
 inline SemVer latestRemoteVersion() noexcept
 {
     return SemVer{};
+}
+
+inline void clearLatestRemoteVersion() noexcept
+{
+    // No-op when update checker is disabled
 }
 
 #endif // PLUGIN_ENABLE_UPDATE_CHECKER

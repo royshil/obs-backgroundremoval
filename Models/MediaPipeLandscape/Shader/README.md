@@ -31,5 +31,5 @@ python Models/MediaPipeLandscape/Shader/GenerateWeights.py
 
 ## Target system
 
-Any system where OBS renders with Direct3D 11 or OpenGL. No inference runtime
-and no CPU readback are involved.
+Any system where OBS renders with Direct3D 11, OpenGL or Metal. No inference
+runtime and no CPU readback are involved.

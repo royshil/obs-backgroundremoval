@@ -176,3 +176,27 @@ TEST_CASE("SP-01022.6 The blur settings have no effect")
     scene.update(scene.backgroundRemoval(), R"({"v2_BlurBg": true, "v2_BlurBg_Factor": 20})");
     CHECK(showsQuadrants(scene.capture()));
 }
+
+TEST_CASE("SP-01022.7 The frame in which the target is resized draws nothing")
+{
+    // Showing but not active, so that nothing renders the source but the test: the filter learns
+    // the size of its target by rendering, and the next tick recreates the pipeline (SP-00002).
+    Scene scene(kPortrait, {{"scale_filter", R"({"resolution": "640x360"})"}, backgroundImage()},
+                Visibility::ShowingOnly);
+    static_cast<void>(capture(scene.source(), 640, 360));
+    REQUIRE(waitFrames(2));
+    REQUIRE(showsQuadrants(capture(scene.source(), 640, 360)));
+
+    clearLog();
+    scene.update(scene.filter(0), R"({"resolution": "1280x720"})");
+    CHECK(scene.width() == 1280);
+    CHECK(scene.height() == 720);
+    // The pipeline is still that of 640 x 360, and draws nothing rather than the image at that size
+    // (SP-00001).
+    CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
+    CHECK(countLogLines(createdLine(1280, 720)) == 0);
+
+    REQUIRE(waitFrames(2));
+    CHECK(countLogLines(createdLine(1280, 720)) == 1);
+    CHECK(showsQuadrants(capture(scene.source(), 1280, 720)));
+}

@@ -96,8 +96,9 @@ The startup procedure runs at most once per session, after OBS Studio has finish
 modal dialog is open. When it cannot wait for that, it gives up, and only the fetch below runs.
 
 When `NO_STARTUP_DIALOG.txt`, as a file or a directory, exists next to `update.ini`, the procedure
-neither reads nor writes `update.ini`, and does not show the dialog. The file system decides
-whether a name in another case matches. Otherwise the target state is:
+does not write `update.ini`, reads it only to decide the fetch below, and does not show the
+dialog. The file system decides whether a name in another case matches. Otherwise the target state
+is:
 
 | `update.ini` before                                                           | Target state                                                                                                              |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -113,14 +114,14 @@ whether a name in another case matches. Otherwise the target state is:
   shown.
 - **POST, shown:** The commit was committed, and the dialog is shown.
 - **POST, given up:** The commit failed or was unconfirmed, and the dialog is not shown. It is not
-  retried, in this session or a later one.
+  retried in this session. The next startup decides again from what `update.ini` then holds.
 - **CRASH:** `update.ini` is unchanged or in the target state.
 - **Invariant:** Once the dialog has been shown, the stored version is `PLUGIN_VERSION`, so the next
   startup declines. This holds after a crash as well, by the CRASH of the commit.
 
-Whenever the procedure ends without showing the dialog, the plugin fetches the latest version (SP-00019) if
-`update.ini` is valid and its `check_for_updates` is true. When the dialog is shown, the fetch waits
-until the user closes it with update notifications enabled.
+Whenever the procedure ends without showing the dialog, the plugin fetches the latest version
+(SP-00019) if `update.ini` is valid and its `check_for_updates` is true. When the dialog is shown,
+the fetch waits until the user closes it with update notifications enabled.
 
 ### About dialog closed
 
@@ -152,7 +153,7 @@ Each of these can show the dialog once more, or keep it away, but none shows it 
   startup shows the dialog once.
 - Two OBS Studio processes running at once are not considered.
 
-## Verification
+## Verified by
 
 The flushes, and the rows under About dialog closed, which need the dialog to be operated, are
 checked by reading the code. The rest is tested by starting OBS Studio with a prepared config

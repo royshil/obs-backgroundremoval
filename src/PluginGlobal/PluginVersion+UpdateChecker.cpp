@@ -190,4 +190,22 @@ catch (...)
     return SemVer{};
 }
 
+void clearLatestRemoteVersion() noexcept
+try
+{
+    std::lock_guard lock(g_latestRemoteVersionMutex);
+    g_latestRemoteVersion = SemVer{};
+}
+catch (const std::bad_alloc &)
+{
+}
+catch (const std::exception &e)
+{
+    obs_log_warning("Failed to clear the latest remote version: %s", e.what());
+}
+catch (...)
+{
+    obs_log_warning("Failed to clear the latest remote version: Unknown error");
+}
+
 } // namespace PluginGlobal

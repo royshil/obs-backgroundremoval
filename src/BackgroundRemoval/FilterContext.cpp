@@ -139,7 +139,7 @@ try
         return std::make_unique<MPLSPipeline>(settings_.get(), source_, targetWidth_, targetHeight_);
     case PipelineIds::kBackgroundImage:
         obs_log(LOG_INFO, "Creating the background image pipeline (%ux%u)", targetWidth_, targetHeight_);
-        return std::make_unique<BackgroundImagePipeline>(settings_.get(), targetWidth_, targetHeight_);
+        return std::make_unique<BackgroundImagePipeline>(settings_.get(), source_, targetWidth_, targetHeight_);
     default:
         obs_log(LOG_ERROR, "Unknown rendering pipeline ID: %lld", static_cast<long long>(pipelineId));
         return nullptr;

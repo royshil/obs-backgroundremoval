@@ -25,8 +25,9 @@ auto imagePathOf(obs_data_t *settings) noexcept -> const char *
 
 } // namespace
 
-BackgroundImagePipeline::BackgroundImagePipeline(obs_data_t *settings, std::uint32_t width, std::uint32_t height)
-    : settings_{settings}, imagePath_{imagePathOf(settings)}, width_{width}, height_{height}
+BackgroundImagePipeline::BackgroundImagePipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t width,
+                                                 std::uint32_t height)
+    : settings_{settings}, source_{source}, imagePath_{imagePathOf(settings)}, width_{width}, height_{height}
 {
     // A missing or broken image is the user's to fix, not a failure of the pipeline: it is logged,
     // and the pipeline draws nothing until the setting changes (SP-00010).
@@ -70,7 +71,11 @@ auto BackgroundImagePipeline::update() noexcept -> bool
 // image source draws it, with sRGB decoding and encoding and premultiplied alpha.
 void BackgroundImagePipeline::videoRender() noexcept
 {
-    if (!texture_)
+    // The filter context recreates the pipeline when the target's size changes; until then, draw nothing rather
+    // than the image at the old size (SP-00001).
+    obs_source_t *const target = obs_filter_get_target(source_);
+    if (!texture_ || !target || obs_source_get_base_width(target) != width_ ||
+        obs_source_get_base_height(target) != height_)
     {
         return;
     }

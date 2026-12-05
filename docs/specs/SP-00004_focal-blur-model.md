@@ -22,7 +22,7 @@ honest and simple to use.
 ## Requirements
 
 1. Strength s, in [0, 20] and continuous, blurs as much, by variance, as s iterations of the Kawase
-   blur this filter used before: s (2 s^2 + 1) / 6 texels squared per axis. Strength 0 leaves the
+   blur: s (2 s^2 + 1) / 6 texels squared per axis. Strength 0 leaves the
    frame sharp.
 2. Focus ratio, a percentage in [-100%, 100%], is where the frame stays sharp in mask space:
    -100% on the person, 100% on the background, and 0% at the point where the two balance, linear

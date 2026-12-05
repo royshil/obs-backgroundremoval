@@ -6,8 +6,6 @@
 
 # SP-03000: Plugin performance test cases
 
-Draft. The shape of this category is not settled yet.
-
 ## Purpose
 
 Performance test cases pin down how well the plugin does its work, in two kinds:

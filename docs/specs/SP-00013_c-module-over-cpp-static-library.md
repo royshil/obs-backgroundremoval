@@ -32,7 +32,8 @@ they run the code that ships.
 ## Requirements
 
 1. The CMake target `${CMAKE_PROJECT_NAME}`, a `MODULE` library, is the plugin binary. Its only
-   source is `src/plugin-main.c`. No C++ source is added to it.
+   source of code is `src/plugin-main.c`, beside the resources of the platform, such as the `.rc`
+   file on Windows and `data/logo.png` in the macOS bundle. No C++ source is added to it.
 2. All C++ of the plugin is in the `STATIC` library `${CMAKE_PROJECT_NAME}_pluginlibs`, which the
    module links privately. The library passes its compile and link settings on to the module
    through its public usage requirements, so both are compiled the same way.
@@ -56,9 +57,7 @@ they run the code that ships.
 
 ## Findings
 
-Checked on 2026-11-26.
-
-### Exports before `--exclude-libs`
+### Exports without `--exclude-libs`
 
 With the module built from `src/plugin-main.c` and the C++ in the static library, the full plugin
 build exported:
@@ -81,19 +80,14 @@ library with a C entry point:
 
 | Link                                            | Exports                                   | Loads and runs |
 | ----------------------------------------------- | ----------------------------------------- | -------------- |
-| As before                                       | The entry point and the libstdc++ symbols | Yes            |
+| No option                                       | The entry point and the libstdc++ symbols | Yes            |
 | `-Wl,--exclude-libs,ALL`                        | The entry point only                      | Yes            |
 | `-Wl,--version-script` exporting `obs_module_*` | The entry point only                      | Yes            |
 
-A version script works without the layout of Requirement 1, but it repeats the list of entry points
-that SP-00014 already fixes. `-Wl,-Bsymbolic` binds references inside the module without hiding
-anything. Overriding libstdc++'s `_GLIBCXX_VISIBILITY` relies on an internal macro, and avoiding the
-templates in the code would have to be repeated for every new use of the standard library.
-
 ### Exports with `--exclude-libs`
 
-The full plugin build with `--exclude-libs,ALL` exported exactly the 11 entry points and passed all
-40 tests other than the performance tests, including the tests that load the built module into
+The full plugin build with `--exclude-libs,ALL` exported exactly the 11 entry points and passed the
+tests other than the performance tests, including the tests that load the built module into
 libobs and run the filter, on each of these:
 
 | Distribution    | Compiler   | libobs | Package      |
@@ -102,7 +96,16 @@ libobs and run the filter, on each of these:
 | Ubuntu resolute | GCC 15.2.0 | 32.1.0 | `.deb` built |
 | Arch Linux      | GCC 16.2.1 | 33.0.3 | Not built    |
 
-## Verification
+## Rejected alternatives
+
+- A version script that exports `obs_module_*`: it works without the layout of Requirement 1, but
+  it repeats the list of entry points that SP-00014 already fixes.
+- `-Wl,-Bsymbolic`: it binds references inside the module without hiding anything.
+- Overriding libstdc++'s `_GLIBCXX_VISIBILITY`: it relies on an internal macro.
+- Avoiding the templates of the standard library in the code: it would have to be repeated for every
+  new use of the standard library.
+
+## Verified by
 
 - The exported symbols of the built module are exactly the 11 entry points of SP-00014 on every
   platform.

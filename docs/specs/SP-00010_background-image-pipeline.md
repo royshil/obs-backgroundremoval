@@ -15,7 +15,9 @@ the size of the filter's target. It runs no segmentation and keeps nothing of th
 
 It is the first step toward replacing the background with an image, where a later pipeline will
 keep the person from the source and draw the image behind them. Until then it also lets the cases
-that check the filter itself, such as its size and its lifecycle, run without a model.
+that check the filter itself, such as its size and its lifecycle, run without a model. Of those
+cases, only SP-01022 uses it so far; SP-01006 to SP-01015 and SP-03001 still run the MediaPipe
+pipeline.
 
 ## Rationale
 

@@ -67,7 +67,7 @@ feature.
    the features of the plugin, and is tested on its own: its test in `tests/PluginGlobal` compiles
    only the sources that it tests.
 
-## Verification
+## Verified by
 
 - Every file in `src/PluginGlobal` belongs to one of the domains of Requirement 1.
 - A change to `src/PluginGlobal` is reviewed for its effect on every feature that uses it.
