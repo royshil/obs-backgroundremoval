@@ -40,9 +40,6 @@ a use that the oldest supported macOS cannot run into a compile error.
 
 ### `std::from_chars`
 
-Checked on 2026-11-25, when `src/UpdateConfig/UpdateConfigSemver.cpp` replaced `std::regex` with
-`std::from_chars`.
-
 | Standard library                           | Integer overloads                                                                       | Floating-point overloads                                                                                |
 | ------------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | libc++ (macOS 27.2 SDK, Xcode 27.2)        | Header-only, no availability attribute                                                  | `_LIBCPP_AVAILABILITY_FROM_CHARS_FLOATING_POINT`, introduced in LLVM 20, so not available at macOS 13.0 |
@@ -50,40 +47,18 @@ Checked on 2026-11-25, when `src/UpdateConfig/UpdateConfigSemver.cpp` replaced `
 | libstdc++                                  | Since GCC 8, header-only                                                                | Since GCC 11, in `libstdc++.so`                                                                         |
 | MSVC STL                                   | Since Visual Studio 2017 15.7, header-only                                              | Since Visual Studio 2017 15.8                                                                           |
 
-The integer overloads are templates in the headers on all three, so a plugin that builds also runs:
-it imports nothing from the system library for them. Verified as follows:
+The integer overloads are templates in the headers of all three libraries, so a plugin that builds
+also runs. Built for macOS 13.0 with Xcode 27.2 and with Xcode 15.2 (Apple clang 15.0.0), for arm64
+and x86_64, code that used them imported no `from_chars`, `to_chars` or `itoa` symbol from the
+system library, and ran on macOS 13.6 (22G120) on arm64. The x86_64 slice was not run, and the SDK
+of Xcode 26.5, which CI builds with, was not checked.
 
-- The universal macOS plugin built with Xcode 27.2 and deployment target 13.0 has `minos 13.0` in
-  both slices and imports no `from_chars`, `to_chars` or `itoa` symbol.
-- On macOS 27.2.1 (26B131) on arm64, with that build, all the tests passed, `UpdateConfigSemverTest`
-  among them.
-- `UpdateConfigSemverTest`, built with Xcode 27.2 for macOS 13.0 without sanitizers, passed on macOS
-  13.6 (22G120) on arm64.
-- On macOS 13.6 with Xcode 15.2 (Apple clang 15.0.0), `UpdateConfigSemverTest` built for arm64 and
-  x86_64 with deployment target 13.0, with and without `-fsanitize=undefined`, imported no
-  `from_chars`, `to_chars` or `itoa` symbol, and passed on arm64.
-- Not checked: the x86_64 slice at run time, and the SDK of Xcode 26.5, which CI builds with.
-- The compilers in CI on 2026-11-24 are well past the versions above: AppleClang 21.0.0 (Xcode
-  26.5), GCC 16.2.0 (Debian forky), GCC 15.2.0 (Ubuntu resolute), GCC 16.2.1 (Arch Linux) and
-  MSVC 19.52.
-
-On 2026-11-26, `src/UpdateConfig/UpdateConfigSemver.cpp` stopped using `std::from_chars`. A core
-component of a semantic version is `0` or a digit other than `0` followed by digits, so the parser
-accumulates the value while it scans the digits and rejects a value that does not fit in 64 bits.
-
-On 2026-11-27, `src/UpdateConfig/UpdateConfigSemver.cpp` and `UpdateConfigSemverTest` were
-removed, and versions were then parsed by `PluginGlobal::SemVer` in `src/PluginGlobal/SemVer.cpp`
-(SP-01021). It accumulates each version number while it scans the digits too, and a version number
-of at most 18 digits always fits in a `long long`.
-
-On 2026-12-01, `src/PluginGlobal/SemVer.cpp` was removed and the parser moved into
-`src/PluginGlobal/SemVer.hpp` as `constexpr`, so that a version can be parsed and compared at
-compile time.
+The plugin needs no `std::from_chars` at all. `PluginGlobal::SemVer` in
+`src/PluginGlobal/SemVer.hpp` accumulates each version number while it scans the digits, as a
+`constexpr` parser, and a version number of at most 18 digits always fits in a `long long`
+(SP-01021).
 
 ### `std::jthread`
-
-Checked on 2026-11-25. Until then, `src/UpdateConfig/UpdateConfigCurl.cpp` used `std::jthread` on
-Linux and Windows and fell back to `josuttis::jthread` from `vendor/josuttis-jthread` on macOS.
 
 | Standard library                           | `std::jthread` and `<stop_token>`                                                                                                                                                            |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,34 +66,24 @@ Linux and Windows and fell back to `josuttis::jthread` from `vendor/josuttis-jth
 | libc++ 16.0.6 (macOS 14.2 SDK, Xcode 15.2) | Missing: there is no `<stop_token>`, and `std::jthread` does not compile                                                                                                                     |
 | libc++ of Xcode 26.5, which CI uses        | Not checked                                                                                                                                                                                  |
 
-Whether `std::jthread` exists depends on the toolchain, not on the macOS release. The plugin only
-used it to join the fetch thread when the thread object is destroyed, never `std::stop_token`, so it
-was replaced with `std::thread` and explicit joins, which every toolchain has, and
-`vendor/josuttis-jthread` was removed.
-
-On 2026-11-26 the fetch moved from its own thread to a task queue of libobs, so that the plugin
-creates and stops the thread when it is loaded and unloaded, and no thread object has to be joined.
-
-Later on 2026-11-26, `src/UpdateConfig/UpdateConfigCurl.cpp` and its task queue were removed. The
-fetch now runs once per session on a `std::thread` in `src/PluginLoader.cpp`, now
-`src/PluginGlobal/PluginLoader.cpp`, which `pluginloader_unload` joins.
+Whether `std::jthread` exists depends on the toolchain, not on the macOS release. The fetch of the
+latest version runs once per session on a `std::thread` in `src/PluginGlobal/PluginLoader.cpp`,
+which `pluginloader_unload` joins (Requirement 5).
 
 ### `PluginLocale`
 
-Checked on 2026-12-01, when `src/PluginLocale` replaced the locale `.ini` files (SP-00014). It uses
-`constinit std::atomic<const T *>`, `std::string_view` comparisons in a `consteval` function and
-`std::strcmp`, all of them header-only, and the language features `consteval`, `constinit`, fold
-expressions and pack-expanded using-declarations. Built with AppleClang 21.0 for macOS 13.0, its
-objects import from the system library only `strcmp`, `operator delete` and the vtables of
-`__cxxabiv1` type information, which every supported macOS has. CI on 2026-12-01 built it without a
-warning with AppleClang 21.0, GCC 16.2 (Arch Linux, Debian forky), GCC 15.2 (Ubuntu resolute) and
-MSVC 19.52 with `/W4 /WX`, and SP-01023 passed on every platform but Windows, where CI does not run
-the tests.
+`src/PluginLocale` uses `std::atomic<const BaseLocale *>`, a `constexpr` table and
+`std::string_view` comparisons, all of them header-only. It builds without a warning with
+AppleClang for macOS 13.0 and with MSVC under `/W4 /WX`. Its imports from the system library have
+not been checked.
 
-On 2026-12-03, `src/PluginLocale/PluginLocale.cpp` was reworked. It now selects the locale from a
-`constexpr` table by `std::string_view` comparison and keeps it in a
-`std::atomic<const BaseLocale *>` without `constinit`, and no longer uses `consteval` or
-`std::strcmp`. Its imports from the system library have not been checked again since.
+## Rejected alternatives
+
+- The floating-point overloads of `std::from_chars`: macOS 13.0 does not provide them at run time
+  (Requirement 4).
+- `std::jthread`, with a vendored implementation such as `josuttis::jthread` where the toolchain
+  lacks it: the plugin only needs a thread that it joins, never `std::stop_token`, and
+  `std::thread` with an explicit join does that on every toolchain without a copy to maintain.
 
 ## Verified by
 

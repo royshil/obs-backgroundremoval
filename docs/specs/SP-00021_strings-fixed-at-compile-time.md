@@ -48,10 +48,9 @@ time are marked, so that they can be found and kept few.
 
 ## Findings
 
-Decided on 2026-12-03. The exception messages built with `std::string` and `+` were changed on the
-same day to `MaskCompositorEffectError`, `MPLSEffectError` and `MPLSLayerError`, and the version
-notice became three complete strings per locale, one of which is chosen (SP-00014). These places
-are allowed by a comment:
+The exceptions that carry a detail are `MaskCompositorEffectError`, `MPLSEffectError` and
+`MPLSLayerError`, and the version notice is three complete strings per locale, one of which is
+chosen (SP-00014). These places are allowed by a comment:
 
 - `src/UI/AboutDialog.cpp`, as a whole, for the links and texts of the dialog.
 - `parentOf` and the config directory in `src/PluginGlobal/UpdateConfig.cpp`, for paths given at
@@ -59,9 +58,17 @@ are allowed by a comment:
 - `RemoteSemverBuffer` in `src/PluginGlobal/PluginVersion+UpdateChecker.cpp`, which receives the
   latest version in pieces: receiving it is the feature itself.
 
-The names of the ReduceMean techniques, which `MPLSPipeline` built from the shape, were wired
-statically on 2026-12-04 (Requirement 6): they are listed once in `kMeans` and looked up when the
-pipeline is created.
+The names of the ReduceMean techniques are wired statically (Requirement 6): they are listed once
+in `kMeans` of `MPLSPipeline` and looked up when the pipeline is created.
+
+## Rejected alternatives
+
+- Exception messages built with `std::string` and `+`: they allocate and format where a failure is
+  being handled, and cannot be searched for as they are.
+- A version notice built from the link, the plugin name, the version and a translated trailer at
+  run time: three complete strings per locale say the same and are fixed at compile time.
+- Technique names built from the shape of a layer: the shapes are known at compile time, so the
+  names are too.
 
 ## Verified by
 

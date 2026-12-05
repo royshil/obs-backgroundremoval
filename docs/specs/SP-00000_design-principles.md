@@ -20,9 +20,14 @@ them, so that later changes can be checked against them instead of rediscovering
 - Concrete requirements that follow from it, specific enough to test.
 - Under `## Verified by`, the cases (`SP-01xxx`, `SP-02xxx`, `SP-03xxx`) that verify it, and the
   checks made by reading the code or the build where no case does.
-- Under `## Findings`, when there are any, what was checked or decided and when. Each finding is a
-  record of its day: the paths and names in it are those of that day, and a later change is added
-  as a new dated paragraph rather than by rewriting an earlier one.
+- Under `## Rejected alternatives`, when there are any, the choices that were considered and are
+  not taken, each with why it is not used.
+- Under `## Findings`, when there are any, the facts that back the requirements as they stand:
+  what each platform provides, measurements, and how they were checked.
+
+A spec records the decision, not how it came about. Dates, removed files and earlier states of the
+code stay in the commit history, since a chronology says nothing about whether the decision holds
+and only confuses the reader.
 
 Keep implementation details out unless they are the constraint itself, such as an OBS API whose
 behavior forces the design.

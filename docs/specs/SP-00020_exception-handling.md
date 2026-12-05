@@ -58,11 +58,12 @@ is done in an unspecified way and not by a global allocation function ([except.t
 4. Within the plugin's C++ code, between functions that only the plugin calls, exceptions may
    propagate. Only the functions of Requirement 1 have to stop them.
 
-## Findings
+## Rejected alternatives
 
-Decided on 2026-12-01. Until then, four functions in `src/PluginGlobal/PluginLoader.cpp` called
-`obs_crash` when they caught `std::bad_alloc`, and the other handlers of `std::exception` logged it
-like any other exception. All of them were changed on the same day to follow Requirement 2.
+- Calling `obs_crash` on `std::bad_alloc`: it takes OBS down for what the standard reports as the
+  failure of one operation, and whether memory runs out for OBS as a whole is for OBS to handle.
+- Logging `std::bad_alloc` like any other exception: the plugin takes it as the failure of the
+  operation that allocated, and adds nothing of its own (Rationale).
 
 ## Verified by
 

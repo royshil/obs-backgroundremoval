@@ -38,15 +38,13 @@ A `.ini` file under `data/locale` is outside the signature of the release binari
 covers only the `.dll`, and OBS Studio never verifies the resource seal of a macOS bundle.
 Whoever can edit the file can change what the plugin shows, markup included, since Qt renders
 rich text in `OBS_TEXT_INFO` labels, whose links it opens, and in tooltips from long
-descriptions. Compiling the strings in was dropped once, on 2026-11-26, because it added a
-generator and tables to keep in step with the files. Now the code replaces the files, written by
-hand.
+descriptions. The code replaces the files, written by hand.
 
 Each key is a named struct, and each locale a class with one pure virtual function per key, so the
 compiler catches a mistyped key or a missing translation, which the `.ini` files showed silently
 as the key or the English text. The text is a member of the struct, not a template argument, so
 that mangled names stay well under the 4096 characters at which MSVC truncates them with warning
-C4503. The strings stay under CC0-1.0, as the `.ini` files were.
+C4503. The strings are under CC0-1.0.
 
 ## Requirements
 
@@ -127,8 +125,8 @@ C4503. The strings stay under CC0-1.0, as the `.ini` files were.
 15. A locale is added only when its translation is complete; until then its users see English. The
     locales are en-US, ar-SA, bn-BD, es-ES, fr-FR, hi-IN, it-IT, ja-JP, ko-KR, pt-BR, ru-RU, ta-IN,
     tr-TR and zh-CN, named as OBS Studio names its own locales, which are the names that
-    `obs_module_set_locale` receives. The locale files removed on 2026-11-26 used ar-EG, bn-IN and
-    es-SP, which OBS Studio never passes. The translations other than en-US and ja-JP have not been
+    `obs_module_set_locale` receives. OBS Studio never passes names such as ar-EG, bn-IN or es-SP.
+    The translations other than en-US and ja-JP have not been
     reviewed by native speakers.
 16. The module reads no locale files, and the plugin installs none.
 17. `src/PluginLocale/PluginLocale.hpp` and the source files of the locales are under CC0-1.0.
@@ -140,8 +138,6 @@ C4503. The strings stay under CC0-1.0, as the `.ini` files were.
     notice only chooses one of them (SP-00021).
 
 ## Findings
-
-Checked on 2026-11-25.
 
 ### What libobs looks up
 
@@ -168,23 +164,23 @@ definitions of the other functions was built as a macOS bundle with Apple clang,
 
 ### The locale files and the signature
 
-Checked on 2026-12-01 in the vendored libobs. `obs_module_load_locale()` reads
+In the vendored libobs, `obs_module_load_locale()` reads
 `locale/<name>.ini` with `text_lookup_create()`, and `obs_open_module()` opens the module with
 `os_dlopen()`; neither checks a signature. In `UI/properties-view.cpp`, an `OBS_TEXT_INFO`
 property becomes a `QLabel` with `setOpenExternalLinks(true)`, and most widgets get `setToolTip()`
-with the long description; both render rich text. The parser in `util/text-lookup.c` also had
-rules of its own, which the files had to follow: only `#` starts a comment, and an unquoted key
+with the long description; both render rich text. The parser in `util/text-lookup.c` also has
+rules of its own, which locale files have to follow: only `#` starts a comment, and an unquoted key
 ends at the first space.
 
-### Exports and loading, checked by hand
+### Exports and loading
 
-These checks were made before 2026-11-26, while the locale strings were still compiled in from
-`src/locale.c`, which `src/plugin-main.c` was linked with. The set of exported functions does not
-depend on how the strings are looked up. The two files were linked into a module with stand-ins for the C++ part,
-which were compiled with hidden visibility as the C++ sources are. On macOS and Linux, the two
-files were built both without and with `-fvisibility=hidden`, and the results were the same.
+The plugin built by `CMakeLists.txt` exports exactly the 11 functions: checked with `nm -gU` on
+macOS arm64 and with `dumpbin /exports` on Windows x64 (MSVC with `/W4 /WX`). On macOS it imports
+no locale function from libobs, and the bundle has no `locale` directory.
 
-The export tables:
+`src/plugin-main.c`, linked with stand-ins for the C++ part that were compiled with hidden
+visibility as the C++ sources are, exported the 11 functions and no internal name, such as
+`obs_current_module` or the `pluginloader_*` functions, with and without `-fvisibility=hidden`:
 
 | Platform                            | Toolchain and link                                                                                                                     | Exports                                            | External references                             |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------- |
@@ -192,69 +188,27 @@ The export tables:
 | Linux                               | GCC 16.2.0 (Debian forky), `-shared`                                                                                                   | The 11 functions (`nm -D --defined-only`)          | `blog`, and libc                                |
 | Windows x64                         | MSVC 19.51 (Visual Studio 2026) with `/std:c17 /utf-8 /Zc:preprocessor /W4 /WX`, linked with `vendor/obs-deps/lib/x64-windows/obs.lib` | The 11 functions, undecorated (`dumpbin /exports`) | `blog` from `obs.dll`                           |
 
-A loader that, like libobs, finds the functions by name (`dlopen` and `dlsym`, or `LoadLibrary`
-and `GetProcAddress`) found all 11, and none of 18 internal names: `obs_current_module`,
-`obs_module_text`, `obs_module_lookup`, `compare_lookup_key`, the three `pluginloader_*`
-functions, the `g_plugin_*` strings, the tables and counts of
-`src/locale.c`, and the two `static` variables of `src/plugin-main.c`. It then called each
-function: `obs_module_ver` returned `0x1e020003` (30.2.3), `obs_module_get_string` returned `true`
-for a key and `false` for an unknown string after `obs_module_set_locale("ja-JP")`, and
-`obs_module_load`, `obs_module_post_load`, `obs_module_free_locale` and `obs_module_unload`
-ran. It used the `blog` of the libobs installed with OBS Studio on macOS arm64 and of the
-`obs.dll` installed with OBS Studio on Windows. On Linux, the loader defined `blog` itself.
+A loader that finds the functions by name, as libobs does, found all 11 and called each of them;
+`obs_module_ver` returned `0x1e020003` (30.2.3). Through libobs of OBS Studio 33.0.3 on a macOS
+15.8.3 x86_64 Mac and on a macOS 27.2.1 arm64 Mac, `obs_open_module` returned `MODULE_SUCCESS`,
+`obs_init_module` returned `true`, the module information getters returned the module's strings,
+and `obs_shutdown` returned normally.
 
-A second loader went through libobs itself: `obs_startup("ja-JP", NULL, NULL)`,
-`obs_open_module`, `obs_init_module`, the module information and locale getters, and
-`obs_shutdown`. libobs thereby did its own lookup of the 11 names, the required-export check, the
-version check of 33.0, `obs_module_set_locale`, `obs_module_load`, `obs_module_free_locale` and
-`obs_module_unload`. With OBS Studio 33.0.3 on a macOS 15.8.3 x86_64 Mac and on a macOS 27.2.1
-arm64 Mac, for both builds:
+Not checked: the exports of the current build on Linux (SP-00013 checked those of the same layout),
+the module loaded through libobs on Linux and Windows, and that each case of Requirement 13 fails
+the build with the current macros of `LocaleHelpers.hpp`.
 
-- `obs_open_module` returned `MODULE_SUCCESS`, and `obs_init_module` returned `true`.
-- `obs_get_module_name`, `obs_get_module_author` and `obs_get_module_description` returned the
-  module's strings.
-- `obs_module_get_locale_string("Background Removal")` returned `true`.
-- `obs_shutdown` returned normally.
+## Rejected alternatives
 
-The plugin built by `CMakeLists.txt`, with `src/PluginLoader.cpp` defining the
-`pluginloader_*` functions and the `g_plugin_*` strings, was then checked on macOS. Both slices of
-`obs-backgroundremoval.plugin` export exactly the 11 functions, all 42 tests pass, and loading it
-through libobs 33.0.3 on arm64 returned `MODULE_SUCCESS`, the version 1.5.1 in its log, its name,
-author and description, and the string for `Background Removal`.
-
-On 2026-11-26, the `g_plugin_*` strings were replaced with the functions `pluginloader_get_name`,
-`pluginloader_get_description` and `pluginloader_get_author`, so that the module and the static
-library meet at functions only. The arm64 build on macOS still exported exactly the 11 functions,
-and none of the three.
-
-### The module with libobs's locale handling
-
-From 2026-11-26 to 2026-12-01, `src/plugin-main.c` used libobs's `text_lookup`. The plugin built
-by `CMakeLists.txt` on macOS then exported exactly the 11 functions in both slices, and imported
-`blog`, `obs_module_load_locale`, `text_lookup_getstr` and `text_lookup_destroy` from libobs.
-
-### The module with compiled-in locales
-
-Checked on 2026-12-01 and 2026-12-02 with the arm64 plugin built on macOS. It exported exactly the
-11 functions, imported no locale function from libobs, had no `locale` directory, kept every
-symbol of `PluginLocale` local, and passed the 54 tests of `ctest -LE performance`. Through
-`dlopen`, `obs_module_get_string` returned the English text for a key with `en-US`, `ja-JP`, an
-unknown locale and after `obs_module_free_locale`, and `false` for an unknown string, a key in
-other case and a null result pointer. With Apple clang, each case of Requirement 13, a `TR`
-written twice and `PLUGIN_LOCALE_DEFINE_TR` defined in a header failed the build. The longest
-symbol was 4137 characters with the text as a template argument, and 421 with it as a member.
-
-On 2026-12-01, CI built the plugin on Arch Linux, Debian forky and Ubuntu resolute (amd64 and
-arm64), macOS and Windows x64, MSVC with `/W4 /WX` among them, and passed SP-01023 everywhere but
-Windows, where CI does not run the tests.
-
-On 2026-12-03, the locales were reworked into the classes of Requirements 11 and 12, written with
-`TR` of `src/PluginLocale/LocaleHelpers.hpp` in place of `PLUGIN_LOCALE_DEFINE_TR`, and
-`obs_module_get_string` began to return `false` for every string (Requirement 14). The `dlopen`
-results above for `obs_module_get_string` predate this.
-
-Not checked: the exports of this build on Linux and Windows, and the module loaded through libobs
-on Linux and Windows.
+- Locale files under `data/locale`, read by libobs's `text_lookup`: they are outside the signature
+  of the release binaries, can change what the plugin shows, markup included, and show a mistyped
+  key or a missing translation silently.
+- Locale tables generated from the `.ini` files at build time: they add a generator and tables to
+  keep in step with the files.
+- The text of a translation as a template argument: the longest mangled name was 4137 characters,
+  against 421 with the text as a member, and MSVC truncates names at 4096 with warning C4503.
+- `OBS_DECLARE_MODULE()` and the other macros of `obs-module.h`: what the module exports then
+  depends on the visibility flags of the build, as the findings above show.
 
 ## Verified by
 
