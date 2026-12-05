@@ -52,3 +52,8 @@ Repository: https://github.com/doctest/doctest
 Commit: 2d0a9359a60c51affe2a9bebb1be1dca47868151 # v2.5.3
 Path: doctest/doctest.h
 ```
+
+## Verified by
+
+No case or CI check tests this principle; it is checked by reading the `vendor` directories and
+comparing each file with the record next to it.

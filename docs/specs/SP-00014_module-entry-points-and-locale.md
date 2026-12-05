@@ -79,8 +79,10 @@ C4503. The strings stay under CC0-1.0, as the `.ini` files were.
 4. Anything used only in its own file is `static` and carries no visibility attribute. GCC reports
    `'visibility' attribute ignored` for a `static` declaration, which `-Werror` turns into a build
    failure.
-5. An `extern` declaration carries no visibility attribute. The definition decides whether a symbol
-   is exported.
+5. An `extern` declaration in `src/plugin-main.c` carries no visibility attribute. The definition
+   decides whether a symbol is exported. `src/plugin-support.h`, which the C++ sources include
+   together with the libobs headers, declares `blog` and `bcrash` as `util/base.h` of libobs does,
+   with `__declspec(dllexport)` under MSVC, so that the two declarations agree.
 6. `src/plugin-main.c` does not include `obs-module.h`. It declares the few libobs items it needs
    itself: the incomplete type `obs_module_t` and `blog`.
 7. `obs_module_ver` returns a fixed version, `(30 << 24) | (2 << 16) | 3` for 30.2.3, rather than
@@ -98,10 +100,10 @@ C4503. The strings stay under CC0-1.0, as the `.ini` files were.
    33.0.3 documents this in `obs-module.h`.
 10. `obs_module_name`, `obs_module_description` and `obs_module_author` return what
     `pluginloader_get_name`, `pluginloader_get_description` and `pluginloader_get_author` return,
-    which the C++ part of the plugin implements with the display name, the long description and
-    the author of `src/plugin-support.h`. The Plugin Manager
-    of OBS Studio 33.0.3 shows `obs_module_name` for a module whose data directory has no
-    `manifest.json` with a `display_name`. Nothing in OBS Studio 33.0.3 calls the other two.
+    which `src/PluginGlobal/PluginLoader.cpp` implements with string literals of the display name,
+    the long description and the author. The Plugin Manager of OBS Studio 33.0.3 shows
+    `obs_module_name` for a module whose data directory has no `manifest.json` with a
+    `display_name`. Nothing in OBS Studio 33.0.3 calls the other two.
 
 ### Locale strings
 
@@ -246,10 +248,15 @@ On 2026-12-01, CI built the plugin on Arch Linux, Debian forky and Ubuntu resolu
 arm64), macOS and Windows x64, MSVC with `/W4 /WX` among them, and passed SP-01023 everywhere but
 Windows, where CI does not run the tests.
 
+On 2026-12-03, the locales were reworked into the classes of Requirements 11 and 12, written with
+`TR` of `src/PluginLocale/LocaleHelpers.hpp` in place of `PLUGIN_LOCALE_DEFINE_TR`, and
+`obs_module_get_string` began to return `false` for every string (Requirement 14). The `dlopen`
+results above for `obs_module_get_string` predate this.
+
 Not checked: the exports of this build on Linux and Windows, and the module loaded through libobs
 on Linux and Windows.
 
-## Verification
+## Verified by
 
 - The build checks the tags as Requirement 13 lists.
 - SP-01023 tests `tr` and the selection of the locale of Requirement 14.

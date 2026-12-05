@@ -28,7 +28,7 @@ on it, would make the plugin a software updater, with the security and trust tha
    is valid with `check_for_updates` true (SP-00018), and at most once per session, at the times
    SP-00018 gives.
 2. The fetch runs on a thread of its own. Starting it never throws; a fetch that cannot be started
-   is skipped and logged.
+   is skipped and logged, except on `std::bad_alloc`, which is not logged (SP-00020).
 
 ### How
 
@@ -39,7 +39,7 @@ on it, would make the plugin a software updater, with the security and trust tha
    tabs, carriage returns and line feeds at its end are ignored, and the rest is parsed whole as a
    semantic version (SP-01021).
 5. On any failure the plugin logs a warning and keeps no version. It does not try again in the
-   session.
+   session. A `std::bad_alloc` is not logged (SP-00020).
 6. The fetched version is kept in memory only, never in `update.ini`.
 
 ### What the user sees

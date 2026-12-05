@@ -11,8 +11,8 @@ platforms: All
 ## Principle
 
 The plugin's product code builds no string at run time. A string is a string literal, literals
-joined by the compiler, or one chosen from them by a pointer. Building one at run time is an exception that is allowed only
-by `obs_log` or by a comment that says why.
+joined by the compiler, or one chosen from them by a pointer. Building one at run time is an
+exception that is allowed only by `obs_log` or by a comment that says why.
 
 ## Rationale
 
@@ -29,8 +29,10 @@ time are marked, so that they can be found and kept few.
    nor cuts one down. Choosing one of fixed strings by a pointer is not building one, and neither
    is taking a string as it is, such as copying a path or an error text that libobs returns. Tests
    are not product code and are not covered.
-2. `obs_log` and `obs_log_error` are allowed without a comment, because the logging API of OBS
-   formats its message. Using them is the permission. Their format is a string literal.
+2. `obs_log` and the macros for each level in `src/plugin-support.h`, `obs_log_error`,
+   `obs_log_warning`, `obs_log_info` and `obs_log_debug`, are allowed without a comment, because
+   the logging API of OBS formats its message. Using them is the permission. Their format is a
+   string literal.
 3. Any other string built at run time is marked with a comment that starts with
    `// Dynamic string:` and says why. The comment is at the place that builds it, or at the top of
    a file to allow it in the whole file.
@@ -39,7 +41,8 @@ time are marked, so that they can be found and kept few.
    (Requirement 2, SP-00020).
 5. An exception type expresses the error domain of one module and is declared in that module's
    header, such as `MaskCompositorEffectError` in `MaskCompositor.hpp`. No general-purpose error
-   type, whose meaning is fixed by no module, is made.
+   type, whose meaning is fixed by no module, is made. The standard exception types, such as
+   `std::runtime_error` with a string literal, are not made by the plugin and may be thrown.
 6. Strings whose content depends on a value known at compile time, such as the name of a technique
    for a fixed shape, are wired statically: declared once and referred to, not built from the value.
 
@@ -60,7 +63,7 @@ The names of the ReduceMean techniques, which `MPLSPipeline` built from the shap
 statically on 2026-12-04 (Requirement 6): they are listed once in `kMeans` and looked up when the
 pipeline is created.
 
-## Verification
+## Verified by
 
 - `git grep -n "Dynamic string:" -- src` lists every place allowed by Requirement 3.
 - `git grep -nE "printf|std::format|\.arg\(|std::to_string|\+=" -- src` finds nothing outside

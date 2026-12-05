@@ -17,8 +17,9 @@ at its usual value by default, and CI sets the options for each kind of build.
 ## Rationale
 
 A build that someone makes from the source without reading the CI files should give a plugin that
-behaves like a release, without test executables, without sanitizers that change how it fails, and
-without network access that the person did not ask for. The options that CI needs are therefore
+behaves like a release, without test executables and without sanitizers that change how it fails.
+Unlike a release, which CI builds with the update check, it also makes no network access that the
+person did not ask for. The options that CI needs are therefore
 switched on explicitly, and their names say what they do.
 
 ## Requirements
@@ -31,6 +32,9 @@ switched on explicitly, and their names say what they do.
     | `ENABLE_UBSAN`                   | OFF             | Builds the plugin and the tests with UBSan, which aborts          |
     | `ENABLE_UPDATE_CHECKER`          | OFF             | Builds the latest-version check with libcurl (SP-00019)           |
     | `OBS_TEST_MACOS_GRAPHICS_MODULE` | `libobs-opengl` | On macOS, the renderer the tests run libobs on, or `libobs-metal` |
+
+    `OBS_TEST_MACOS_GRAPHICS_MODULE` is a cache variable of `tests/CMakeLists.txt`, which exists
+    only when `BUILD_TESTING` is set and the build is for macOS.
 
 2. Without `ENABLE_UPDATE_CHECKER`, the plugin neither links libcurl nor fetches anything; the
    startup procedure and the About dialog behave the same otherwise.

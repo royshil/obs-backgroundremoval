@@ -115,7 +115,12 @@ warning with AppleClang 21.0, GCC 16.2 (Arch Linux, Debian forky), GCC 15.2 (Ubu
 MSVC 19.52 with `/W4 /WX`, and SP-01023 passed on every platform but Windows, where CI does not run
 the tests.
 
-## Verification
+On 2026-12-03, `src/PluginLocale/PluginLocale.cpp` was reworked. It now selects the locale from a
+`constexpr` table by `std::string_view` comparison and keeps it in a
+`std::atomic<const BaseLocale *>` without `constinit`, and no longer uses `consteval` or
+`std::strcmp`. Its imports from the system library have not been checked again since.
+
+## Verified by
 
 - The macOS builds in CI compile with deployment target 13.0.
 - SP-01021 covers the parsing of versions.

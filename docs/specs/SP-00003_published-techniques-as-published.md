@@ -32,9 +32,8 @@ against its description. A variation would need its own verification and has nei
    as ONNX AveragePool with `count_include_pad = 0`.
 5. Where a published description is ambiguous, the reading is settled by checking the result's
    properties (SP-01002) and recorded in the code.
-6. The one variation: the upsampling stops at pyramid level 2, and the final draw blends the frame
-   with level 2, magnified bilinearly, by the weight of levels 1 and 2 taken as one (SP-00004
-   requirement 7). Each upsample pass writes a quarter of the pixels of the one above it, so the
+6. The one variation: the upsampling stops at pyramid level 2, as SP-00004 requirement 7
+   specifies. Each upsample pass writes a quarter of the pixels of the one above it, so the
    two finest are most of the upsampling. Measured on Apple silicon, skipping them saved about 38%
    of the compositor's GPU time at 3840 x 2160, and stopping deeper saved under 5% more. On the
    portrait test image the result differs from the full upsampling by at most 3 in the 99th

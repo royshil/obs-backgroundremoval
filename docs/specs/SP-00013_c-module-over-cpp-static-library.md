@@ -32,7 +32,8 @@ they run the code that ships.
 ## Requirements
 
 1. The CMake target `${CMAKE_PROJECT_NAME}`, a `MODULE` library, is the plugin binary. Its only
-   source is `src/plugin-main.c`. No C++ source is added to it.
+   source of code is `src/plugin-main.c`, beside the resources of the platform, such as the `.rc`
+   file on Windows and `data/logo.png` in the macOS bundle. No C++ source is added to it.
 2. All C++ of the plugin is in the `STATIC` library `${CMAKE_PROJECT_NAME}_pluginlibs`, which the
    module links privately. The library passes its compile and link settings on to the module
    through its public usage requirements, so both are compiled the same way.
@@ -102,7 +103,7 @@ libobs and run the filter, on each of these:
 | Ubuntu resolute | GCC 15.2.0 | 32.1.0 | `.deb` built |
 | Arch Linux      | GCC 16.2.1 | 33.0.3 | Not built    |
 
-## Verification
+## Verified by
 
 - The exported symbols of the built module are exactly the 11 entry points of SP-00014 on every
   platform.
