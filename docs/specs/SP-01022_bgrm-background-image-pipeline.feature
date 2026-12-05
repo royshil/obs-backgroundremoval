@@ -59,3 +59,14 @@ Feature: Background image pipeline
   Scenario: The blur settings have no effect
     When "v2_BlurBg" is set to true and "v2_BlurBg_Factor" to 20
     Then the output shows the quadrants
+
+  @SP-01022.7
+  Scenario: The frame in which the target is resized draws nothing
+    Given the source is showing but not active, so that only the test renders it
+    And a Scaling/Aspect Ratio filter set to 640 x 360 precedes the Background Removal filter
+    And the output at 640 x 360 shows the quadrants
+    When the Scaling/Aspect Ratio filter is set to 1280 x 720
+    Then the source size is 1280 x 720
+    And nothing of the source is drawn in the first rendering at 1280 x 720
+    And the plugin logs "[obs-backgroundremoval] Creating the background image pipeline (1280x720)" only after that rendering
+    And the output at 1280 x 720 shows the quadrants
