@@ -178,9 +178,9 @@ ends at the first space.
 
 ### Exports and loading, checked by hand
 
-These checks were made while the locale strings were still compiled in from `src/locale.c`, which
-`src/plugin-main.c` was linked with. The set of exported functions does not depend on how the
-strings are looked up. The two files were linked into a module with stand-ins for the C++ part,
+These checks were made before 2026-11-26, while the locale strings were still compiled in from
+`src/locale.c`, which `src/plugin-main.c` was linked with. The set of exported functions does not
+depend on how the strings are looked up. The two files were linked into a module with stand-ins for the C++ part,
 which were compiled with hidden visibility as the C++ sources are. On macOS and Linux, the two
 files were built both without and with `-fvisibility=hidden`, and the results were the same.
 
