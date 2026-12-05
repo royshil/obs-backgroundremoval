@@ -32,3 +32,7 @@ hide, at the moment they are least likely to notice.
 
 - SP-01013: Shown outside the program output
 - SP-01014: Unknown pipeline
+
+Not tested: Requirement 3. No case checks the frame in which the target's size changes, or a frame
+after a GPU failure; SP-01011 checks the output only after the pipeline is recreated. Review checks
+it.

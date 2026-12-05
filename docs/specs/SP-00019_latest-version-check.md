@@ -47,7 +47,8 @@ on it, would make the plugin a software updater, with the security and trust tha
 7. The header of the filter's properties shows the name and the version of the plugin, linked to the
    releases page. Once a version has been fetched, it adds "New Version Available!" when the
    version of the plugin is a semantic version lower than the fetched one by the precedence of
-   SP-01021, and "Up to Date" otherwise. Before that, it adds nothing.
+   SP-01021, and "Up to Date" when it is equal or higher. While the two cannot be ordered, as
+   before a version has been fetched, it adds nothing.
 8. The plugin logs `Fetching the latest version` when it starts a fetch.
 
 ## Verified by

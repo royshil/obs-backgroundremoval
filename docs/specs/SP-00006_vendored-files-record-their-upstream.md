@@ -12,7 +12,8 @@ platforms: All
 
 Every third-party file copied into the repository unchanged has a `.upstream` file next to it that
 says exactly where it came from. A file that differs from its upstream records its changes in the
-file itself and has no `.upstream` file.
+file itself and has no `.upstream` file. A git submodule, such as `vendor/curl/curl`, is not a
+copy: git records its repository and commit, and it has no `.upstream` file.
 
 ## Rationale
 

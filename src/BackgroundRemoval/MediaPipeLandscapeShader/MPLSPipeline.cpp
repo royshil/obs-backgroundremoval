@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <new>
@@ -256,8 +255,9 @@ auto MPLSPipeline::update() noexcept -> bool
 {
     compositor_.setBlurEnabled(obs_data_get_bool(settings_, kBlurBgKey));
     compositor_.setBlurStrength(static_cast<float>(obs_data_get_double(settings_, kBlurBgFactorKey)));
-    const double percent = obs_data_get_double(settings_, kBlurBgFocusRatioKey);
-    const double ratio = std::isfinite(percent) ? std::clamp(percent, -100.0, 100.0) : -100.0;
+    // An int setting, a percentage (SP-00011).
+    const long long percent = obs_data_get_int(settings_, kBlurBgFocusRatioKey);
+    const auto ratio = static_cast<double>(std::clamp(percent, -100LL, 100LL));
     compositor_.setBlurFocusPoint(static_cast<float>(focusPointFromRatio(ratio)));
     return true;
 }
