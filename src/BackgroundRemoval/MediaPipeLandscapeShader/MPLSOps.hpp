@@ -226,12 +226,14 @@ class MPLSOps
         const Tensor &a;
     };
 
-    /// ReduceMean over A, or over A + B of the shape of A, into a 1x1 tensor with the slices of A, for the layer that
-    /// reads it, which errors name.
-    struct MeanOp
+    /// The channel gate of squeeze-and-excitation on A, or on A + B of the shape of A: ReduceMean into a 1x1 tensor
+    /// with the slices of A, then the 1x1 layer reduce if there is one, then the 1x1 layer expand, into a 1x1 tensor
+    /// with the slices of expand. The backend chooses the passes it draws the gate in.
+    struct GateOp
     {
-        const Layer &reader;
+        const Layer &expand;
         const Tensor &a;
+        const Layer *reduce = nullptr;
         const Tensor *b = nullptr;
     };
 
@@ -260,7 +262,7 @@ class MPLSOps
     // Evaluates an operator, and returns its output, a tensor of the backend valid until the next beginFrame().
     virtual auto run(const DenseOp &op) -> const Tensor & = 0;
     virtual auto run(const DepthwiseOp &op) -> const Tensor & = 0;
-    virtual auto run(const MeanOp &op) -> const Tensor & = 0;
+    virtual auto run(const GateOp &op) -> const Tensor & = 0;
     /// Writes the output of the network.
     virtual void run(const DeconvOp &op) = 0;
 };

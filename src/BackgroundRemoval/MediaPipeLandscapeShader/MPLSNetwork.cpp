@@ -27,8 +27,9 @@ using Tensor = MPLSOps::Tensor;
 using Layer = MPLSOps::Layer;
 using DenseOp = MPLSOps::DenseOp;
 using DepthwiseOp = MPLSOps::DepthwiseOp;
-using MeanOp = MPLSOps::MeanOp;
 using DeconvOp = MPLSOps::DeconvOp;
+using GateOp = MPLSOps::GateOp;
+using MPLSDetail::MPLSLayers::LayerOp;
 
 /// The index of the layer of the name in kLayers and in MPLSNetwork::layers_, as in layers_[kLayer<"conv1">]. A name
 /// that is not in kLayers does not compile.
@@ -151,8 +152,7 @@ void MPLSNetwork::infer()
     // conv7 + Relu, gated by sigmoid(conv8(mean(block4))). The gate is applied when the decoder
     // reads the head, which is exact because resizing commutes with a per-channel scale.
     const Tensor &head = run(DenseOp{.layer = layers_[kLayer<"conv7">], .a = *features});
-    const Tensor &headGate = run(DenseOp{.layer = layers_[kLayer<"conv8">],
-                                         .a = run(MeanOp{.reader = layers_[kLayer<"conv8">], .a = *features})});
+    const Tensor &headGate = run(GateOp{.expand = layers_[kLayer<"conv8">], .a = *features});
 
     // MARK: Decoder
 
@@ -188,9 +188,7 @@ auto MPLSNetwork::run(const DecoderBlockOp &op) -> const Tensor &
     // interp/Resize + conv1
     const Tensor &projected = run(DenseOp{.layer = op.conv1, .a = op.low, .scale = op.lowScale});
     // Add + ReduceMean + conv2 + Relu + conv3 + Sigmoid
-    const Tensor &pooled = run(MeanOp{.reader = op.conv2, .a = projected, .b = &op.skip});
-    const Tensor &hidden = run(DenseOp{.layer = op.conv2, .a = pooled});
-    const Tensor &gate = run(DenseOp{.layer = op.conv3, .a = hidden});
+    const Tensor &gate = run(GateOp{.expand = op.conv3, .a = projected, .reduce = &op.conv2, .b = &op.skip});
     // Mul + Add_1 + conv4 + Relu_1
     const Tensor &merged = run(DenseOp{.layer = op.conv4, .a = projected, .b = &op.skip, .scaleB = &gate});
     // conv5 + Relu_2 + Add_2
@@ -199,9 +197,7 @@ auto MPLSNetwork::run(const DecoderBlockOp &op) -> const Tensor &
 
 auto MPLSNetwork::run(const SqueezeExcitationOp &op) -> const Tensor &
 {
-    const Tensor &pooled = run(MeanOp{.reader = op.reduce, .a = op.a});
-    const Tensor &squeezed = run(DenseOp{.layer = op.reduce, .a = pooled});
-    return run(DenseOp{.layer = op.expand, .a = squeezed});
+    return run(GateOp{.expand = op.expand, .a = op.a, .reduce = &op.reduce});
 }
 
 // MARK: - Checks
@@ -228,11 +224,21 @@ auto MPLSNetwork::run(const DepthwiseOp &op) -> const Tensor &
     return ops_.run(op);
 }
 
-auto MPLSNetwork::run(const MeanOp &op) -> const Tensor &
+auto MPLSNetwork::run(const GateOp &op) -> const Tensor &
 {
-    if (op.b && !hasShape(*op.b, op.a.width, op.a.height, op.a.slices))
+    // A layer of the gate reads and writes 1x1 tensors: the means, or the output of reduce.
+    const auto fits = [](const Layer &layer, std::uint32_t slices) noexcept {
+        return layer.op == LayerOp::Conv1x1 && layer.inputWidth == 1 && layer.inputHeight == 1 &&
+               layer.inputSlices == slices && layer.width == 1 && layer.height == 1;
+    };
+    const Layer &first = op.reduce ? *op.reduce : op.expand;
+    if ((op.b && !hasShape(*op.b, op.a.width, op.a.height, op.a.slices)) || !fits(first, op.a.slices))
     {
-        throw MPLSLayerError(MPLSLayerError::Reason::kWiredToOtherInputs, op.reader.name);
+        throw MPLSLayerError(MPLSLayerError::Reason::kWiredToOtherInputs, first.name);
+    }
+    if (op.reduce && !fits(op.expand, op.reduce->outputSlices))
+    {
+        throw MPLSLayerError(MPLSLayerError::Reason::kWiredToOtherInputs, op.expand.name);
     }
     return ops_.run(op);
 }

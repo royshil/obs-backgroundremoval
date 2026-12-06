@@ -74,6 +74,9 @@ struct MPLSEffect final
     gs_eparam_t *const epTensorR;
     gs_eparam_t *const epWeights;
     gs_eparam_t *const epBias;
+    /// The weights and bias of a second layer, expand of a gate drawn in one pass.
+    gs_eparam_t *const epWeightsE;
+    gs_eparam_t *const epBiasE;
     gs_eparam_t *const epImage;
 };
 
@@ -118,7 +121,7 @@ class MPLSOpsEffect final : public MPLSOps
     void beginFrame() noexcept override;
     auto run(const DenseOp &op) -> const Tensor & override;
     auto run(const DepthwiseOp &op) -> const Tensor & override;
-    auto run(const MeanOp &op) -> const Tensor & override;
+    auto run(const GateOp &op) -> const Tensor & override;
     void run(const DeconvOp &op) override;
 
   private:
@@ -158,13 +161,18 @@ class MPLSOpsEffect final : public MPLSOps
         gs_texture_t *tensorR = nullptr;
         gs_texture_t *weights = nullptr;
         gs_texture_t *bias = nullptr;
+        /// The weights and bias of expand of a gate drawn in one pass.
+        gs_texture_t *weightsE = nullptr;
+        gs_texture_t *biasE = nullptr;
         gs_texture_t *image = nullptr;
     };
 
-    /// A ReduceMean pass over A of width x height x slices, or over A + B: the names of the techniques of its column
-    /// sums and of its row means, of static storage and checked once.
+    /// A ReduceMean pass over A of width x height x slices, or over A + B: the names of the techniques of its steps,
+    /// of static storage and checked once. mean draws it in one pass; otherwise it is null, and columnSum and then
+    /// rowMean draw it.
     struct MeanPass
     {
+        const char *mean;
         const char *columnSum;
         const char *rowMean;
         std::uint32_t width;
@@ -181,6 +189,8 @@ class MPLSOpsEffect final : public MPLSOps
     /// The ReduceMean pass over A, or over A + B, for the layer that reads it.
     /// @throws MPLSLayerError when the effect has none of that shape.
     auto meanPass(const Layer &reader, const Tensor &a, bool addsB) const -> const MeanPass &;
+    /// Draws the means of the slices of A, or of A + B, into a 1x1 tensor, for the layer that reads them.
+    auto mean(const Layer &reader, const Tensor &a, const Tensor *b) -> const EffectTensor &;
     void draw(const char *technique, gs_texture_t *target, std::uint32_t width, std::uint32_t height,
               const PassTextures &textures) noexcept;
     void drawPass(const char *technique, const EffectTensor &output, const PassTextures &textures) noexcept;
@@ -189,6 +199,9 @@ class MPLSOpsEffect final : public MPLSOps
     /// The weight and bias textures of the layers, indexed as MPLSLayers::kLayers, created once.
     std::vector<LayerTextures> layerTextures_;
     std::vector<MeanPass> meanPasses_;
+    /// The technique of the gate drawn in one pass whose expand is the layer, indexed as MPLSLayers::kLayers, or null
+    /// for a layer that is not expand of such a gate.
+    std::vector<const char *> gateMlpTechniques_;
     EffectTensor input_;
     Texture probability_;
     /// Intermediate tensors in program order. The program is fixed, so the same sequence of allocations repeats every

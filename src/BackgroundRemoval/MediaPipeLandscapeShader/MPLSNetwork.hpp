@@ -59,7 +59,7 @@ class MPLSNetwork final
     // backend valid until the next frame.
     auto run(const MPLSOps::DenseOp &op) -> const Tensor &;
     auto run(const MPLSOps::DepthwiseOp &op) -> const Tensor &;
-    auto run(const MPLSOps::MeanOp &op) -> const Tensor &;
+    auto run(const MPLSOps::GateOp &op) -> const Tensor &;
     void run(const MPLSOps::DeconvOp &op);
     auto run(const SqueezeExcitationOp &op) -> const Tensor &;
     auto run(const DecoderBlockOp &op) -> const Tensor &;

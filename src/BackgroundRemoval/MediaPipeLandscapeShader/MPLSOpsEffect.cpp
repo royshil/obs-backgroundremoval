@@ -60,16 +60,27 @@
                                                          kernelSize, stride, padBegin, width, height) ")"              \
                                                                                                       ";\n")
 
-// The HLSL function of the column sums of a kind of ReduceMean pass.
+// The HLSL functions of a kind of ReduceMean pass: the column sums, and the means of the slices in one pass.
 #define MPLS_COLUMN_SUM_Mean "columnSum"
 #define MPLS_COLUMN_SUM_MeanAddB "columnSumAddB"
+#define MPLS_SLICE_MEAN_Mean "sliceMean"
+#define MPLS_SLICE_MEAN_MeanAddB "sliceMeanAddB"
 
-// The two passes of a ReduceMean pass as MPLS_MEANS lists it.
-#define MPLS_MEAN(kind, width, height, slices)                                                                         \
+// The passes of a ReduceMean pass as MPLS_MEANS lists it, by how many it is drawn in.
+#define MPLS_MEAN_OnePass(kind, width, height, slices)                                                                 \
+    MPLS_PASS(MPLS_MEAN_TECHNIQUE(kind, width, height, slices, Mean),                                                  \
+              "\treturn " MPLS_SLICE_MEAN_##kind "(v_in, " #width ", " #height ", " #slices ");\n")
+#define MPLS_MEAN_TwoPasses(kind, width, height, slices)                                                               \
     MPLS_PASS(MPLS_MEAN_TECHNIQUE(kind, width, height, slices, ColumnSum),                                             \
               "\treturn " MPLS_COLUMN_SUM_##kind "(v_in, " #width ", " #height ", " #slices ");\n")                    \
     MPLS_PASS(MPLS_MEAN_TECHNIQUE(kind, width, height, slices, RowMean),                                               \
               "\treturn rowMean(v_in, " #width ", " #height ", " #slices ");\n")
+#define MPLS_MEAN(kind, width, height, slices, passes) MPLS_MEAN_##passes(kind, width, height, slices)
+
+// The pass of a gate as MPLS_GATE_MLPS lists it.
+#define MPLS_GATE_MLP(reduce, expand, slices, hiddenSlices, outputSlices)                                              \
+    MPLS_PASS(MPLS_GATE_MLP_TECHNIQUE(expand),                                                                         \
+              "\treturn gateMlp(v_in, " #slices ", " #hiddenSlices ", " #outputSlices ");\n")
 
 // A pass whose pixel shader returns the expression, written in HLSL as is.
 #define MPLS_SIMPLE(name, ...) MPLS_PASS(#name, "\treturn " #__VA_ARGS__ ";\n")
@@ -116,6 +127,8 @@ uniform texture2d scaleB;
 uniform texture2d tensorR;
 uniform texture2d weights;
 uniform texture2d bias;
+uniform texture2d weightsE;
+uniform texture2d biasE;
 uniform texture2d image;
 
 sampler_state linearSampler {
@@ -342,6 +355,71 @@ float4 rowMean(VertData v_in, int width, int height, int slices)
 	return sum / float(width * height);
 }
 
+/*
+ * The mean of each slice of A of the given shape in one pass, adding as columnSum and rowMean do:
+ * each texel column, then the columns. The output is slices x 1.
+ * Uniforms: tensor.
+ */
+float4 sliceMean(VertData v_in, int width, int height, int slices)
+{
+	int s = int(v_in.uv.x * float(slices));
+	float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+	for (int x = 0; x < width; x++) {
+		float4 column = float4(0.0, 0.0, 0.0, 0.0);
+		for (int y = 0; y < height; y++)
+			column += tensor.Load(int3(s * width + x, y, 0));
+		sum += column;
+	}
+	return sum / float(width * height);
+}
+
+/*
+ * sliceMean of the input + B of the given shape.
+ * Uniforms: tensor, tensorB.
+ */
+float4 sliceMeanAddB(VertData v_in, int width, int height, int slices)
+{
+	int s = int(v_in.uv.x * float(slices));
+	float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+	for (int x = 0; x < width; x++) {
+		float4 column = float4(0.0, 0.0, 0.0, 0.0);
+		for (int y = 0; y < height; y++)
+			column += tensor.Load(int3(s * width + x, y, 0)) + tensorB.Load(int3(s * width + x, y, 0));
+		sum += column;
+	}
+	return sum / float(width * height);
+}
+
+/*
+ * The gate on the means A, a 1x1 tensor of the given slices: the 1x1 layer reduce (weights, bias)
+ * with Relu into hiddenSlices, then the 1x1 layer expand (weightsE, biasE) with Sigmoid, in one
+ * pass. Each fragment, one slice of the output, evaluates all of reduce, adding as conv1x1 does.
+ * Uniforms: tensor, weights, bias, weightsE, biasE.
+ */
+float4 gateMlp(VertData v_in, int slices, int hiddenSlices, int outputSlices)
+{
+	int o = int(v_in.uv.x * float(outputSlices));
+	float4 sum = biasE.Load(int3(o, 0, 0));
+	for (int hs = 0; hs < hiddenSlices; hs++) {
+		float4 hidden = bias.Load(int3(hs, 0, 0));
+		for (int si = 0; si < slices; si++) {
+			float4 value = tensor.Load(int3(si, 0, 0));
+			int x = si * 4;
+			hidden += weights.Load(int3(x, hs, 0)) * value.x;
+			hidden += weights.Load(int3(x + 1, hs, 0)) * value.y;
+			hidden += weights.Load(int3(x + 2, hs, 0)) * value.z;
+			hidden += weights.Load(int3(x + 3, hs, 0)) * value.w;
+		}
+		hidden = relu(hidden);
+		int y = hs * 4;
+		sum += weightsE.Load(int3(y, o, 0)) * hidden.x;
+		sum += weightsE.Load(int3(y + 1, o, 0)) * hidden.y;
+		sum += weightsE.Load(int3(y + 2, o, 0)) * hidden.z;
+		sum += weightsE.Load(int3(y + 3, o, 0)) * hidden.w;
+	}
+	return sigmoid(sum);
+}
+
 /* MARK: Operators that add a tensor */
 
 /*
@@ -523,6 +601,9 @@ float4 resize2xConv1x1Scaled(int3 opos, int width, int height, int slices)
 	// MARK: ReduceMean
 	MPLS_MEANS(MPLS_MEAN)
 
+	// MARK: Gates
+	MPLS_GATE_MLPS(MPLS_GATE_MLP)
+
 	// MARK: Drawing
 	MPLS_SIMPLE(Draw, drawImage(v_in));
 // clang-format on
@@ -543,7 +624,8 @@ MPLSEffect::MPLSEffect(gs_effect_t *effect)
     : effect(effect), epTensor(requireParam(effect, "tensor")), epScale(requireParam(effect, "scale")),
       epTensorB(requireParam(effect, "tensorB")), epScaleB(requireParam(effect, "scaleB")),
       epTensorR(requireParam(effect, "tensorR")), epWeights(requireParam(effect, "weights")),
-      epBias(requireParam(effect, "bias")), epImage(requireParam(effect, "image"))
+      epBias(requireParam(effect, "bias")), epWeightsE(requireParam(effect, "weightsE")),
+      epBiasE(requireParam(effect, "biasE")), epImage(requireParam(effect, "image"))
 {
     // gs_effect_loop() draws nothing when a technique is missing. The per-layer techniques are
     // checked by MPLSOpsEffect.
@@ -571,6 +653,7 @@ const MPLSEffect &makeMPLSEffect()
 namespace
 {
 
+using MPLSDetail::MPLSLayers::kGateMlps;
 using MPLSDetail::MPLSLayers::kLayers;
 using MPLSDetail::MPLSLayers::kLayerWeights;
 using MPLSDetail::MPLSLayers::LayerTextureShape;
@@ -594,9 +677,11 @@ auto requireTechnique(gs_effect_t *effect, const char *name) -> const char *
 }
 
 /// A ReduceMean pass of the network, over A of width x height x slices, or over A + B: the names of
-/// the techniques of its column sums and of its row means in the effect.
+/// the techniques of its steps, the mean of each slice for one drawn in one pass, or its column sums
+/// and its row means for one drawn in two.
 struct MeanSpec
 {
+    const char *mean;
     const char *columnSum;
     const char *rowMean;
     std::uint32_t width;
@@ -605,18 +690,31 @@ struct MeanSpec
     bool addsB;
 };
 
-#define MPLS_MEAN_SPEC(kind, width, height, slices)                                                                    \
-    MeanSpec{MPLS_MEAN_TECHNIQUE(kind, width, height, slices, ColumnSum),                                              \
-             MPLS_MEAN_TECHNIQUE(kind, width, height, slices, RowMean),                                                \
-             width,                                                                                                    \
-             height,                                                                                                   \
-             slices,                                                                                                   \
+#define MPLS_MEAN_SPEC_OnePass(kind, width, height, slices)                                                            \
+    MPLS_MEAN_TECHNIQUE(kind, width, height, slices, Mean), nullptr, nullptr
+#define MPLS_MEAN_SPEC_TwoPasses(kind, width, height, slices)                                                          \
+    nullptr, MPLS_MEAN_TECHNIQUE(kind, width, height, slices, ColumnSum),                                              \
+        MPLS_MEAN_TECHNIQUE(kind, width, height, slices, RowMean)
+#define MPLS_MEAN_SPEC(kind, width, height, slices, passes)                                                            \
+    MeanSpec{MPLS_MEAN_SPEC_##passes(kind, width, height, slices), width, height, slices,                              \
              MPLSDetail::MPLSLayers::MeanKind::kind == MPLSDetail::MPLSLayers::MeanKind::MeanAddB},
 
 /// The ReduceMean passes, as MPLS_MEANS lists them.
 constexpr MeanSpec kMeans[] = {MPLS_MEANS(MPLS_MEAN_SPEC)};
 
 #undef MPLS_MEAN_SPEC
+#undef MPLS_MEAN_SPEC_TwoPasses
+#undef MPLS_MEAN_SPEC_OnePass
+
+#define MPLS_GATE_MLP_NAME(reduce, expand, slices, hiddenSlices, outputSlices) MPLS_GATE_MLP_TECHNIQUE(expand),
+
+/// The names of the techniques of the gates drawn in one pass, as MPLS_GATE_MLPS lists them, in the order of
+/// MPLSLayers::kGateMlps.
+constexpr const char *kGateMlpTechniques[] = {MPLS_GATE_MLPS(MPLS_GATE_MLP_NAME)};
+
+#undef MPLS_GATE_MLP_NAME
+
+static_assert(std::size(kGateMlpTechniques) == MPLSDetail::MPLSLayers::kGateMlps.size());
 
 } // namespace
 
@@ -626,13 +724,20 @@ MPLSOpsEffect::MPLSOpsEffect() : effect_(makeMPLSEffect())
     for (const MeanSpec &spec : kMeans)
     {
         meanPasses_.push_back(MeanPass{
-            .columnSum = requireTechnique(effect_.effect, spec.columnSum),
-            .rowMean = requireTechnique(effect_.effect, spec.rowMean),
+            .mean = spec.mean ? requireTechnique(effect_.effect, spec.mean) : nullptr,
+            .columnSum = spec.columnSum ? requireTechnique(effect_.effect, spec.columnSum) : nullptr,
+            .rowMean = spec.rowMean ? requireTechnique(effect_.effect, spec.rowMean) : nullptr,
             .width = spec.width,
             .height = spec.height,
             .slices = spec.slices,
             .addsB = spec.addsB,
         });
+    }
+
+    gateMlpTechniques_.assign(kLayers.size(), nullptr);
+    for (std::size_t index = 0; index < std::size(kGateMlpTechniques); ++index)
+    {
+        gateMlpTechniques_[kGateMlps[index].expand] = requireTechnique(effect_.effect, kGateMlpTechniques[index]);
     }
 
     // One technique (named after the layer) and one weight and bias texture per layer. Weights are
@@ -747,6 +852,8 @@ void MPLSOpsEffect::draw(const char *technique, gs_texture_t *target, std::uint3
         gs_effect_set_texture(effect_.epTensorR, textures.tensorR);
         gs_effect_set_texture(effect_.epWeights, textures.weights);
         gs_effect_set_texture(effect_.epBias, textures.bias);
+        gs_effect_set_texture(effect_.epWeightsE, textures.weightsE);
+        gs_effect_set_texture(effect_.epBiasE, textures.biasE);
         gs_effect_set_texture(effect_.epImage, textures.image);
         gs_draw_sprite(nullptr, 0, width, height);
     }
@@ -784,17 +891,53 @@ auto MPLSOpsEffect::run(const DepthwiseOp &op) -> const Tensor &
     return output;
 }
 
-// Per-column sums, then per-slice means, by the techniques for the shape of A (kMeans).
-auto MPLSOpsEffect::run(const MeanOp &op) -> const Tensor &
+// The means of the slices of A, or of A + B, by the techniques for the shape of A (kMeans): in one pass, or the
+// column sums and then the means of the rows.
+auto MPLSOpsEffect::mean(const Layer &reader, const Tensor &a, const Tensor *b) -> const EffectTensor &
 {
-    const Tensor &a = op.a;
-    const MeanPass &pass = meanPass(op.reader, a, op.b != nullptr);
+    const MeanPass &pass = meanPass(reader, a, b != nullptr);
+    if (pass.mean)
+    {
+        const EffectTensor &output = allocate(1, 1, a.slices);
+        drawPass(pass.mean, output, PassTextures{.tensor = textureOf(&a), .tensorB = textureOf(b)});
+        return output;
+    }
 
     const EffectTensor &columns = allocate(a.width * a.slices, 1, 1);
-    drawPass(pass.columnSum, columns, PassTextures{.tensor = textureOf(&a), .tensorB = textureOf(op.b)});
+    drawPass(pass.columnSum, columns, PassTextures{.tensor = textureOf(&a), .tensorB = textureOf(b)});
 
     const EffectTensor &output = allocate(1, 1, a.slices);
     drawPass(pass.rowMean, output, PassTextures{.tensor = columns.texture.get()});
+    return output;
+}
+
+// The means, then reduce and expand in one pass for a gate of kGateMlps, or a pass per layer for the others.
+auto MPLSOpsEffect::run(const GateOp &op) -> const Tensor &
+{
+    const Layer &first = op.reduce ? *op.reduce : op.expand;
+    const EffectTensor &means = mean(first, op.a, op.b);
+    if (!op.reduce)
+    {
+        return run(DenseOp{.layer = op.expand, .a = means});
+    }
+
+    const char *const technique = gateMlpTechniques_[op.expand.index];
+    if (!technique)
+    {
+        return run(DenseOp{.layer = op.expand, .a = run(DenseOp{.layer = *op.reduce, .a = means})});
+    }
+
+    const LayerTextures &reduce = layerTextures_[op.reduce->index];
+    const LayerTextures &expand = layerTextures_[op.expand.index];
+    const EffectTensor &output = allocate(1, 1, op.expand.outputSlices);
+    drawPass(technique, output,
+             PassTextures{
+                 .tensor = means.texture.get(),
+                 .weights = reduce.weights.get(),
+                 .bias = reduce.bias.get(),
+                 .weightsE = expand.weights.get(),
+                 .biasE = expand.bias.get(),
+             });
     return output;
 }
 

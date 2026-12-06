@@ -58,8 +58,9 @@ chosen (SP-00014). These places are allowed by a comment:
 - `RemoteSemverBuffer` in `src/PluginGlobal/PluginVersion+UpdateChecker.cpp`, which receives the
   latest version in pieces: receiving it is the feature itself.
 
-The names of the ReduceMean techniques are wired statically (Requirement 6): they are listed once
-in `kMeans` of `MPLSOpsEffect` and looked up when the backend is created.
+The names of the ReduceMean techniques and of the gates drawn in one pass are wired statically
+(Requirement 6): they are listed once in `kMeans` and `kGateMlpTechniques` of `MPLSOpsEffect` and
+looked up when the backend is created.
 
 ## Rejected alternatives
 

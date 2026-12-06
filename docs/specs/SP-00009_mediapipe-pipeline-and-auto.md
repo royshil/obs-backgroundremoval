@@ -37,7 +37,9 @@ software renderer, and its output is good enough for a person in front of a came
    `Models/MediaPipeLandscape/Shader/README.md`. Its weights are generated from that model, kept
    exactly as IEEE half floats, and stored in one RGBA16F texture per layer.
 4. Each layer is a technique of its own, written by hand in the effect, so that the network needs no
-   code that interprets a model at run time.
+   code that interprets a model at run time. The two 1x1 layers of a channel gate whose means have at
+   most 24 slices are one technique together, and so are the column sums and the row means of a
+   ReduceMean over at most 144 texels per slice, because every pass costs a fixed time of its own.
 5. On each frame the pipeline renders the filter's target, scales it to the 256 x 144 input of the
    network, and evaluates the network into a 256 x 144 foreground probability.
 
