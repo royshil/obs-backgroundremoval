@@ -13,7 +13,7 @@
 
 #include <BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.hpp>
 #include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSEffect.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
 #include <PluginLocale/PluginLocale.hpp>

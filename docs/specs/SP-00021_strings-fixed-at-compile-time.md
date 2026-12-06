@@ -59,7 +59,7 @@ chosen (SP-00014). These places are allowed by a comment:
   latest version in pieces: receiving it is the feature itself.
 
 The names of the ReduceMean techniques are wired statically (Requirement 6): they are listed once
-in `kMeans` of `MPLSPipeline` and looked up when the pipeline is created.
+in `kMeans` of `MPLSOpsEffect` and looked up when the backend is created.
 
 ## Rejected alternatives
 

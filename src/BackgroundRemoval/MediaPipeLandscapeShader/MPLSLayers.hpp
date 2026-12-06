@@ -10,10 +10,10 @@
 #include <span>
 #include <string_view>
 
-#include "MPLSLayerOp.hpp"
+#include "MPLSOps.hpp"
 
 // The network of MediaPipeLandscape: its layers and ReduceMean passes as X-macros, and the tables built
-// from them. Include it only from the .cpp files that expand them (MPLSEffect.cpp, MPLSPipeline.cpp and
+// from them. Include it only from the .cpp files that expand them (MPLSNetwork.cpp, MPLSOpsEffect.cpp and
 // the generated weights), so that the macros do not reach the includers of MPLSPipeline.hpp.
 
 namespace BackgroundRemoval::MPLSDetail::MPLSLayers
@@ -32,7 +32,7 @@ enum class MeanKind
 };
 
 /// A layer of the network, as MPLS_LAYERS lists it. The name is also the name of the layer's technique in
-/// MPLSEffect.cpp.
+/// MPLSOpsEffect.cpp.
 struct LayerSpec
 {
     std::string_view name;
@@ -54,7 +54,7 @@ struct LayerSpec
 /// The layers of the network, in the order of the model, as an X-macro: MPLS_LAYERS(X) expands
 /// X(name, op, activation, inputChannels, outputChannels, kernelSize, stride, padBegin, inputWidth,
 /// inputHeight, width, height) once per layer. This is the one place that gives a layer: kLayers below
-/// is built from it, and MPLSEffect.cpp builds the pixel shader of each layer from it, which must be a
+/// is built from it, and MPLSOpsEffect.cpp builds the pixel shader of each layer from it, which must be a
 /// string literal and so can only be written by the preprocessor. The operator is a LayerOp, and the
 /// activation the HLSL function applied to its output: identity, relu, hardSwish or sigmoid. padBegin
 /// is the padding before the first column and row, read by the depthwise operators only.
@@ -119,7 +119,7 @@ struct LayerSpec
 
 /// The ReduceMean passes of the network, as an X-macro: MPLS_MEANS(X) expands X(kind, width, height,
 /// slices) once per pass, over A of width x height x slices for kind Mean, and over A + B of that shape
-/// for kind MeanAddB. MPLSEffect.cpp builds the techniques of the passes from it, and MPLSPipeline.cpp
+/// for kind MeanAddB. MPLSOpsEffect.cpp builds the techniques of the passes from it, and
 /// looks them up by MPLS_MEAN_TECHNIQUE.
 // clang-format off
 #define MPLS_MEANS(X) \
@@ -196,7 +196,7 @@ inline constexpr auto kLayers = checkedLayers(std::to_array<LayerSpec>({MPLS_LAY
 
 #undef MPLS_LAYER_SPEC
 
-/// The name of a layer as a template argument, as in kLayer<"conv1"> in MPLSPipeline.cpp.
+/// The name of a layer as a template argument, as in kLayer<"conv1"> in MPLSNetwork.cpp.
 template <std::size_t N> struct LayerName
 {
     // An array of N, so that a string literal converts to it.

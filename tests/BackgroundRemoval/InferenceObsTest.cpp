@@ -122,7 +122,7 @@ TEST_CASE("SP-03003.2 The foreground mask matches ONNX Runtime")
     CHECK(iou >= 0.99);
 }
 
-// MPLSPipeline checks each layer against the tensors it is wired to, and fails on the first that does
+// MPLSNetwork checks each layer against the tensors it is wired to, and fails on the first that does
 // not fit; the layer is named in the log. A frame that is never inferred checks nothing, so the pipeline
 // must have either failed or inferred one.
 TEST_CASE("SP-03003.3 Every layer reads tensors of the shapes it is defined for")

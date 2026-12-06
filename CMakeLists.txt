@@ -132,7 +132,8 @@ target_sources(
         src/BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.cpp
         src/BackgroundRemoval/FilterContext.cpp
         src/BackgroundRemoval/MaskCompositor/MaskCompositor.cpp
-        src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSEffect.cpp
+        src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.cpp
+        src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSWeights.generated.cpp
         src/PluginGlobal/PluginLoader.cpp
