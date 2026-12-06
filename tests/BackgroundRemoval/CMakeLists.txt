@@ -120,6 +120,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         FilterOutputObsTest.cpp
         FrameOnceObsTest.cpp
         FrameOnceBenchObsTest.cpp
+        MPLSOpsEffectBenchObsTest.cpp
         InferenceObsTest.cpp
         PerformanceObsTest.cpp
     )
