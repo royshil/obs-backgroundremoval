@@ -82,7 +82,19 @@ void FilterContext::update(obs_data_t *settings) noexcept
 
 void FilterContext::videoTick() noexcept
 {
-    if (source_ == nullptr || isCrashed_ || !willRecreatePipelineOnNextTick_ || targetWidth_ == 0 || targetHeight_ == 0)
+    if (source_ == nullptr)
+        return;
+
+    // Starts the frame before any return below, and even while the parent is not showing: the parent
+    // may become shown in its own video_tick after this one and be rendered in this frame, which must
+    // then not draw a frame from before it was hidden. A pipeline created below starts with its frame
+    // requested (SP-00002).
+    if (pipeline_)
+    {
+        pipeline_->videoTick();
+    }
+
+    if (isCrashed_ || !willRecreatePipelineOnNextTick_ || targetWidth_ == 0 || targetHeight_ == 0)
         return;
 
     // Creates no pipeline while the parent is not showing, and keeps the flag for when it is (SP-00002).

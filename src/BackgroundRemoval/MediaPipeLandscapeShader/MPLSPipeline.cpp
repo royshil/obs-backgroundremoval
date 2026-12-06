@@ -99,6 +99,11 @@ auto MPLSPipeline::update() noexcept -> bool
 
 // MARK: - Rendering
 
+void MPLSPipeline::videoTick() noexcept
+{
+    frameRequested_ = true;
+}
+
 void MPLSPipeline::videoRender() noexcept
 {
     // The filter context recreates the pipeline when the target's size changes; until then, and
@@ -111,6 +116,14 @@ void MPLSPipeline::videoRender() noexcept
     }
     const std::uint32_t width = sourceWidth_;
     const std::uint32_t height = sourceHeight_;
+
+    // OBS renders a source once for every view that shows it, so a frame is drawn several times;
+    // process it on the first, and draw the same composite again on the others.
+    if (!frameRequested_)
+    {
+        compositor_.draw(MaskCompositorOpsEffect::wrap(sourceTexture_.get()));
+        return;
+    }
 
     try
     {
@@ -144,6 +157,7 @@ void MPLSPipeline::videoRender() noexcept
         ++inferredFrames_;
         compositor_.prepare(MaskCompositorOpsEffect::wrap(sourceTexture_.get()),
                             MaskCompositorOpsEffect::wrap(ops_.probability()));
+        frameRequested_ = false;
     }
     catch (const std::bad_alloc &)
     {

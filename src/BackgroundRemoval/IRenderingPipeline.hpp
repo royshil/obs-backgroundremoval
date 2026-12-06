@@ -35,7 +35,8 @@ inline constexpr const char *kBackgroundImagePathKey = "v2_BackgroundImagePath";
 /// string, across an update.
 ///
 /// Every member is called on the OBS graphics thread. The constructor, the destructor and
-/// videoRender() are called inside the graphics context; update() is called outside it.
+/// videoRender() are called inside the graphics context; update() and videoTick() are called outside
+/// it.
 ///
 /// A constructor throws only on a failure that cannot be recovered from, such as an effect that
 /// does not compile; the filter then stops creating pipelines. A failure that the user can fix, such
@@ -51,6 +52,10 @@ class IRenderingPipeline
     /// @return false when the pipeline cannot follow the new settings, such as a new background
     /// image, and has to be recreated.
     [[nodiscard]] virtual auto update() noexcept -> bool = 0;
+
+    /// Starts a video frame. Called once per frame from video_tick, before every videoRender() of
+    /// that frame.
+    virtual void videoTick() noexcept = 0;
 
     /// Renders the filtered source frame to the current render target at the size the pipeline was
     /// created for, or draws nothing when it cannot, so that the unfiltered background is never

@@ -62,9 +62,13 @@ class MPLSPipeline final : public IRenderingPipeline
                            : kBalanceFocusPoint + (1.0 - kBalanceFocusPoint) * ratio / 100.0;
     }
 
-    /// Renders the filtered source frame to the current render target at the target's size. Draws
-    /// nothing after a GPU failure, or while the target's size differs from the one the pipeline
-    /// was created for.
+    /// Requests that the next videoRender() processes the frame anew.
+    void videoTick() noexcept override;
+
+    /// Renders the filtered source frame to the current render target at the target's size. The first
+    /// call after videoTick() renders the target, infers its mask and prepares the composite; later
+    /// calls in the same frame draw that composite again. Draws nothing after a GPU failure, or while
+    /// the target's size differs from the one the pipeline was created for.
     void videoRender() noexcept override;
 
     /// The foreground probability of the latest videoRender(), kModelWidth x kModelHeight in R8.
@@ -81,8 +85,9 @@ class MPLSPipeline final : public IRenderingPipeline
         return failed_;
     }
 
-    /// The number of videoRender() calls that evaluated the network to the end. For tests and
-    /// diagnostics: a test that checks failed() first checks that a frame was inferred at all.
+    /// The number of frames processed so far: renders of the target whose network was evaluated to
+    /// the end, at most one per frame. For tests and diagnostics: a test that checks failed() first
+    /// checks that a frame was inferred at all.
     auto inferredFrames() const noexcept -> std::uint64_t
     {
         return inferredFrames_;
@@ -112,6 +117,8 @@ class MPLSPipeline final : public IRenderingPipeline
     std::unique_ptr<gs_texture_t, TextureDeleter> sourceTexture_;
     std::uint64_t inferredFrames_ = 0;
     bool failed_ = false;
+    /// Set by videoTick() and on creation, cleared once videoRender() has processed the frame.
+    bool frameRequested_ = true;
 };
 
 } // namespace BackgroundRemoval
