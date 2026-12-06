@@ -22,6 +22,7 @@
 #include <graphics/graphics.h>
 
 #include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
+#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.hpp>
 
 #if defined(_WIN32) && !defined(OBS_TEST_BIN_DIR)
 #error OBS_TEST_BIN_DIR must be defined by the build system
@@ -130,12 +131,15 @@ auto refine(const std::vector<std::uint8_t> &probability, std::uint32_t width = 
     const std::vector<std::uint8_t> image(static_cast<std::size_t>(width) * height * 4, 255);
     UniqueTexture imageTexture = makeTexture(width, height, GS_BGRA, image.data());
     UniqueTexture probabilityTexture = makeTexture(width, height, GS_R8, probability.data());
-    BackgroundRemoval::MaskCompositor compositor;
-    compositor.prepare(imageTexture.get(), probabilityTexture.get(), width, height);
+    using BackgroundRemoval::MaskCompositorOpsEffect;
+    MaskCompositorOpsEffect ops;
+    BackgroundRemoval::MaskCompositor compositor{ops};
+    compositor.prepare(MaskCompositorOpsEffect::wrap(imageTexture.get()),
+                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
     // prepare() leaves its last target bound; unbind it, as the pipeline restores its own,
     // before the compositor destroys that texture.
     gs_set_render_target(nullptr, nullptr);
-    return readR8(compositor.refinedMask(), width, height);
+    return readR8(MaskCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
 }
 
 /// R8 stores a share s as round(s * 255); allow one step for the conversion.

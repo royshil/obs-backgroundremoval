@@ -12,7 +12,7 @@
 #include <obs-module.h>
 
 #include <BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
+#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
 #include <PluginGlobal/PluginVersion.hpp>

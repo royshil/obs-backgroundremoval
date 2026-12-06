@@ -11,6 +11,7 @@
 
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
 #include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
+#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.hpp>
 
 #include "MPLSNetwork.hpp"
 #include "MPLSOpsEffect.hpp"
@@ -103,6 +104,7 @@ class MPLSPipeline final : public IRenderingPipeline
     obs_source_t *const source_;
     MPLSOpsEffect ops_;
     MPLSNetwork network_;
+    MaskCompositorOpsEffect compositorOps_;
     MaskCompositor compositor_;
     const std::uint32_t sourceWidth_;
     const std::uint32_t sourceHeight_;

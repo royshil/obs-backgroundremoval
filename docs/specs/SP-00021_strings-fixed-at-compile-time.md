@@ -40,7 +40,7 @@ time are marked, so that they can be found and kept few.
    is a field of the exception. The handler that logs it adds the detail through `obs_log`
    (Requirement 2, SP-00020).
 5. An exception type expresses the error domain of one module and is declared in that module's
-   header, such as `MaskCompositorEffectError` in `MaskCompositor.hpp`. No general-purpose error
+   header, such as `MaskCompositorEffectError` in `MaskCompositorOpsEffect.hpp`. No general-purpose error
    type, whose meaning is fixed by no module, is made. The standard exception types, such as
    `std::runtime_error` with a string literal, are not made by the plugin and may be thrown.
 6. Strings whose content depends on a value known at compile time, such as the name of a technique

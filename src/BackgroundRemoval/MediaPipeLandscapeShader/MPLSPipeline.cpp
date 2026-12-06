@@ -67,7 +67,8 @@ class RenderStateGuard final
 
 MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth,
                            std::uint32_t sourceHeight)
-    : settings_(settings), source_(source), network_(ops_), sourceWidth_(sourceWidth), sourceHeight_(sourceHeight)
+    : settings_(settings), source_(source), network_(ops_), compositor_(compositorOps_), sourceWidth_(sourceWidth),
+      sourceHeight_(sourceHeight)
 {
     if (!settings_ || !source_ || sourceWidth_ == 0 || sourceHeight_ == 0)
     {
@@ -141,7 +142,8 @@ void MPLSPipeline::videoRender() noexcept
 
         network_.infer();
         ++inferredFrames_;
-        compositor_.prepare(sourceTexture_.get(), ops_.probability(), width, height);
+        compositor_.prepare(MaskCompositorOpsEffect::wrap(sourceTexture_.get()),
+                            MaskCompositorOpsEffect::wrap(ops_.probability()));
     }
     catch (const std::bad_alloc &)
     {
@@ -166,7 +168,7 @@ void MPLSPipeline::videoRender() noexcept
         return;
     }
 
-    compositor_.draw(sourceTexture_.get(), width, height);
+    compositor_.draw(MaskCompositorOpsEffect::wrap(sourceTexture_.get()));
 }
 
 } // namespace BackgroundRemoval
