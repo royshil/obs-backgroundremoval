@@ -38,6 +38,11 @@ class BackgroundImagePipeline final : public IRenderingPipeline
     /// for it (SP-00010).
     [[nodiscard]] auto update() noexcept -> bool override;
 
+    // The image is the same in every frame.
+    void videoTick() noexcept override
+    {
+    }
+
     void videoRender() noexcept override;
 
   private:

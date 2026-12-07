@@ -53,6 +53,16 @@ a scene does not draw a source whose size is 0.
    its life, so it draws nothing (SP-00001, SP-00020). `std::bad_alloc` stops it the same way but is
    not logged. A failure that the user can fix, such as an unknown pipeline ID or a background
    image that cannot be loaded, throws nothing.
+9. A frame is processed once. OBS calls `video_render` once for every view that shows the source,
+   so the program output and each preview draw the same frame again. The filter starts each frame
+   at the top of `video_tick`, before the checks of Requirements 1 and 5, so also while its parent
+   is not showing: the parent may become shown in its own `video_tick` later in the same frame. A
+   pipeline created in `video_tick` starts with its frame started. The MediaPipe pipeline
+   processes the frame in the first `video_render` after the start: it renders the target, infers
+   the mask and prepares the composite, and every later `video_render` of that frame draws the
+   same composite. A `video_render` that draws nothing because the target's size differs
+   (Requirement 3) leaves the frame unprocessed. The background image pipeline has nothing to
+   process per frame.
 
 ## Verified by
 
@@ -65,6 +75,7 @@ a scene does not draw a source whose size is 0.
 - SP-01012: Disabled filter
 - SP-01013: Shown outside the program output
 - SP-01015: Repeated pipeline selection changes
+- SP-01024: Once per video frame
 - SP-02001: Preview only
 - SP-03001: Rendering does not stall
 

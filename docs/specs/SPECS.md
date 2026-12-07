@@ -49,6 +49,7 @@
 - [SP-01021: Semantic version](SP-01021_pg-semver.feature)
 - [SP-01022: Background image pipeline](SP-01022_bgrm-background-image-pipeline.feature)
 - [SP-01023: Compiled-in locale strings](SP-01023_pl-locale.feature)
+- [SP-01024: Once per video frame](SP-01024_bgrm-once-per-video-frame.feature)
 
 ## Plugin user scenario cases
 

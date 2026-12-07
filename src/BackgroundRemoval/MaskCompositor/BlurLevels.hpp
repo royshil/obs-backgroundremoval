@@ -20,7 +20,7 @@ namespace BackgroundRemoval
 // Dual filtering down to level L and back gives (17 / 18) (4^L - 1): level k adds
 // (17 / 6) 4^(k - 1). Blending the upsampled result of level k with level k - 1 by a weight
 // blends the variances linearly, so level k takes the share of its own variance that the target
-// still needs, which is the weight of PS_Upsample in MaskCompositor.cpp with
+// still needs, which is the weight of PS_Upsample in MaskCompositorOpsEffect.cpp with
 //   levelOffset = 6 v(k - 1) = (17 / 3) (4^(k - 1) - 1) and levelScale = 1 / (17 4^(k - 1)).
 // Both variances are exact for this sampling away from the frame edges, on levels whose sizes halve
 // exactly.

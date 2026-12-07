@@ -6,84 +6,15 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <exception>
 #include <memory>
 #include <vector>
 
-#include <obs.h>
+#include "MaskCompositorOps.hpp"
 
 namespace BackgroundRemoval
 {
 
-/// The effect of MaskCompositor lacks a parameter or a technique, which only a broken build causes. The message is
-/// fixed and the name of what is missing, a string literal, is kept apart (SP-00021).
-class MaskCompositorEffectError final : public std::exception
-{
-  public:
-    enum class Missing
-    {
-        kParameter,
-        kTechnique,
-    };
-
-    MaskCompositorEffectError(const Missing missing, const char *const name) noexcept : missing_{missing}, name_{name}
-    {
-    }
-
-    [[nodiscard]] auto what() const noexcept -> const char * override
-    {
-        return missing_ == Missing::kParameter ? "MaskCompositor effect parameter is missing"
-                                               : "MaskCompositor effect technique is missing";
-    }
-
-    [[nodiscard]] auto missing() const noexcept -> Missing
-    {
-        return missing_;
-    }
-
-    [[nodiscard]] auto name() const noexcept -> const char *
-    {
-        return name_;
-    }
-
-  private:
-    Missing missing_;
-    const char *name_;
-};
-
-/// The effect MaskCompositor draws with, and its parameters.
-struct MaskCompositorEffect final
-{
-    /// @throws MaskCompositorEffectError when the effect lacks a technique or a parameter.
-    explicit MaskCompositorEffect(gs_effect_t *effect);
-
-    MaskCompositorEffect(const MaskCompositorEffect &) = delete;
-    auto operator=(const MaskCompositorEffect &) -> MaskCompositorEffect & = delete;
-    MaskCompositorEffect(MaskCompositorEffect &&) = delete;
-    auto operator=(MaskCompositorEffect &&) -> MaskCompositorEffect & = delete;
-
-    gs_effect_t *const effect;
-    gs_eparam_t *const epImage;
-    gs_eparam_t *const epBlurred;
-    gs_eparam_t *const epMask;
-    gs_eparam_t *const epProbability;
-    gs_eparam_t *const epThreshold;
-    gs_eparam_t *const epMaskWidth;
-    gs_eparam_t *const epMaskHeight;
-    gs_eparam_t *const epHalfPixel;
-    gs_eparam_t *const epStrength;
-    gs_eparam_t *const epFocusPoint;
-    gs_eparam_t *const epLevelOffset;
-    gs_eparam_t *const epLevelScale;
-};
-
-/// The effect MaskCompositor draws with, compiled on the first call inside the graphics context and
-/// shared by every compositor; libobs keeps it until the graphics subsystem is destroyed.
-/// @throws std::runtime_error with the compiler's messages when the effect cannot be created.
-/// @throws MaskCompositorEffectError when it lacks a technique or a parameter.
-const MaskCompositorEffect &makeMaskCompositorEffect();
-
-/// Draws a source frame with a foreground probability mask, using OBS graphics only.
+/// Draws a source frame with a foreground probability mask, with the passes of a backend (MaskCompositorOps).
 ///
 /// The probability is first refined at its own size: each texel becomes the share of the
 /// foreground (probability at least kForegroundThreshold) in the 5x5 window around it, counting
@@ -94,19 +25,21 @@ const MaskCompositorEffect &makeMaskCompositorEffect();
 /// focal blur: Dual filtering (Bjorge, SIGGRAPH 2015) whose amount at each pixel grows with the
 /// distance of the pixel from the focus point in mask space, up to the strength.
 ///
-/// Construct, render and destroy instances only inside the OBS graphics context.
+/// It decides which passes to run and with what parameters, and depends on no graphics API. Use it
+/// as its backend requires, such as inside the OBS graphics context for MaskCompositorOpsEffect.
 class MaskCompositor final
 {
   public:
+    using Image = MaskCompositorOps::Image;
+
     /// The largest blur strength.
     static constexpr float kMaxBlurStrength = 20.0F;
 
     /// The foreground probability threshold of the refinement, the one the model is trained for.
     static constexpr float kForegroundThreshold = 0.5F;
 
-    /// Draws with the shared effect of makeMaskCompositorEffect().
-    /// @throws std::runtime_error when the effect cannot be created.
-    MaskCompositor();
+    /// Draws with the passes of ops, which it borrows.
+    explicit MaskCompositor(MaskCompositorOps &ops) noexcept;
     ~MaskCompositor() noexcept;
 
     MaskCompositor(const MaskCompositor &) = delete;
@@ -125,68 +58,66 @@ class MaskCompositor final
     /// background. The blur grows with the distance from it in mask space.
     void setBlurFocusPoint(float value) noexcept;
 
-    /// Refines the probability mask (a texture of any size, the probability in red), and blurs
-    /// image of width x height when blur is enabled, into textures of the compositor. Call it every
-    /// frame before draw(), while the caller's render state is saved: it changes the render target,
-    /// projection, viewport and blend state.
-    /// @throws std::runtime_error when a texture cannot be created.
-    void prepare(gs_texture_t *image, gs_texture_t *probability, std::uint32_t width, std::uint32_t height);
+    /// Refines the probability mask (an image of any size, the probability in red), and blurs
+    /// frame when blur is enabled, into images of the compositor. Call it every frame before
+    /// draw(). With MaskCompositorOpsEffect, call it while the caller's render state is saved: it
+    /// changes the render target, projection, viewport and blend state.
+    /// @throws std::runtime_error when an image cannot be created.
+    void prepare(const Image &frame, const Image &probability);
 
-    /// Draws the composited frame of width x height, with the mask of the latest prepare(), to the
-    /// current render target with the current projection and blend state. Draws in linear space, as
-    /// OBS draws an sRGB-aware filter: the frame is sampled through sRGB decoding and written with
-    /// framebuffer sRGB, so its alpha divides and blends there.
-    void draw(gs_texture_t *image, std::uint32_t width, std::uint32_t height) noexcept;
+    /// Draws the composited frame, with the mask of the latest prepare(), to the output of the
+    /// backend, in straight alpha. The frame is decoded from sRGB, so its alpha divides and the
+    /// output blends in linear space, as OBS draws an sRGB-aware filter. frame is the one given to
+    /// the latest prepare().
+    void draw(const Image &frame) noexcept;
 
-    /// The refined mask of the latest prepare(): the share of the foreground in R8, at the size of
-    /// the probability mask. For tests and diagnostics.
-    auto refinedMask() const noexcept -> gs_texture_t *
+    /// The refined mask of the latest prepare(): the share of the foreground in one channel of 8
+    /// bits, at the size of the probability mask, or null before the first. For tests and
+    /// diagnostics.
+    [[nodiscard]] auto refinedMask() const noexcept -> const Image *
     {
         return refinedMask_.get();
     }
 
   private:
-    struct TextureDeleter
-    {
-        void operator()(gs_texture_t *texture) const noexcept
-        {
-            gs_texture_destroy(texture);
-        }
-    };
-    using UniqueTexture = std::unique_ptr<gs_texture_t, TextureDeleter>;
-
     /// One level of the blur pyramid: the downsampled level and the upsampled, blended level.
-    /// Level 0 stands for the frame and has no textures: the final draw blends the frame with
-    /// level 1 or the stop level.
+    /// Level 0 stands for the frame and has no images: the final draw blends the frame with
+    /// level kBlurStopLevel.
     struct BlurLevel
     {
-        UniqueTexture down;
-        UniqueTexture up;
+        std::unique_ptr<Image> down;
+        std::unique_ptr<Image> up;
         std::uint32_t width = 0;
         std::uint32_t height = 0;
     };
 
-    void ensureMaskTextures(std::uint32_t width, std::uint32_t height);
+    void ensureRefinedMask(std::uint32_t width, std::uint32_t height);
     void ensurePyramid(std::uint32_t width, std::uint32_t height, std::size_t levels);
 
-    const MaskCompositorEffect &effect_;
+    MaskCompositorOps &ops_;
 
     bool blurEnabled_ = false;
     float blurStrength_ = 4.0F;
     float blurFocusPoint_ = 0.0F;
 
-    /// The share of the foreground in R8, at the size of the probability mask.
-    UniqueTexture refinedMask_;
-    std::uint32_t maskTexturesWidth_ = 0;
-    std::uint32_t maskTexturesHeight_ = 0;
+    /// The share of the foreground, at the size of the probability mask.
+    std::unique_ptr<Image> refinedMask_;
 
     /// The blur pyramid, from level 0 (the frame size) down to the deepest level created so far.
     std::vector<BlurLevel> pyramid_;
-    /// The blurred frame of the latest prepare(), or null when draw() removes the background.
-    gs_texture_t *blurredFrame_ = nullptr;
-    /// Whether blurredFrame_ is pyramid level kBlurStopLevel, which draw() blends the frame with, rather
-    /// than the frame itself.
-    bool blurredIsLevel_ = false;
+    /// What draw() draws: the background removed, the frame as it is for a blur of strength 0, or
+    /// the frame blended with pyramid level kBlurStopLevel.
+    enum class Draw
+    {
+        kRemoveBackground,
+        kFrame,
+        kBlurred,
+    };
+    Draw draw_ = Draw::kRemoveBackground;
+    /// The level the upsampling of the latest prepare() stopped at, for Draw::kBlurred: the
+    /// upsampled image of level kBlurStopLevel, or its downsampled one when no level below it was
+    /// needed.
+    const Image *blurred_ = nullptr;
 };
 
 } // namespace BackgroundRemoval

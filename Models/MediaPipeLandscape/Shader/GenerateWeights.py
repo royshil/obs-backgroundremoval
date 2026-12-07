@@ -8,7 +8,7 @@ Only the weights and biases are generated, into kLayerWeights, placed by the
 name of each layer. The network itself is written by hand: the names, operators and
 shapes of the layers, from which their pixel shaders are built, in MPLS_LAYERS in
 src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSLayers.hpp, and how they connect in
-MPLSPipeline.cpp. The generated file compiles only if its layers are exactly
+MPLSNetwork.cpp. The generated file compiles only if its layers are exactly
 those of kLayers in MPLSLayers.hpp, with weights of their shapes.
 
 Every convolution layer gets its own RGBA16F weight texture and bias texture,

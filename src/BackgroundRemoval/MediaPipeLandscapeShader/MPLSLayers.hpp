@@ -10,11 +10,11 @@
 #include <span>
 #include <string_view>
 
-#include "MPLSLayerOp.hpp"
+#include "MPLSOps.hpp"
 
-// The network of MediaPipeLandscape: its layers and ReduceMean passes as X-macros, and the tables built
-// from them. Include it only from the .cpp files that expand them (MPLSEffect.cpp, MPLSPipeline.cpp and
-// the generated weights), so that the macros do not reach the includers of MPLSPipeline.hpp.
+// The network of MediaPipeLandscape: its layers, its ReduceMean passes and the gates drawn in one pass
+// as X-macros, and the tables built from them. Include it only from the .cpp files that expand them (MPLSNetwork.cpp,
+// MPLSOpsEffect.cpp and the generated weights), so that the macros do not reach the includers of MPLSPipeline.hpp.
 
 namespace BackgroundRemoval::MPLSDetail::MPLSLayers
 {
@@ -31,12 +31,26 @@ enum class MeanKind
     MeanAddB,
 };
 
+/// How a ReduceMean pass is drawn: in one pass that sums each slice, or in two, the sums of the
+/// texel columns and then their means per slice.
+enum class MeanPasses
+{
+    OnePass,
+    TwoPasses,
+};
+
+/// The most texels per slice that a ReduceMean is summed over in one pass. Each fragment of that pass
+/// reads a whole slice in series, so past this the pass costs more than the second pass it saves.
+inline constexpr std::uint32_t kOnePassMeanTexels = 144;
+
 /// A layer of the network, as MPLS_LAYERS lists it. The name is also the name of the layer's technique in
-/// MPLSEffect.cpp.
+/// MPLSOpsEffect.cpp.
 struct LayerSpec
 {
     std::string_view name;
     LayerOp op;
+    /// The name of the HLSL function of the activation, as relu.
+    std::string_view activation;
     std::uint32_t inputChannels;
     std::uint32_t outputChannels;
     std::uint32_t kernelSize;
@@ -54,7 +68,7 @@ struct LayerSpec
 /// The layers of the network, in the order of the model, as an X-macro: MPLS_LAYERS(X) expands
 /// X(name, op, activation, inputChannels, outputChannels, kernelSize, stride, padBegin, inputWidth,
 /// inputHeight, width, height) once per layer. This is the one place that gives a layer: kLayers below
-/// is built from it, and MPLSEffect.cpp builds the pixel shader of each layer from it, which must be a
+/// is built from it, and MPLSOpsEffect.cpp builds the pixel shader of each layer from it, which must be a
 /// string literal and so can only be written by the preprocessor. The operator is a LayerOp, and the
 /// activation the HLSL function applied to its output: identity, relu, hardSwish or sigmoid. padBegin
 /// is the padding before the first column and row, read by the depthwise operators only.
@@ -118,23 +132,44 @@ struct LayerSpec
 // clang-format on
 
 /// The ReduceMean passes of the network, as an X-macro: MPLS_MEANS(X) expands X(kind, width, height,
-/// slices) once per pass, over A of width x height x slices for kind Mean, and over A + B of that shape
-/// for kind MeanAddB. MPLSEffect.cpp builds the techniques of the passes from it, and MPLSPipeline.cpp
-/// looks them up by MPLS_MEAN_TECHNIQUE.
+/// slices, passes) once per pass, over A of width x height x slices for kind Mean, and over A + B of that
+/// shape for kind MeanAddB, drawn as passes, a MeanPasses: OnePass exactly when a slice has at most
+/// kOnePassMeanTexels texels, which kMeanShapes checks. MPLSOpsEffect.cpp builds the techniques of the passes
+/// from it, and looks them up by MPLS_MEAN_TECHNIQUE.
 // clang-format off
 #define MPLS_MEANS(X) \
-    X(Mean, 64, 36, 4) \
-    X(Mean, 16, 9, 24) \
-    X(Mean, 16, 9, 32) \
-    X(Mean, 16, 9, 8) \
-    X(MeanAddB, 32, 18, 6) \
-    X(MeanAddB, 64, 36, 4) \
-    X(MeanAddB, 128, 72, 4)
+    X(Mean, 64, 36, 4, TwoPasses) \
+    X(Mean, 16, 9, 24, OnePass) \
+    X(Mean, 16, 9, 32, OnePass) \
+    X(Mean, 16, 9, 8, OnePass) \
+    X(MeanAddB, 32, 18, 6, TwoPasses) \
+    X(MeanAddB, 64, 36, 4, TwoPasses) \
+    X(MeanAddB, 128, 72, 4, TwoPasses)
 // clang-format on
 
-/// The name of the technique of a step of a ReduceMean pass, ColumnSum or RowMean, as a string literal:
-/// Mean_64x36x4_ColumnSum.
+/// The name of the technique of a step of a ReduceMean pass, as a string literal: Mean_64x36x4_ColumnSum.
+/// The step is Mean for a pass drawn in one, and ColumnSum then RowMean for one drawn in two.
 #define MPLS_MEAN_TECHNIQUE(kind, width, height, slices, step) #kind "_" #width "x" #height "x" #slices "_" #step
+
+/// The channel gates whose two 1x1 layers, reduce with Relu and then expand with Sigmoid, are drawn in
+/// one pass on the means, as an X-macro: MPLS_GATE_MLPS(X) expands X(reduce, expand, slices,
+/// hiddenSlices, outputSlices) once per gate, where the means have slices, reduce writes hiddenSlices and
+/// expand writes outputSlices. Each fragment of that pass evaluates all of reduce, so the gates whose
+/// means have 32 slices, block1 and block2, are drawn a layer per pass. kGateMlps checks the list
+/// against kLayers. MPLSOpsEffect.cpp builds the techniques from it, named by MPLS_GATE_MLP_TECHNIQUE.
+// clang-format off
+#define MPLS_GATE_MLPS(X) \
+    X(conv3_1, conv3_2, 4, 2, 4) \
+    X(sub_block1_conv1, sub_block1_conv2, 24, 6, 24) \
+    X(block3_sub_block_conv1, block3_sub_block_conv2, 24, 6, 24) \
+    X(block4_sub_block_conv1, block4_sub_block_conv2, 24, 6, 24) \
+    X(final_block1_conv2, final_block1_conv3, 6, 6, 6) \
+    X(final_block2_conv2, final_block2_conv3, 4, 4, 4) \
+    X(final_block3_conv2, final_block3_conv3, 4, 4, 4)
+// clang-format on
+
+/// The name of the technique of a gate of MPLS_GATE_MLPS, as a string literal: GateMlp_conv3_2.
+#define MPLS_GATE_MLP_TECHNIQUE(expand) "GateMlp_" #expand
 
 namespace BackgroundRemoval::MPLSDetail::MPLSLayers
 {
@@ -188,15 +223,15 @@ consteval auto checkedLayers(const std::array<LayerSpec, N> &layers) -> std::arr
 
 #define MPLS_LAYER_SPEC(name, op, activation, inputChannels, outputChannels, kernelSize, stride, padBegin, inputWidth, \
                         inputHeight, width, height)                                                                    \
-    LayerSpec{#name,  LayerOp::op, inputChannels, outputChannels, kernelSize,                                          \
-              stride, inputWidth,  inputHeight,   width,          height},
+    LayerSpec{#name,  LayerOp::op, #activation, inputChannels, outputChannels, kernelSize,                             \
+              stride, inputWidth,  inputHeight, width,         height},
 
 /// The layers of the network, in the order of the model.
 inline constexpr auto kLayers = checkedLayers(std::to_array<LayerSpec>({MPLS_LAYERS(MPLS_LAYER_SPEC)}));
 
 #undef MPLS_LAYER_SPEC
 
-/// The name of a layer as a template argument, as in kLayer<"conv1"> in MPLSPipeline.cpp.
+/// The name of a layer as a template argument, as in kLayer<"conv1"> in MPLSNetwork.cpp.
 template <std::size_t N> struct LayerName
 {
     // An array of N, so that a string literal converts to it.
@@ -229,6 +264,81 @@ consteval auto layerIndex(std::string_view name) -> std::size_t
     }
     throw "No such MediaPipeLandscape layer";
 }
+
+/// The shape of a ReduceMean pass as MPLS_MEANS lists it, and the passes it is drawn in.
+struct MeanShape
+{
+    MeanKind kind;
+    std::uint32_t width;
+    std::uint32_t height;
+    std::uint32_t slices;
+    MeanPasses passes;
+};
+
+/// Returns the ReduceMean passes, after checking at compile time that each is drawn in one pass exactly when a slice
+/// has at most kOnePassMeanTexels texels.
+template <std::size_t N>
+consteval auto checkedMeanShapes(const std::array<MeanShape, N> &means) -> std::array<MeanShape, N>
+{
+    for (const MeanShape &mean : means)
+    {
+        if ((mean.passes == MeanPasses::OnePass) != (mean.width * mean.height <= kOnePassMeanTexels))
+        {
+            throw "A MediaPipeLandscape ReduceMean is drawn in another number of passes than its size calls for";
+        }
+    }
+    return means;
+}
+
+#define MPLS_MEAN_SHAPE(kind, width, height, slices, passes)                                                           \
+    MeanShape{MeanKind::kind, width, height, slices, MeanPasses::passes},
+
+/// The shapes of the ReduceMean passes, as MPLS_MEANS lists them.
+inline constexpr auto kMeanShapes = checkedMeanShapes(std::to_array<MeanShape>({MPLS_MEANS(MPLS_MEAN_SHAPE)}));
+
+#undef MPLS_MEAN_SHAPE
+
+/// A gate of MPLS_GATE_MLPS: the indices of its layers in kLayers and the slices of the means.
+struct GateMlpSpec
+{
+    std::size_t reduce;
+    std::size_t expand;
+    std::uint32_t slices;
+    std::uint32_t hiddenSlices;
+    std::uint32_t outputSlices;
+};
+
+/// Returns the gates, after checking at compile time that reduce and expand are 1x1 layers on 1x1 tensors of the
+/// listed slices, reduce with Relu and expand with Sigmoid, and that expand reads reduce.
+template <std::size_t N>
+consteval auto checkedGateMlps(const std::array<GateMlpSpec, N> &gates) -> std::array<GateMlpSpec, N>
+{
+    for (const GateMlpSpec &gate : gates)
+    {
+        const LayerSpec &reduce = kLayers[gate.reduce];
+        const LayerSpec &expand = kLayers[gate.expand];
+        const auto isGateLayer = [](const LayerSpec &layer) {
+            return layer.op == LayerOp::Conv1x1 && layer.inputWidth == 1 && layer.inputHeight == 1 &&
+                   layer.width == 1 && layer.height == 1;
+        };
+        if (!isGateLayer(reduce) || !isGateLayer(expand) || reduce.activation != "relu" ||
+            expand.activation != "sigmoid" || gate.expand != gate.reduce + 1 ||
+            slicesOf(reduce.inputChannels) != gate.slices || slicesOf(reduce.outputChannels) != gate.hiddenSlices ||
+            slicesOf(expand.inputChannels) != gate.hiddenSlices || slicesOf(expand.outputChannels) != gate.outputSlices)
+        {
+            throw "A MediaPipeLandscape gate of MPLS_GATE_MLPS does not fit its layers";
+        }
+    }
+    return gates;
+}
+
+#define MPLS_GATE_MLP_SPEC(reduce, expand, slices, hiddenSlices, outputSlices)                                         \
+    GateMlpSpec{layerIndex(#reduce), layerIndex(#expand), slices, hiddenSlices, outputSlices},
+
+/// The gates whose layers are drawn in one pass, as MPLS_GATE_MLPS lists them.
+inline constexpr auto kGateMlps = checkedGateMlps(std::to_array<GateMlpSpec>({MPLS_GATE_MLPS(MPLS_GATE_MLP_SPEC)}));
+
+#undef MPLS_GATE_MLP_SPEC
 
 /// The shapes of the weight and bias textures of a layer, in texels; see
 /// Models/MediaPipeLandscape/Shader/GenerateWeights.py for the layouts.

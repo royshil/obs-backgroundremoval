@@ -16,9 +16,9 @@ Conversion code: Copyright 2026 Kaito Udagawa; Apache-2.0.
 ## Foundation
 
 The network is written by hand as OBS pixel shaders in
-`src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSEffect.cpp`, one fixed-shape
+`src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.cpp`, one fixed-shape
 technique per layer, and wired pass by pass in
-`src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.cpp`.
+`src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.cpp`.
 `GenerateWeights.py` only packs the weights of each layer, exact in IEEE half, into its own
 RGBA16F weight and bias textures and writes
 `src/BackgroundRemoval/MediaPipeLandscapeShader/generated/MPLSWeights.generated.cpp`,
