@@ -30,6 +30,7 @@
 - [SP-00019: The latest version is checked, never installed](SP-00019_latest-version-check.md)
 - [SP-00020: Exception handling](SP-00020_exception-handling.md)
 - [SP-00021: Strings are fixed at compile time](SP-00021_strings-fixed-at-compile-time.md)
+- [SP-00022: Inference gate](SP-00022_inference-gate.md)
 
 ## Plugin unit test cases
 
