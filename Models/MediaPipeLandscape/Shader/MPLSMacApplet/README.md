@@ -20,15 +20,15 @@ The backends draw the passes as the OpenGL renderer of OBS Studio draws those of
 cost of a change to the passes here stands for its cost in the plugin. They run on an OpenGL 4.1 core context of their
 own (`OpenGLContext`), the profile OBS runs on macOS, with no window.
 
-`MPLSOpsOpenGL` generates one GLSL program per layer, per step of a ReduceMean pass and per gate drawn in one pass,
-ported one to one from the pixel shaders and generated from the same X-macros with every shape a literal, reading texels
-with `texelFetch()` as libobs-opengl translates `Load()`; each pass draws a sprite over its target, bound to a
-framebuffer of its own. The input is in 8 bits per channel, the tensors in RGBA32F textures, the weights in RGBA16F
-textures read texel by texel, and the output in an R8 texture. It computes the same sums in the same order.
-`MaskCompositorOpsOpenGL` draws one fragment per texel at its centre, samples bilinearly with clamped addressing, and
-keeps colour in `GL_SRGB8_ALPHA8` textures, which the passes of the blur read and write as they are stored and the draws
-read decoded and blend into by the source alpha in linear space, with `GL_EXT_texture_sRGB_decode` and
-`GL_FRAMEBUFFER_SRGB`, as libobs-opengl draws an sRGB-aware filter.
+`MPLSOpsOpenGL` generates one GLSL program per layer, per step of a ReduceMean pass and per gate drawn in one pass, from
+`MPLSCodeGLSL.hpp`, ported one to one from the pixel shaders of `MPLSCodeHLSL.hpp` and generated from the same X-macros
+with every shape a literal, reading texels with `texelFetch()` as libobs-opengl translates `Load()`; each pass draws a
+sprite over its target, bound to a framebuffer of its own. The input is in 8 bits per channel, the tensors in RGBA32F
+textures, the weights in RGBA16F textures read texel by texel, and the output in an R8 texture. It computes the same
+sums in the same order. `MaskCompositorOpsOpenGL` draws one fragment per texel at its centre, samples bilinearly with
+clamped addressing, and keeps colour in `GL_SRGB8_ALPHA8` textures, which the passes of the blur read and write as they
+are stored and the draws read decoded and blend into by the source alpha in linear space, with
+`GL_EXT_texture_sRGB_decode` and `GL_FRAMEBUFFER_SRGB`, as libobs-opengl draws an sRGB-aware filter.
 
 - `MPLSMacApplet.app`, an AppKit app, evaluates the network on the frames of a camera and draws them with the
   compositor, the background removed or blurred, as the plugin draws its output. Each frame is shrunk to the input of
