@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 //
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 // A small inference test of MediaPipe Selfie Segmenter (landscape) on MPLSOpsOpenGL: evaluates the network on an
 // image, writes the foreground probability as a PGM, compares it with a reference probability, as SP-03003.2 compares
@@ -34,9 +34,10 @@ namespace
 {
 
 constexpr const char *kUsage =
-    "Usage: MPLSOpenGLCheck <image> [--reference <pgm>] [--output <pgm>] [--repeat <count>]\n"
+    "Usage: MPLSOpenGLCheck <ppm> [--reference <pgm>] [--output <pgm>] [--repeat <count>]\n"
     "\n"
-    "Evaluates MediaPipe Selfie Segmenter (landscape) on <image> with the OpenGL backend.\n"
+    "Evaluates MediaPipe Selfie Segmenter (landscape) with the OpenGL backend on <ppm>, an 8-bit binary PPM\n"
+    "of 256x144, such as tests/data/portrait-umireon-256x144.ppm.\n"
     "  --reference <pgm>  compare the probability with a reference, such as\n"
     "                     tests/data/portrait-umireon-256x144.probability.pgm\n"
     "  --output <pgm>     write the probability, 8 bits per pixel\n"
@@ -59,7 +60,7 @@ auto median(std::vector<double> values) -> double
 
 auto run(const MPLSCheck::Options &options) -> int
 {
-    const std::vector<std::uint8_t> rgba = MPLSCheck::loadRGBA(options.image);
+    const std::vector<std::uint8_t> rgba = MPLSCheck::readPPM(options.image);
 
     const OpenGLContext context;
     std::printf("%s\n", OpenGLContext::description().c_str());

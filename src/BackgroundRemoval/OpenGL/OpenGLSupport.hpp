@@ -6,7 +6,7 @@
 
 // What the OpenGL backends of MPLSNetwork and MaskCompositor (MPLSOpsOpenGL and MaskCompositorOpsOpenGL) need of
 // OpenGL besides a current context: the declarations of OpenGL 4.1 core and two checks. Making a context is left to the
-// tool that runs them, such as MPLSMacApplet. The plugin does not build them.
+// tool that runs them, such as MPLSApplet. The plugin does not build them.
 
 #if defined(__APPLE__)
 #define GL_SILENCE_DEPRECATION 1

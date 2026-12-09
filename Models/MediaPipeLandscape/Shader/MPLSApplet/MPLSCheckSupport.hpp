@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 //
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -30,11 +30,10 @@ struct UsageError
 /// @throws UsageError when it is wrong.
 auto parseOptions(int argc, char **argv) -> Options;
 
-/// Draws the image at the model's size as RGBA of 8 bits in sRGB. An image of another size is resampled by Core
-/// Graphics, not as the plugin scales the target, so only an image of the model's size gives the input the plugin
-/// gives the network.
-/// @throws std::runtime_error when it cannot be read.
-auto loadRGBA(const std::string &path) -> std::vector<std::uint8_t>;
+/// Reads an 8-bit binary PPM of the model's size, in sRGB, as RGBA of 8 bits, opaque: the input the plugin gives the
+/// network for a target of the model's size.
+/// @throws std::runtime_error when it cannot be read or is not one.
+auto readPPM(const std::string &path) -> std::vector<std::uint8_t>;
 
 /// Reads an 8-bit binary PGM of the model's size.
 /// @throws std::runtime_error when it cannot be read or is not one.

@@ -15,7 +15,7 @@ namespace BackgroundRemoval
 {
 
 /// The passes of MaskCompositor on OpenGL 4.1 core, for tools that run the compositor outside OBS, such as
-/// MPLSMacApplet. It is kept beside MaskCompositorOpsEffect, whose passes it ports, so that a change to those passes
+/// MPLSApplet. It is kept beside MaskCompositorOpsEffect, whose passes it ports, so that a change to those passes
 /// meets it; the plugin does not build it.
 ///
 /// It draws the passes as the OpenGL renderer of OBS Studio draws those of MaskCompositorOpsEffect, without the rest

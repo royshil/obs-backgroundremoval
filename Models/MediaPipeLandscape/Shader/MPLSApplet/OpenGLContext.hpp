@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 //
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -14,8 +14,9 @@ namespace BackgroundRemoval
 {
 
 /// An offscreen OpenGL 4.1 core context on the default GPU, made current on the thread that creates it, for the
-/// OpenGL backends of MPLSMacApplet. They draw into framebuffers of their own and need no drawable. The OpenGL
-/// renderer of OBS Studio on macOS runs on a context of the same profile.
+/// OpenGL backends in the checks of MPLSApplet. They draw into framebuffers of their own and need no drawable. The
+/// OpenGL renderer of OBS Studio on macOS runs on a context of the same profile. It is made with CGL
+/// (OpenGLContext+CGL.cpp).
 class OpenGLContext final
 {
   public:
