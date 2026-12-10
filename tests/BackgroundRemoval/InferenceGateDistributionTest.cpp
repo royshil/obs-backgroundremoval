@@ -2,12 +2,13 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Runs the checks of section 16.3 of SP-00022: the rule of SP-00022 and its recommended mutations of section
-// 16.1, in the closed loop of section 9.5, on inputs drawn from the distributions stated there, counting the inferences
-// per second. It checks that the required mutations that the domain makes systematic keep the mask on frames for which
-// the rule, on the same history, requests the network. It then runs InferenceGate on the same distributions, laid out
-// on its own blocks, and checks that it makes the decisions of the rule on every frame. The frames are synthetic, with
-// no GPU.
+// SP-01026: Inference gate rule, scenarios 7 to 9, the checks of section 16.3 of SP-00022. InferenceGate of the plugin
+// runs on inputs drawn from the distributions stated there, laid out on its own blocks, and makes the decisions of the
+// rule, written here again from SP-00022, on every frame. The rule and its mutations of section 16.1 run in the closed
+// loop of section 9.5 on the same distributions, counting the inferences per second, to show that the comparison tells
+// them apart. The frames are synthetic, with no GPU.
+
+#include <doctest.h>
 
 #include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
 
@@ -16,7 +17,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <deque>
 #include <numbers>
 #include <random>
@@ -27,14 +27,6 @@ using BackgroundRemoval::InferenceGate;
 
 namespace
 {
-
-int failures = 0;
-
-void expect(bool condition, const std::string &what)
-{
-    std::printf("%s %s\n", condition ? "ok  " : "FAIL", what.c_str());
-    failures += condition ? 0 : 1;
-}
 
 enum class Mutation
 {
@@ -349,59 +341,64 @@ auto disagreements(Input input, unsigned seed) -> int
     return differing;
 }
 
+constexpr unsigned kSeed = 1;
+constexpr std::size_t kRuleBlocks = 8;
+constexpr std::size_t kRuleSide = 8;
+
 } // namespace
 
-auto main() -> int
+// MARK: SP-01026 Inference gate rule
+
+TEST_CASE("SP-01026.7 The gate makes the decisions of the rule on the inputs of SP-00022")
 {
-    constexpr unsigned kSeed = 1;
-    constexpr std::size_t kBlocks = 8;
-    constexpr std::size_t kSide = 8;
-    std::printf("Inferences per second, K = %zu blocks of %zu pixels, F = %.0f, W = 2 s, T = %.0f, %.0f s\n", kBlocks,
-                kSide * kSide, kFrameRate, kTolerance, kSeconds);
-    std::printf("%-20s", "Input");
-    for (const Mutation mutation : kRecommended)
+    for (const Input input : kInputs)
     {
-        std::printf("%16s", name(mutation));
+        const int differing = disagreements(input, kSeed);
+        CHECK_MESSAGE(differing == 0, name(input) << ": " << differing << " frames differ");
     }
-    std::printf("\n");
+}
+
+TEST_CASE("SP-01026.8 The rule keeps the mask on still noise")
+{
+    for (const Input input : kInputs)
+    {
+        if (input == Input::RepeatsInMotion)
+        {
+            continue;
+        }
+        const std::vector<Frame> frames = draw(input, kRuleBlocks, kRuleSide * kRuleSide, kRuleSide, kSeed);
+        const double rate = inferencesPerSecond(
+            frames, Rule(kRuleBlocks, kRuleSide * kRuleSide, kTolerance, kWindowFrames, Mutation::None));
+        CHECK_MESSAGE(rate <= 0.1, name(input) << ": " << rate << " inferences per second");
+    }
+}
+
+TEST_CASE("SP-01026.9 The mutations of SP-00022 depart from the rule")
+{
     std::array<double, kRecommended.size()> largestRatio{};
     for (const Input input : kInputs)
     {
-        const std::vector<Frame> frames = draw(input, kBlocks, kSide * kSide, kSide, kSeed);
-        std::printf("%-20s", name(input));
+        const std::vector<Frame> frames = draw(input, kRuleBlocks, kRuleSide * kRuleSide, kRuleSide, kSeed);
         double rule = 0.0;
         for (std::size_t index = 0; index < kRecommended.size(); ++index)
         {
             const double rate = inferencesPerSecond(
-                frames, Rule(kBlocks, kSide * kSide, kTolerance, kWindowFrames, kRecommended[index]));
+                frames, Rule(kRuleBlocks, kRuleSide * kRuleSide, kTolerance, kWindowFrames, kRecommended[index]));
             rule = index == 0 ? rate : rule;
             largestRatio[index] = std::max(largestRatio[index], rate / rule);
-            std::printf("%16.2f", rate);
-        }
-        std::printf("\n");
-        if (input != Input::RepeatsInMotion)
-        {
-            expect(rule <= 0.1, std::string("the rule keeps the mask on still noise: ") + name(input));
         }
     }
     for (std::size_t index = 1; index < kRecommended.size(); ++index)
     {
-        expect(largestRatio[index] >= 2.0,
-               std::string("at least twice the rate of the rule on some input: ") + name(kRecommended[index]));
+        CHECK_MESSAGE(largestRatio[index] >= 2.0, name(kRecommended[index]) << ": at most " << largestRatio[index]
+                                                                            << " times the rate of the rule");
     }
-    const std::vector<Frame> motion = draw(Input::RepeatsInMotion, kBlocks, kSide * kSide, kSide, kSeed);
+    const std::vector<Frame> motion =
+        draw(Input::RepeatsInMotion, kRuleBlocks, kRuleSide * kRuleSide, kRuleSide, kSeed);
     for (const Mutation mutation : kSystematic)
     {
-        const int missed = missedRequests(motion, kBlocks, kSide * kSide, mutation);
-        expect(missed > 0, std::string("keeps the mask where the rule requests, on repeats in motion: ") +
-                               name(mutation) + ", " + std::to_string(missed) + " frames");
+        const int missed = missedRequests(motion, kRuleBlocks, kRuleSide * kRuleSide, mutation);
+        CHECK_MESSAGE(missed > 0, name(mutation) << ": keeps the mask where the rule requests on " << missed
+                                                 << " frames of repeats in motion");
     }
-    for (const Input input : kInputs)
-    {
-        const int differing = disagreements(input, kSeed);
-        expect(differing == 0, std::string("InferenceGate makes the decisions of the rule: ") + name(input) + ", " +
-                                   std::to_string(differing) + " frames differ");
-    }
-    std::printf("%d failed\n", failures);
-    return failures == 0 ? 0 : 1;
 }

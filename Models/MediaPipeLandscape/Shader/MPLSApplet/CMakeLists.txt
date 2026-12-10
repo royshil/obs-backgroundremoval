@@ -72,17 +72,12 @@ else()
     list(APPEND TARGETS MPLSOpenGL MPLSOpenGLCheck)
 endif()
 
-# The checks of the inference gate, which need no GPU:
-# - InferenceGateCheck runs the inference gate over a recording of model inputs.
-# - InferenceGateRuleCheck checks that the inference gate keeps its rule in the closed loop, on synthetic model inputs.
-# - InferenceGateDistributionCheck runs the rule and its recommended mutations on inputs drawn from the distributions
-#   of section 16.3 of SP-00022, and checks that the inference gate decides as the rule does.
-foreach(check IN ITEMS InferenceGateCheck InferenceGateRuleCheck InferenceGateDistributionCheck)
-    add_executable(${check} ${check}.cpp)
-    # InferenceGate.hpp is the gate of the plugin.
-    target_include_directories(${check} PRIVATE "${PLUGIN_SOURCE_DIR}")
-    list(APPEND TARGETS ${check})
-endforeach()
+# InferenceGateCheck runs the inference gate over a recording of model inputs, with no GPU. The tests of the gate itself
+# are those of the plugin, SP-01026.
+add_executable(InferenceGateCheck InferenceGateCheck.cpp)
+# InferenceGate.hpp is the gate of the plugin.
+target_include_directories(InferenceGateCheck PRIVATE "${PLUGIN_SOURCE_DIR}")
+list(APPEND TARGETS InferenceGateCheck)
 
 # MPLSApplet: an SDL3 app that evaluates the network on the frames of a camera and draws them with the compositor.
 find_package(SDL3 3.4 CONFIG)

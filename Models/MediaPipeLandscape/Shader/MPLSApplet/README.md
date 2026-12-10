@@ -67,16 +67,10 @@ The app and the commands:
   the network is given as it is, as the plugin gives it a target of that size.
 - `InferenceGateCheck` runs the inference gate over a recording of model inputs and reports what it decided frame by
   frame. It runs no network and needs no GPU.
-- `InferenceGateRuleCheck` checks that the gate reproduces the test vectors of section 16.2 of SP-00022, and on
-  synthetic model inputs that it keeps its rule in the closed loop: that no frame keeps the mask after one that
-  exceeded the tolerance, that a motion runs the network on every frame until it stops and a drift on one frame at a
-  time, that a floor follows a change of the noise after its window at any frame rate, and that identical frames add
-  nothing to the floors.
-- `InferenceGateDistributionCheck` runs the rule of SP-00022 and its recommended mutations on inputs drawn from the
-  distributions of its section 16.3, prints the inferences per second of each, and checks that the gate decides as the
-  rule does on every frame of those inputs.
 
-`MPLSOpenGLCheck` is built on macOS and Linux, `MPLSD3D11Check` on Windows, and the commands of the gate and the app on
+The gate itself is tested with the plugin, by SP-01026 against SP-00022 and by SP-01025 in the pipeline.
+
+`MPLSOpenGLCheck` is built on macOS and Linux, `MPLSD3D11Check` on Windows, and `InferenceGateCheck` and the app on
 all three.
 
 ## Building

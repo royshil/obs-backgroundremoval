@@ -108,8 +108,9 @@ decision made from frame N applies to frame N + 1.
 
 ## Verified by
 
-- `InferenceGateRuleCheck` of MPLSApplet checks the rule of SP-00022 against its test vectors,
-  with the profile of requirements 2 to 4, on the same `InferenceGate.hpp` as the pipeline.
+- SP-01026: Inference gate rule, for requirements 1 to 4: the `InferenceGate` of the pipeline
+  against the test vectors and the checks of SP-00022 section 16, with the image, the blocks and
+  the arithmetic of this profile.
 - SP-01024: Once per video frame, whose frames processed include the frames held by the gate.
 - SP-01025: Inference gate, for requirements 5, 6 and 8: a still source held after its first frame,
   a held frame drawn as the frame that ran the network, the ends of a stream, and the mapping of
