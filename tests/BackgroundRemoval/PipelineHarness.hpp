@@ -18,6 +18,7 @@
 #include <graphics/graphics.h>
 #include <graphics/vec4.h>
 
+#include <BackgroundRemoval/IRenderingPipeline.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
 
 #include "ObsHarness.hpp"
@@ -26,15 +27,20 @@ namespace ObsHarness
 {
 
 /// A MediaPipe pipeline for the image source of the scene, created and destroyed in the graphics
-/// context. The pipeline renders the target of the filter it is given; a Color Correction filter
-/// with default settings serves only as that handle and is not rendered.
+/// context. The pipeline renders the target of the filter at handleIndex; that filter serves only as
+/// the handle and is not rendered, while the filters below it are.
 class PipelineHarness final
 {
   public:
-    explicit PipelineHarness(const Scene &scene) : width_(scene.width()), height_(scene.height())
+    explicit PipelineHarness(const Scene &scene, std::size_t handleIndex = 0)
+        : width_(scene.width()), height_(scene.height())
     {
+        // The default the filter gives v2_InferenceBudget, so that the gate runs as users get it.
+        obs_data_set_default_double(settings_, BackgroundRemoval::kInferenceBudgetKey,
+                                    BackgroundRemoval::MPLSPipeline::kDefaultInferenceBudget);
         obs_enter_graphics();
-        pipeline_ = std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, scene.filter(0), width_, height_);
+        pipeline_ =
+            std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, scene.filter(handleIndex), width_, height_);
         obs_leave_graphics();
     }
 
@@ -113,7 +119,8 @@ class PipelineHarness final
     }
 
   private:
-    /// Empty settings turn the blur off. The pipeline borrows them, so they outlive it.
+    /// Settings with no blur and the default inference budget. The pipeline borrows them, so they
+    /// outlive it.
     obs_data_t *const settings_ = obs_data_create();
     const std::uint32_t width_;
     const std::uint32_t height_;
