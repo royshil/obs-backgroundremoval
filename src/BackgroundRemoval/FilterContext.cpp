@@ -266,7 +266,10 @@ obs_properties_t *getProperties(void *) noexcept
     const char *const versionNotice = cmp < 0    ? tr(tVersionNoticeNewVersion{})
                                       : cmp >= 0 ? tr(tVersionNoticeUpToDate{})
                                                  : tr(tVersionNotice{});
-    obs_properties_add_text(p, "v2_VersionNotice", versionNotice, OBS_TEXT_INFO);
+    obs_property_t *const versionNoticeProperty =
+        obs_properties_add_text(p, "v2_VersionNotice", versionNotice, OBS_TEXT_INFO);
+    // OBS Studio leaves extra space around a wrapped info label, and the notice fits on one line.
+    obs_property_text_set_info_word_wrap(versionNoticeProperty, false);
 
     // MARK: - General Properties
 
