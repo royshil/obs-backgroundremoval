@@ -171,7 +171,7 @@ parameters, the decision, and the difference, the deviation from s and the floor
 The app uses the gate of [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md) in the closed loop that the
 background removal filter of OBS Studio runs it in. This is the profile of the app (section 11 of SP-00022); the
 filter's own profile is [SP-00023](../../../../docs/specs/SP-00023_inference-gate-in-the-mediapipe-pipeline.md), which
-takes $T$ from the inference budget and fixes $W$ at 2 s.
+takes $T$ from the load budget and fixes $W$ at 2 s.
 
 1. **Image.** The model input of the filter, 256 x 144 pixels of 8-bit BGRA as the plugin stores it, after the frame
    is shrunk as the plugin shrinks its target. $Y = 0.2126 R + 0.7152 G + 0.0722 B$ of the stored values, the Rec. 709

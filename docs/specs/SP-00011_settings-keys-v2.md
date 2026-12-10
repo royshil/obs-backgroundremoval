@@ -45,7 +45,7 @@ no migration.
     | `v2_BlurBg_Factor`       | double |       4 | 0 to 20, in steps of 0.1                         | SP-00004     |
     | `v2_BlurBg_FocusRatio`   | int    |    -100 | -100 to 100, as a percentage                     | SP-00004     |
     | `v2_BackgroundImagePath` | string |   empty | The path of an image file                        | SP-00010     |
-    | `v2_InferenceBudget`     | double |     0.5 | 0 to 1, in steps of 0.05                         | SP-00023     |
+    | `v2_LoadBudget`          | double |     0.5 | 0 to 1, in steps of 0.05                         | SP-00023     |
 
 3. The filter reads its settings when it is created and in `update`, and never writes them. A value
    it does not know, such as a pipeline ID that no pipeline has, stays in the scene as it is, and

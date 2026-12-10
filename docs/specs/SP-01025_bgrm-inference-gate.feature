@@ -13,7 +13,7 @@ Feature: Inference gate
     And a 1280 x 720 image source of the portrait test image, whose frames are all alike
     And the source is shown in the program output, so it is active and showing
     And two Color Correction filters on the source, the first with default settings
-    And a MediaPipe pipeline is created for the target of the second filter at 1280 x 720, outside any filter, with no settings but the default inference budget of 0.5
+    And a MediaPipe pipeline is created for the target of the second filter at 1280 x 720, outside any filter, with no settings but the default load budget of 0.5
     And "a frame" means that the pipeline starts a frame with a tick of 1/30 s and renders once
     And "the inferences" is the number of frames on which the pipeline ran the network
     And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
@@ -47,7 +47,7 @@ Feature: Inference gate
   @SP-01025.5
   Scenario: A new budget ends the stream
     When the pipeline renders 2 frames
-    And "v2_InferenceBudget" is set to 1 and the pipeline is updated
+    And "v2_LoadBudget" is set to 1 and the pipeline is updated
     And the pipeline renders a frame
     Then the inferences is 2
 

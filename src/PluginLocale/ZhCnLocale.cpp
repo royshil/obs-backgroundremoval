@@ -28,7 +28,7 @@ TR(tBackgroundImage, "背景图像")
 TR(tBlurBackground, "模糊背景")
 TR(tStrength, "强度")
 TR(tFocusRatio, "对焦比例")
-TR(tInferenceBudget, "推理预算")
+TR(tLoadBudget, "预算")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
 
@@ -36,7 +36,7 @@ TR(tPipelineDescription, "“自动”会选择推荐的管线。选择特定的
 TR(tBackgroundImageDescription, "“仅背景图像”管线绘制的图像。")
 TR(tStrengthDescription, "离对焦点最远的部分被模糊的强度。0 表示图像保持清晰。默认值为 4。")
 TR(tFocusRatioDescription, "图像保持清晰的位置：-100% 使人物清晰，100% 使背景清晰，0% 在两者之间取得平衡。离该位置越远，模糊越强。默认值为 -100%。")
-TR(tInferenceBudgetDescription, "重新计算遮罩的频率。数值越低，画面静止时越节省 GPU；数值越高，越能紧跟动作。设为 1 时，细微的变化也会重新计算。默认值为 0.5。")
+TR(tLoadBudgetDescription, "重新计算遮罩的频率。数值越低，画面静止时越节省 GPU；数值越高，越能紧跟动作。设为 1 时，细微的变化也会重新计算。默认值为 0.5。")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 

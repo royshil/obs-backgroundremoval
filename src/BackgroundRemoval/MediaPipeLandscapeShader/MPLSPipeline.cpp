@@ -125,7 +125,7 @@ auto MPLSPipeline::update() noexcept -> bool
     const auto ratio = static_cast<double>(std::clamp(percent, -100LL, 100LL));
     compositor_.setBlurFocusPoint(static_cast<float>(focusPointFromRatio(ratio)));
     // A new tolerance ends the stream at the next tick (SP-00023).
-    tolerance_ = toleranceFromBudget(obs_data_get_double(settings_, kInferenceBudgetKey));
+    tolerance_ = toleranceFromBudget(obs_data_get_double(settings_, kLoadBudgetKey));
     return true;
 }
 

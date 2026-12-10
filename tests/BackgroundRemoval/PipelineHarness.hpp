@@ -35,9 +35,9 @@ class PipelineHarness final
     explicit PipelineHarness(const Scene &scene, std::size_t handleIndex = 0)
         : width_(scene.width()), height_(scene.height())
     {
-        // The default the filter gives v2_InferenceBudget, so that the gate runs as users get it.
-        obs_data_set_default_double(settings_, BackgroundRemoval::kInferenceBudgetKey,
-                                    BackgroundRemoval::MPLSPipeline::kDefaultInferenceBudget);
+        // The default the filter gives v2_LoadBudget, so that the gate runs as users get it.
+        obs_data_set_default_double(settings_, BackgroundRemoval::kLoadBudgetKey,
+                                    BackgroundRemoval::MPLSPipeline::kDefaultLoadBudget);
         obs_enter_graphics();
         pipeline_ =
             std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, scene.filter(handleIndex), width_, height_);
@@ -119,7 +119,7 @@ class PipelineHarness final
     }
 
   private:
-    /// Settings with no blur and the default inference budget. The pipeline borrows them, so they
+    /// Settings with no blur and the default load budget. The pipeline borrows them, so they
     /// outlive it.
     obs_data_t *const settings_ = obs_data_create();
     const std::uint32_t width_;

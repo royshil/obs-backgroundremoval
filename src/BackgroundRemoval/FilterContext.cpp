@@ -40,7 +40,7 @@ void getDefaults(obs_data_t *settings) noexcept
     obs_data_set_default_double(settings, kBlurBgFactorKey, 4.0);
     obs_data_set_default_int(settings, kBlurBgFocusRatioKey, -100);
     obs_data_set_default_string(settings, kBackgroundImagePathKey, "");
-    obs_data_set_default_double(settings, kInferenceBudgetKey, MPLSPipeline::kDefaultInferenceBudget);
+    obs_data_set_default_double(settings, kLoadBudgetKey, MPLSPipeline::kDefaultLoadBudget);
 }
 
 // MARK: - FilterContext
@@ -285,9 +285,9 @@ obs_properties_t *getProperties(void *) noexcept
                                 tr(tBackgroundImageFilter{}), nullptr);
     obs_property_set_long_description(backgroundImage, tr(tBackgroundImageDescription{}));
 
-    obs_property_t *const inferenceBudget =
-        obs_properties_add_float_slider(pGeneral, kInferenceBudgetKey, tr(tInferenceBudget{}), 0.0, 1.0, 0.05);
-    obs_property_set_long_description(inferenceBudget, tr(tInferenceBudgetDescription{}));
+    obs_property_t *const loadBudget =
+        obs_properties_add_float_slider(pGeneral, kLoadBudgetKey, tr(tLoadBudget{}), 0.0, 1.0, 0.05);
+    obs_property_set_long_description(loadBudget, tr(tLoadBudgetDescription{}));
 
     // MARK: - Blur Background Properties
 

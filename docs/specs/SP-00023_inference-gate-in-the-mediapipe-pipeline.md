@@ -12,7 +12,7 @@ platforms: All
 
 The MediaPipe pipeline (SP-00009) always uses the inference gate of SP-00022. After each frame the
 gate decides whether the network runs on the next one; a frame on which it does not run is
-composited with the mask of the last frame on which it ran. The user sets an inference budget from
+composited with the mask of the last frame on which it ran. The user sets a load budget from
 0 to 1, which the pipeline maps to the tolerance $T$. This spec is the profile of the pipeline
 (section 11 of SP-00022), and states how the pipeline runs the gate in OBS Studio.
 
@@ -30,7 +30,9 @@ effect the user cannot judge, while the budget already reaches close to every fr
 
 The user sets a budget rather than $T$. $T$ is the allowed difference from the mask source in units
 of the noise, which means nothing to a user; the budget is a felt dial, high on a strong PC and low
-on a weak one. Only its direction matters, so the mapping to $T$ is a fixed, monotone one.
+on a weak one. Only its direction matters, so the mapping to $T$ is a fixed, monotone one. It is
+named for the load the user weighs, not for the inference that spends it, which the user does not
+see.
 
 The gate needs the image of each frame on the CPU, and OBS can read a texture back only through a
 staging surface. Reading the 256 x 144 model input back one frame late lets the copy finish while
@@ -56,7 +58,7 @@ decision made from frame N applies to frame N + 1.
 4. **Arithmetic.** Luma in single precision, block differences in double precision, each the sum
    over the block divided once by $|B|$, a power of two.
 5. **Parameters.** $W = 2$ s, which the user cannot set. $T$ follows from the setting
-   `v2_InferenceBudget`, a budget $b$ from 0 to 1 in steps of 0.05 with the default 0.5 (SP-00011),
+   `v2_LoadBudget`, a budget $b$ from 0 to 1 in steps of 0.05 with the default 0.5 (SP-00011),
    by linear interpolation between these points:
 
     |  $b$ | $T$ |

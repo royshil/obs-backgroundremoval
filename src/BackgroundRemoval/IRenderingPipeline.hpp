@@ -30,7 +30,7 @@ inline constexpr const char *kBackgroundImagePathKey = "v2_BackgroundImagePath";
 /// How much of the time the network may run, in [0, 1], default 0.5: 1 runs it on any change beyond the noise, 0 as
 /// seldom as the inference gate allows. A felt dial, not a share: the MediaPipe pipeline maps it to the tolerance of
 /// the gate (SP-00023).
-inline constexpr const char *kInferenceBudgetKey = "v2_InferenceBudget";
+inline constexpr const char *kLoadBudgetKey = "v2_LoadBudget";
 
 /// A background-removal pipeline owned by a filter instance.
 ///

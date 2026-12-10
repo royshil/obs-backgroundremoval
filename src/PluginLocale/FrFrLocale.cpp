@@ -28,7 +28,7 @@ TR(tBackgroundImage, "Image d'arrière-plan")
 TR(tBlurBackground, "Flouter l'arrière-plan")
 TR(tStrength, "Intensité")
 TR(tFocusRatio, "Ratio de mise au point")
-TR(tInferenceBudget, "Budget d'inférence")
+TR(tLoadBudget, "Budget")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
 
@@ -36,7 +36,7 @@ TR(tPipelineDescription, "« Automatique » sélectionne le pipeline recommand
 TR(tBackgroundImageDescription, "L'image affichée par le pipeline « Image d'arrière-plan uniquement ».")
 TR(tStrengthDescription, "L'intensité du flou appliqué aux zones les plus éloignées de la mise au point. 0 laisse l'image nette. La valeur par défaut est 4.")
 TR(tFocusRatioDescription, "L'endroit où l'image reste nette : -100 % garde la personne nette, 100 % garde l'arrière-plan net et 0 % équilibre les deux. Le flou augmente à mesure qu'on s'en éloigne. La valeur par défaut est -100 %.")
-TR(tInferenceBudgetDescription, "La fréquence à laquelle le masque est recalculé. Les valeurs basses économisent le GPU quand la scène est immobile ; les valeurs hautes suivent mieux le mouvement. À 1, un petit changement suffit à le recalculer. La valeur par défaut est 0.5.")
+TR(tLoadBudgetDescription, "La fréquence à laquelle le masque est recalculé. Les valeurs basses économisent le GPU quand la scène est immobile ; les valeurs hautes suivent mieux le mouvement. À 1, un petit changement suffit à le recalculer. La valeur par défaut est 0.5.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 

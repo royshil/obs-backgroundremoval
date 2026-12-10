@@ -58,13 +58,13 @@ class MPLSPipeline final : public IRenderingPipeline
     /// gate. Always follows the new settings.
     [[nodiscard]] auto update() noexcept -> bool override;
 
-    /// The default of v2_InferenceBudget (SP-00011).
-    static constexpr double kDefaultInferenceBudget = 0.5;
+    /// The default of v2_LoadBudget (SP-00011).
+    static constexpr double kDefaultLoadBudget = 0.5;
 
     /// The window W of the gate, 2 s, in milliseconds (SP-00023).
     static constexpr std::uint64_t kWindowMilliseconds = 2000;
 
-    /// The tolerance T of the gate for an inference budget in [0, 1]: linear between T = 16, 8, 4, 2
+    /// The tolerance T of the gate for an load budget in [0, 1]: linear between T = 16, 8, 4, 2
     /// and 1 at 0, 0.25, 0.5, 0.75 and 1 (SP-00023). A budget outside [0, 1], or not a number, is
     /// taken at the nearer end, or at 0.
     static constexpr auto toleranceFromBudget(double budget) noexcept -> double
@@ -176,8 +176,8 @@ class MPLSPipeline final : public IRenderingPipeline
     std::optional<InferenceGate> gate_;
     /// F of the current stream.
     InferenceGate::FrameRate streamFrameRate_{};
-    /// T from the inference budget, as of the last update().
-    double tolerance_ = toleranceFromBudget(kDefaultInferenceBudget);
+    /// T from the load budget, as of the last update().
+    double tolerance_ = toleranceFromBudget(kDefaultLoadBudget);
     /// Whether the network ran on the frame in inputStage_.
     bool ranNetwork_ = false;
     /// Set when videoRender() staged a frame of the current stream, cleared by videoTick().

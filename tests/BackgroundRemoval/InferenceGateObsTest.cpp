@@ -104,7 +104,7 @@ TEST_CASE("SP-01025.5 A new budget ends the stream")
 
     renderFrames(pipeline, 2);
     REQUIRE(pipeline.inferences() == 1);
-    pipeline.setDouble(BackgroundRemoval::kInferenceBudgetKey, 1.0);
+    pipeline.setDouble(BackgroundRemoval::kLoadBudgetKey, 1.0);
     renderFrames(pipeline, 1);
     CHECK(pipeline.inferences() == 2);
 }
