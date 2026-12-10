@@ -28,7 +28,7 @@ TR(tBackgroundImage, "பின்னணிப் படம்")
 TR(tBlurBackground, "பின்னணியை மங்கலாக்கு")
 TR(tStrength, "வலிமை")
 TR(tFocusRatio, "குவிய விகிதம்")
-TR(tLoadBudget, "ஒதுக்கீடு")
+TR(tLoadBudget, "பட்ஜெட்")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
 
