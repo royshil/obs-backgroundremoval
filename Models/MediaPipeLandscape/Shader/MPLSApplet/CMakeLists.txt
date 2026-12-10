@@ -4,15 +4,11 @@
 
 # MPLSApplet: small tools that evaluate MediaPipe Selfie Segmenter (landscape) and the mask compositor outside OBS. A
 # project of its own; the plugin does not build it. The checks run on the renderer OBS Studio runs on by default:
-# OpenGL on macOS and Linux. See README.md.
+# OpenGL on macOS and Linux, Direct3D 11 on Windows. See README.md.
 
 cmake_minimum_required(VERSION 3.28)
 
 project(MPLSApplet LANGUAGES CXX)
-
-if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "MPLSApplet runs only on macOS and Linux for now.")
-endif()
 
 set(PLUGIN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../src")
 set(MPLS_SOURCE_DIR "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/MediaPipeLandscapeShader")
@@ -27,33 +23,71 @@ target_include_directories(MPLSModel PUBLIC "${PLUGIN_SOURCE_DIR}" "${CMAKE_CURR
 add_library(MPLSCheckSupport STATIC MPLSCheckSupport.cpp)
 target_link_libraries(MPLSCheckSupport PUBLIC MPLSModel)
 
-# The OpenGL backends of the network and the compositor, kept in the sources of the plugin beside the backends they
-# port, and the offscreen OpenGL 4.1 core context that runs them without libobs: CGL on macOS, EGL on Linux.
-add_library(
-    MPLSOpenGL
-    STATIC
-    "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/OpenGL/OpenGLSupport.cpp"
-    "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp"
-    "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsOpenGL.cpp"
-)
+set(TARGETS MPLSModel MPLSCheckSupport)
 
-if(APPLE)
-    target_sources(MPLSOpenGL PRIVATE OpenGLContext+CGL.cpp)
-    target_link_libraries(MPLSOpenGL PUBLIC MPLSModel "-framework OpenGL")
+if(WIN32)
+    # The Direct3D 11 backends of the network and the compositor, kept in the sources of the plugin beside the backends
+    # they port, and the device that runs them without libobs.
+    add_library(
+        MPLSD3D11
+        STATIC
+        D3D11Device.cpp
+        "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/D3D11/D3D11Support.cpp"
+        "${MPLS_SOURCE_DIR}/MPLSOpsD3D11.cpp"
+        "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsD3D11.cpp"
+    )
+    target_link_libraries(MPLSD3D11 PUBLIC MPLSModel d3d11 dxgi d3dcompiler)
+
+    # MPLSD3D11Check: evaluates the network on an image and compares the probability with a reference.
+    add_executable(MPLSD3D11Check MPLSD3D11Check.cpp)
+    target_link_libraries(MPLSD3D11Check PRIVATE MPLSD3D11 MPLSCheckSupport)
+
+    list(APPEND TARGETS MPLSD3D11 MPLSD3D11Check)
 else()
-    find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL)
-    target_sources(MPLSOpenGL PRIVATE OpenGLContext+EGL.cpp)
-    target_link_libraries(MPLSOpenGL PUBLIC MPLSModel OpenGL::OpenGL OpenGL::EGL)
+    # The OpenGL backends of the network and the compositor, kept in the sources of the plugin beside the backends they
+    # port, and the offscreen OpenGL 4.1 core context that runs them without libobs: CGL on macOS, EGL on Linux.
+    add_library(
+        MPLSOpenGL
+        STATIC
+        "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/OpenGL/OpenGLSupport.cpp"
+        "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp"
+        "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsOpenGL.cpp"
+    )
+
+    if(APPLE)
+        target_sources(MPLSOpenGL PRIVATE OpenGLContext+CGL.cpp)
+        target_link_libraries(MPLSOpenGL PUBLIC MPLSModel "-framework OpenGL")
+    else()
+        find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL)
+        target_sources(MPLSOpenGL PRIVATE OpenGLContext+EGL.cpp)
+        target_link_libraries(MPLSOpenGL PUBLIC MPLSModel OpenGL::OpenGL OpenGL::EGL)
+    endif()
+
+    # MPLSOpenGLCheck: evaluates the network on an image and compares the probability with a reference.
+    add_executable(MPLSOpenGLCheck MPLSOpenGLCheck.cpp)
+    target_link_libraries(MPLSOpenGLCheck PRIVATE MPLSOpenGL MPLSCheckSupport)
+
+    list(APPEND TARGETS MPLSOpenGL MPLSOpenGLCheck)
 endif()
 
-# MPLSOpenGLCheck: evaluates the network on an image and compares the probability with a reference.
-add_executable(MPLSOpenGLCheck MPLSOpenGLCheck.cpp)
-target_link_libraries(MPLSOpenGLCheck PRIVATE MPLSOpenGL MPLSCheckSupport)
-
-foreach(target IN ITEMS MPLSModel MPLSCheckSupport MPLSOpenGL MPLSOpenGLCheck)
+foreach(target IN LISTS TARGETS)
     set_target_properties(
         ${target}
         PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
     )
-    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    if(MSVC)
+        target_compile_options(
+            ${target}
+            PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus /Zc:preprocessor
+        )
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(WIN32)
+        # The checks use std::fopen() and std::getenv() of the standard library, which the CRT of MSVC deprecates.
+        target_compile_definitions(
+            ${target}
+            PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS
+        )
+    endif()
 endforeach()
