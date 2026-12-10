@@ -31,6 +31,7 @@
 - [SP-00020: Exception handling](SP-00020_exception-handling.md)
 - [SP-00021: Strings are fixed at compile time](SP-00021_strings-fixed-at-compile-time.md)
 - [SP-00022: Inference gate](SP-00022_inference-gate.md)
+- [SP-00023: The inference gate in the MediaPipe pipeline](SP-00023_inference-gate-in-the-mediapipe-pipeline.md)
 
 ## Plugin unit test cases
 

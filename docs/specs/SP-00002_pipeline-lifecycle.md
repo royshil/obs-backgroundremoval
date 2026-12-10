@@ -59,7 +59,8 @@ a scene does not draw a source whose size is 0.
    is not showing: the parent may become shown in its own `video_tick` later in the same frame. A
    pipeline created in `video_tick` starts with its frame started. The MediaPipe pipeline
    processes the frame in the first `video_render` after the start: it renders the target, infers
-   the mask and prepares the composite, and every later `video_render` of that frame draws the
+   the mask or keeps the last one as the inference gate decides (SP-00023), and prepares the
+   composite, and every later `video_render` of that frame draws the
    same composite. A `video_render` that draws nothing because the target's size differs
    (Requirement 3) leaves the frame unprocessed. The background image pipeline has nothing to
    process per frame.

@@ -10,8 +10,8 @@ platforms: All
 
 This spec specifies the method of the inference gate: the decision rule, the model of the input
 from which it is derived, what an application must fix to use it, and how it behaves. It refers to
-no particular camera or image size, and names OBS Studio only as an example. The plugin does not
-use the gate.
+no particular camera or image size, and names OBS Studio only as an example. SP-00023 is the
+profile with which the MediaPipe pipeline of the plugin uses the gate.
 
 ## 1. Introduction
 

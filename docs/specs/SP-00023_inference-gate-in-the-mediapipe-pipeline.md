@@ -1,0 +1,139 @@
+---
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+kind: Design principle
+platforms: All
+---
+
+# SP-00023: The inference gate in the MediaPipe pipeline
+
+## Principle
+
+The MediaPipe pipeline (SP-00009) always uses the inference gate of SP-00022. After each frame the
+gate decides whether the network runs on the next one; a frame on which it does not run is
+composited with the mask of the last frame on which it ran. The user sets an inference budget from
+0 to 1, which the pipeline maps to the tolerance $T$. This spec is the profile of the pipeline
+(section 11 of SP-00022), and states how the pipeline runs the gate in OBS Studio.
+
+## Rationale
+
+In a still scene the network computes almost the same mask again on every frame. The gate saves
+that cost where it is largest, in the still and slowly moving scenes that are typical of a person at
+a desk, and lets the network run on every frame while the person moves.
+
+The gate is always on rather than a setting the user turns on. Within the domain of SP-00022, most
+of the ways an input departs from its assumptions make the gate run the network more often, not
+less (section 13 of SP-00022): a source without noise, a coding that copies unchanged parts of a
+frame, or temporal noise reduction. A setting that turns it off would be one more choice whose
+effect the user cannot judge, while the budget already reaches close to every frame.
+
+The user sets a budget rather than $T$. $T$ is the allowed difference from the mask source in units
+of the noise, which means nothing to a user; the budget is a felt dial, high on a strong PC and low
+on a weak one. Only its direction matters, so the mapping to $T$ is a fixed, monotone one.
+
+The gate needs the image of each frame on the CPU, and OBS can read a texture back only through a
+staging surface. Reading the 256 x 144 model input back one frame late lets the copy finish while
+the next frame begins, and matches the closed loop in which MPLSApplet studies the gate: the
+decision made from frame N applies to frame N + 1.
+
+## Requirements
+
+### Profile
+
+1. **Image.** $Y$ is derived from the model input of the network: the target, scaled to 256 x 144
+   pixels and stored as 8-bit BGRA (SP-00009 requirement 5). $Y = 0.2126 R + 0.7152 G + 0.0722 B$
+   of the stored values, the Rec. 709 weights with which OBS converts a camera by default, in units
+   of one step of the stored 8-bit values. The derivation uses that frame alone and is the same on
+   every frame, so a frame that OBS repeats because the source delivered no new one has the same
+   region as the frame it repeats.
+2. **Region and blocks.** The rows below the top 16, which hold background above the head, form
+   $K = 32$ blocks of $|B| = 32 \times 32$ pixels, 8 across and 4 down, numbered in rows from the
+   top left.
+3. **Frame rate.** $F$ is the output frame rate of the canvas, `fps_num / fps_den` of
+   `obs_get_video_info()`, reduced. $W$ is 2000 ms, and $M = \lfloor 2 F \rfloor$ is computed in
+   integers from it: 60 at 30 fps, 59 at 29.97 fps, 120 at 60 fps.
+4. **Arithmetic.** Luma in single precision, block differences in double precision, each the sum
+   over the block divided once by $|B|$, a power of two.
+5. **Parameters.** $W = 2$ s, which the user cannot set. $T$ follows from the setting
+   `v2_InferenceBudget`, a budget $b$ from 0 to 1 in steps of 0.05 with the default 0.5 (SP-00011),
+   by linear interpolation between these points:
+
+    | $b$  |  $T$ |
+    | ---: | ---: |
+    |    0 |   16 |
+    | 0.25 |    8 |
+    |  0.5 |    4 |
+    | 0.75 |    2 |
+    |    1 |    1 |
+
+   $T$ is computed in double precision. A budget outside 0 to 1 is taken at the nearer end.
+6. **Streams.** The pipeline ends the stream and starts a new gate before passing a frame when:
+    - the pipeline is created, which happens for a new selection or a new size of the target
+      (SP-00002), and so for every change of the image;
+    - the previous tick passed no frame, because no `video_render` processed a frame after it, as
+      while the parent is not showing, the filter is disabled, or the target's size differs from
+      the pipeline's;
+    - ticks were skipped: `round(seconds * F)` of the argument of `video_tick` is not 1;
+    - $F$ differs from the rate of the stream; or
+    - `update` changed $T$. A change of another setting does not end the stream.
+
+   The pipeline runs the network on the first frame of every stream.
+7. **Input.** The pipeline uses the gate on every source, and cannot tell whether a source lies in
+   the domain of section 1.2 of SP-00022. It passes a frame at every tick, as D5 and section 9.3
+   require. It departs from section 9.5 in one point: it runs the network on every frame for which
+   the gate requests it, including a duplicate whose predecessor ran (requirement 11).
+
+### Operation
+
+8. The first `video_render` after a tick processes the frame (SP-00002 requirement 9). It renders
+   the target and draws the model input. If the gate requested the network for this frame, or the
+   frame is the first of its stream, it evaluates the network; otherwise it keeps the foreground
+   probability of the last frame on which the network ran. It then prepares the composite from the
+   target and that probability, and copies the model input to a staging surface of 256 x 144 BGRA.
+9. The next `video_tick`, inside the graphics context, maps the staging surface, passes the image
+   and whether the network ran to the gate, and keeps the request for the frame that the next
+   `video_render` processes. Mapping waits for the copy if the GPU has not finished it. A tick
+   that ends the stream (requirement 6) discards the request and passes the frame of the old stream
+   to no gate.
+10. The probability that a held frame is composited with was computed in the same stream. The
+    pipeline never composites a frame with a probability of an earlier stream or of another size.
+11. A frame that the gate requested is an inference, even when it is a duplicate of its
+    predecessor: the pipeline sees the frame only one tick later, so it cannot test before running
+    the network whether the frame is a duplicate. The network then computes the same probability
+    again, which costs time but changes no output.
+12. Nothing but the model input is read back. The frame, the probability and the composite stay on
+    the GPU.
+
+## Verified by
+
+- `InferenceGateRuleCheck` of MPLSApplet checks the rule of SP-00022 against its test vectors,
+  with the profile of requirements 2 to 4.
+- SP-01024: Once per video frame, whose frames processed include the frames held by the gate.
+- SP-03001: Rendering does not stall.
+
+Not tested: requirements 5 to 11 in the plugin. No case yet checks that a still source is held
+after its first frame, that a change of the budget or a hidden frame ends the stream, or that a
+held frame is composited with the probability of its mask source. Review checks them.
+
+## Rejected alternatives
+
+- **No readback.** libobs decides on the CPU which passes to draw, so the gate must see the image
+  on the CPU to skip the network. Without a readback the network has to run on every frame.
+- **Reducing the blocks on the GPU and reading back only their differences.** It reads back 64
+  values instead of the 144 KiB of the model input, but computes the luma and the block means at
+  another precision and in another order than the gate that MPLSApplet was studied with. The
+  readback of the model input is small next to the network's own passes.
+- **Reading back the frame in the same tick.** It would let the pipeline test for a duplicate before
+  running the network (requirement 11), but `gs_stagesurface_map` would wait every frame for the GPU
+  to finish the frame just drawn, stalling the graphics thread.
+- **A setting that turns the gate on or off, or a separate pipeline ID for the pipeline with the
+  gate.** The gate errs toward running the network on inputs that depart from its assumptions, and
+  a budget of 1 runs it on nearly every frame. A switch or a second pipeline would ask the user a
+  question whose answer they cannot judge.
+- **Letting the user set $T$ or $W$.** $T$ is in units of the noise, which a user cannot judge, and
+  SP-00022 section 10 advises against setting $W$, which describes the input rather than the output.
+- **Knots evenly spaced in $T$.** In a slow motion the network runs about once every
+  $T \hat\mu_b / v$ frames for a speed $v$, so halving $T$ at each quarter of the budget changes the
+  inference rate by a like factor at each step of the dial, while evenly spaced values of $T$ would
+  crowd its effect into the top of the dial.
