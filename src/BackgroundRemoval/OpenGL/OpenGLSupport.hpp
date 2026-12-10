@@ -12,8 +12,12 @@
 #define GL_SILENCE_DEPRECATION 1
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
+#elif defined(__linux__)
+// The functions of OpenGL core, which libOpenGL of libglvnd exports, and the tokens of GL_EXT_texture_sRGB_decode.
+#define GL_GLEXT_PROTOTYPES 1
+#include <GL/glcorearb.h>
 #else
-#error "The OpenGL backends are built only on macOS."
+#error "The OpenGL backends are built only on macOS and Linux."
 #endif
 
 namespace BackgroundRemoval

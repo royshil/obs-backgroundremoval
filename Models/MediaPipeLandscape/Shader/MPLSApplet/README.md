@@ -8,8 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 
 Small tools that run MediaPipe Selfie Segmenter (landscape) and the mask compositor of the plugin outside OBS:
 `MPLSNetwork` and `MaskCompositor`, compiled from `src/BackgroundRemoval`, on the backends of the renderer OBS Studio
-runs on by default: OpenGL on macOS, `MPLSOpsOpenGL` and `MaskCompositorOpsOpenGL`. They study the plugin outside OBS,
-such as the parameters of an inference gate. The plugin does not build or ship them.
+runs on by default: OpenGL on macOS and Linux, `MPLSOpsOpenGL` and `MaskCompositorOpsOpenGL`. They study the plugin
+outside OBS, such as the parameters of an inference gate. The plugin does not build or ship them.
 
 The backends are in the sources of the plugin, beside `MPLSOpsEffect` and `MaskCompositorOpsEffect`, whose passes they
 port, so that a change to those passes meets them, but the plugin does not build them either. What they need of OpenGL
@@ -19,8 +19,7 @@ The backends draw the passes as the renderers of OBS Studio draw those of `MPLSO
 `MaskCompositorOpsEffect`, without the rest of libobs, whose own work would blur what the passes cost, so that the
 cost of a change to the passes here stands for its cost in the plugin.
 
-- **OpenGL.** The backends run on an OpenGL 4.1 core context, the profile OBS runs on macOS, made with CGL
-  (`OpenGLContext+CGL.cpp`). `MPLSOpsOpenGL` generates one GLSL program per layer, per step of a ReduceMean pass and
+- **OpenGL.** The backends run on an OpenGL 4.1 core context, the profile OBS runs on macOS. `MPLSOpsOpenGL` generates one GLSL program per layer, per step of a ReduceMean pass and
   per gate drawn in one pass, from `MPLSCodeGLSL.hpp`, ported one to one from the pixel shaders of `MPLSCodeHLSL.hpp`
   and generated from the same X-macros with every shape a literal, reading texels with `texelFetch()` as libobs-opengl
   translates `Load()`; each pass draws a sprite over its target, bound to a framebuffer of its own. The input is in 8
@@ -31,6 +30,14 @@ cost of a change to the passes here stands for its cost in the plugin.
   source alpha in linear space, with `GL_EXT_texture_sRGB_decode` and `GL_FRAMEBUFFER_SRGB`, as libobs-opengl draws an
   sRGB-aware filter.
 
+What each system needs of its own:
+
+- **Context.** `OpenGLContext` is made with CGL on macOS (`OpenGLContext+CGL.cpp`) and with EGL on Linux
+  (`OpenGLContext+EGL.cpp`), on the surfaceless platform of Mesa, which renders on the GPU of the render node with no
+  window system. The backends ask for 4.1 core on both, for the GLSL 4.10 of `MPLSCodeGLSL.hpp`; Mesa gives the
+  highest version it has. `OpenGLSupport.hpp` declares the functions of OpenGL core from `GL/glcorearb.h` on Linux,
+  which libOpenGL of libglvnd exports, so the tools need no loader.
+
 The commands:
 
 - `MPLSOpenGLCheck` evaluates the network on an image, compares the probability with a reference, and reports the GPU
@@ -39,7 +46,11 @@ The commands:
 
 ## Building
 
-macOS 14 or later, Xcode, CMake 3.28 or later and Ninja:
+CMake 3.28 or later, Ninja and a C++20 compiler:
+
+- **macOS.** macOS 14 or later and Xcode.
+- **Linux.** Mesa and libglvnd and their headers. On Arch Linux they are the packages `mesa`, `libglvnd`, `cmake`,
+  `ninja` and `gcc`.
 
 ```sh
 cmake -S Models/MediaPipeLandscape/Shader/MPLSApplet -B build_mplsapplet -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -62,4 +73,4 @@ line names the renderer and the version of the context.
 For each evaluation it prints the time on the CPU and the GPU time of its passes by a `GL_TIME_ELAPSED` query, then
 the median GPU time. The OpenGL of macOS on Apple GPUs, which runs on Metal, times only whole command buffers:
 `GL_TIMESTAMP` reads 0, and a query around a single pass reads 0 for most passes, even with the passes flushed one by
-one, so it gives no time for each pass.
+one, so it gives no time for each pass. Mesa times the passes as the GPU runs them.

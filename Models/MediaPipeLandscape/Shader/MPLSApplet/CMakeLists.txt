@@ -4,14 +4,14 @@
 
 # MPLSApplet: small tools that evaluate MediaPipe Selfie Segmenter (landscape) and the mask compositor outside OBS. A
 # project of its own; the plugin does not build it. The checks run on the renderer OBS Studio runs on by default:
-# OpenGL on macOS. See README.md.
+# OpenGL on macOS and Linux. See README.md.
 
 cmake_minimum_required(VERSION 3.28)
 
 project(MPLSApplet LANGUAGES CXX)
 
-if(NOT APPLE)
-    message(FATAL_ERROR "MPLSApplet runs only on macOS for now.")
+if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "MPLSApplet runs only on macOS and Linux for now.")
 endif()
 
 set(PLUGIN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../src")
@@ -28,16 +28,23 @@ add_library(MPLSCheckSupport STATIC MPLSCheckSupport.cpp)
 target_link_libraries(MPLSCheckSupport PUBLIC MPLSModel)
 
 # The OpenGL backends of the network and the compositor, kept in the sources of the plugin beside the backends they
-# port, and the offscreen OpenGL 4.1 core context that runs them without libobs.
+# port, and the offscreen OpenGL 4.1 core context that runs them without libobs: CGL on macOS, EGL on Linux.
 add_library(
     MPLSOpenGL
     STATIC
-    OpenGLContext+CGL.cpp
     "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/OpenGL/OpenGLSupport.cpp"
     "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp"
     "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsOpenGL.cpp"
 )
-target_link_libraries(MPLSOpenGL PUBLIC MPLSModel "-framework OpenGL")
+
+if(APPLE)
+    target_sources(MPLSOpenGL PRIVATE OpenGLContext+CGL.cpp)
+    target_link_libraries(MPLSOpenGL PUBLIC MPLSModel "-framework OpenGL")
+else()
+    find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL)
+    target_sources(MPLSOpenGL PRIVATE OpenGLContext+EGL.cpp)
+    target_link_libraries(MPLSOpenGL PUBLIC MPLSModel OpenGL::OpenGL OpenGL::EGL)
+endif()
 
 # MPLSOpenGLCheck: evaluates the network on an image and compares the probability with a reference.
 add_executable(MPLSOpenGLCheck MPLSOpenGLCheck.cpp)
