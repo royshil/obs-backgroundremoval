@@ -274,3 +274,20 @@ a canvas of 30 fps, so that the window spans its seconds. With `-fps_mode passth
 of the camera, the window spans twice as long, as it does in the app.
 
 With `--matrix 601 --range full` it converts as FFmpeg does, within the rounding of each.
+
+## License
+
+MPLSApplet is not distributed, but it is meant to be reused by anyone. Everything of this repository that it compiles
+is Apache-2.0: its own sources and what it takes from `src/BackgroundRemoval`, the network, the compositor, their
+OpenGL and Direct3D 11 backends and the weights. It links only libraries under permissive licenses: SDL3 (zlib),
+libjpeg-turbo on Linux (IJG, BSD-3-Clause and zlib), OpenGL, and Direct3D 11 of Windows.
+
+Whoever redistributes it, as source or built, must:
+
+- include the text of Apache-2.0, `LICENSES/Apache-2.0.txt`;
+- keep the notice of the model the weights are converted from, as `NOTICE` gives it: MediaPipe Selfie Segmentation
+  (landscape), Copyright (C) 2021 Google LLC, Apache-2.0;
+- include the licenses of SDL3 and libjpeg-turbo when they are bundled; libjpeg-turbo also asks to state that the
+  software is based in part on the work of the Independent JPEG Group.
+
+The PPM and the PGMs of `tests/data` that the checks read are CC-BY-4.0, by Kaito Udagawa.
