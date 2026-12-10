@@ -86,7 +86,7 @@ endforeach()
 if(NOT WIN32)
     find_package(SDL3 3.4 CONFIG)
     if(SDL3_FOUND)
-        add_executable(MPLSApplet MPLSApplet.cpp "${COMPOSITOR_SOURCE_DIR}/MaskCompositor.cpp")
+        add_executable(MPLSApplet MPLSApplet.cpp AppletGraphics+OpenGL.cpp "${COMPOSITOR_SOURCE_DIR}/MaskCompositor.cpp")
         target_link_libraries(MPLSApplet PRIVATE MPLSOpenGL SDL3::SDL3)
         if(NOT APPLE)
             # SDL cannot decode the Motion JPEG of UVC cameras, which leave out the Huffman tables. Found by pkg-config,

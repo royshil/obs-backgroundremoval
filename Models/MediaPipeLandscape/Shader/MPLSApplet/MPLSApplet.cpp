@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// An SDL3 app that evaluates MediaPipe Selfie Segmenter (landscape) on MPLSOpsOpenGL on the frames of a camera and
-// draws them with MaskCompositor on MaskCompositorOpsOpenGL, the background removed or blurred as the plugin draws it.
+// An SDL3 app that evaluates MediaPipe Selfie Segmenter (landscape) on the frames of a camera and draws them with
+// MaskCompositor, the background removed or blurred as the plugin draws it, on the renderer OBS Studio runs on by
+// default, as AppletGraphics runs them: MPLSOpsOpenGL and MaskCompositorOpsOpenGL on macOS and Linux.
 // Each frame is shrunk to the model input as the plugin draws its target into it: one bilinear sample per model pixel,
 // at its centre, over the whole frame, rounded to 8 bits as the plugin's input render target stores it. The
 // experimental InferenceGate of SP-00022 decides from each frame whether the next one runs the network, in the closed
@@ -12,10 +13,10 @@
 // Every setting is given on the command line; nothing is adjusted once it runs. The camera is read with the camera API
 // of SDL in its native format, which the app converts to BGRA itself: with SDL, but for Motion JPEG on Linux, which
 // libjpeg-turbo decodes, for SDL cannot decode the frames of UVC cameras, which leave out the Huffman tables.
-// Everything runs on the main thread, on the OpenGL 4.1 core context of the window: the events, the clock of F, the
-// network, the gate, the compositor and the window. The diagnostics are drawn over the video with the debug text of SDL
-// and printed to the standard output.
+// Everything runs on the main thread: the events, the clock of F, the network, the gate, the compositor and the window.
+// The diagnostics are drawn over the video with the debug text of SDL and printed to the standard output.
 
+#include "AppletGraphics.hpp"
 #include "InferenceGate.hpp"
 #include "ModelInput.hpp"
 
@@ -36,12 +37,8 @@
 #include <string_view>
 #include <vector>
 
-#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsOpenGL.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOps.hpp>
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsOpenGL.hpp>
-#include <BackgroundRemoval/OpenGL/OpenGLSupport.hpp>
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -50,15 +47,12 @@
 #include <turbojpeg.h>
 #endif
 
+using BackgroundRemoval::AppletGraphics;
 using BackgroundRemoval::InferenceGate;
-using BackgroundRemoval::MaskCompositor;
-using BackgroundRemoval::MaskCompositorOps;
-using BackgroundRemoval::MaskCompositorOpsOpenGL;
 using BackgroundRemoval::ModelInput;
 using BackgroundRemoval::MPLSLayerError;
-using BackgroundRemoval::MPLSNetwork;
 using BackgroundRemoval::MPLSOps;
-using BackgroundRemoval::MPLSOpsOpenGL;
+using BackgroundRemoval::throwSDLError;
 
 namespace
 {
@@ -111,12 +105,6 @@ auto describeCurrentException() -> std::string
     {
         return "Unknown error";
     }
-}
-
-/// Throws std::runtime_error with the error of SDL.
-[[noreturn]] void throwSDLError(const std::string &what)
-{
-    throw std::runtime_error(what + ": " + SDL_GetError());
 }
 
 /// Formats as std::snprintf does.
@@ -464,23 +452,6 @@ auto parseOptions(int argc, char **argv) -> Options
 
 // MARK: - The gate and the log
 
-/// The network, its OpenGL backend and the buffers of a frame.
-struct Inference
-{
-    MPLSOpsOpenGL ops;
-    MPLSNetwork network{ops};
-    /// The model input of the frame.
-    ModelInput modelInput;
-
-    /// Runs the network on the input rounded by modelInput.store().
-    void infer()
-    {
-        ops.setInput(modelInput.roundedInput.data(), kWidth * 4);
-        network.infer();
-        ops.finish();
-    }
-};
-
 /// The inference gate of one stream (section 9.4 of SP-00022) in the closed loop the plugin would run it in: the
 /// decision made from frame N applies to frame N + 1, and the first frame of the stream runs the network.
 struct Gate
@@ -625,273 +596,63 @@ struct StatusInterval
     double conversionMilliseconds = 0.0;
 };
 
-// MARK: - Drawing
+// MARK: - The diagnostics
 
-/// A strip of four vertices over the viewport, made from gl_VertexID without a vertex buffer, with the uv of the image:
-/// its top row, row 0 of the texture, at the top.
-constexpr char kVertexShader[] = R"GLSL(#version 410 core
-uniform float mirror;
-out vec2 v_uv;
-void main()
-{
-    vec2 position = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-    v_uv = vec2(mirror > 0.5 ? 1.0 - position.x : position.x, 1.0 - position.y);
-    gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
-}
-)GLSL";
-
-/// The video, opaque.
-constexpr char kVideoShader[] = R"GLSL(#version 410 core
-uniform sampler2D image;
-in vec2 v_uv;
-out vec4 o_color;
-void main()
-{
-    o_color = vec4(texture(image, v_uv).rgb, 1.0);
-}
-)GLSL";
-
-/// The diagnostics, blended over the video.
-constexpr char kOverlayShader[] = R"GLSL(#version 410 core
-uniform sampler2D image;
-in vec2 v_uv;
-out vec4 o_color;
-void main()
-{
-    o_color = texture(image, v_uv);
-}
-)GLSL";
-
-auto compileShader(GLenum type, const char *source) -> GLuint
-{
-    const GLuint shader = glCreateShader(type);
-    glShaderSource(shader, 1, &source, nullptr);
-    glCompileShader(shader);
-    GLint status = GL_FALSE;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
-    if (status != GL_TRUE)
-    {
-        std::string log(1024, '\0');
-        glGetShaderInfoLog(shader, static_cast<GLsizei>(log.size()), nullptr, log.data());
-        glDeleteShader(shader);
-        throw std::runtime_error("Cannot compile a shader of the window: " + log);
-    }
-    return shader;
-}
-
-auto linkProgram(const char *fragmentSource) -> GLuint
-{
-    const GLuint vertex = compileShader(GL_VERTEX_SHADER, kVertexShader);
-    const GLuint fragment = compileShader(GL_FRAGMENT_SHADER, fragmentSource);
-    const GLuint program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
-    GLint status = GL_FALSE;
-    glGetProgramiv(program, GL_LINK_STATUS, &status);
-    if (status != GL_TRUE)
-    {
-        glDeleteProgram(program);
-        throw std::runtime_error("Cannot link a program of the window");
-    }
-    glUseProgram(program);
-    glUniform1i(glGetUniformLocation(program, "image"), 0);
-    glUseProgram(0);
-    return program;
-}
-
-/// Draws the output of the compositor into the window, fitted with the aspect of the frame, centred on black and
-/// mirrored or not, and the diagnostics over its top left. The output holds sRGB-encoded values, which are copied to
-/// the window as they are stored, as a window shows them. Used only with the context of the window current.
-class Presenter final
+/// The diagnostics drawn with the debug text of SDL into a surface, which AppletGraphics draws over the video.
+class Overlay final
 {
   public:
-    Presenter()
+    Overlay()
+        : surface_(SDL_CreateSurface(kOverlayColumns * 8 + kOverlayMargin * 2,
+                                     kOverlayLines * kOverlayLineHeight + kOverlayMargin * 2, SDL_PIXELFORMAT_RGBA32))
     {
-        videoProgram_ = linkProgram(kVideoShader);
-        overlayProgram_ = linkProgram(kOverlayShader);
-        mirrorLocation_ = glGetUniformLocation(videoProgram_, "mirror");
-        glGenVertexArrays(1, &vertexArray_);
-        // The output is read as it is stored, without decoding sRGB, whatever its own parameters are.
-        glGenSamplers(1, &sampler_);
-        glSamplerParameteri(sampler_, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glSamplerParameteri(sampler_, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glSamplerParameteri(sampler_, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glSamplerParameteri(sampler_, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glSamplerParameteri(sampler_, GL_TEXTURE_SRGB_DECODE_EXT, GL_SKIP_DECODE_EXT);
-        glGenTextures(1, &overlayTexture_);
-        glBindTexture(GL_TEXTURE_2D, overlayTexture_);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glBindTexture(GL_TEXTURE_2D, 0);
-
-        overlay_ = SDL_CreateSurface(kOverlayColumns * 8 + kOverlayMargin * 2,
-                                     kOverlayLines * kOverlayLineHeight + kOverlayMargin * 2, SDL_PIXELFORMAT_RGBA32);
-        if (overlay_ == nullptr)
+        if (surface_ == nullptr)
         {
             throwSDLError("Cannot create the surface of the diagnostics");
         }
-        textRenderer_ = SDL_CreateSoftwareRenderer(overlay_);
-        if (textRenderer_ == nullptr)
+        renderer_ = SDL_CreateSoftwareRenderer(surface_);
+        if (renderer_ == nullptr)
         {
+            SDL_DestroySurface(surface_);
             throwSDLError("Cannot create the renderer of the diagnostics");
         }
-        setText({});
     }
 
-    Presenter(const Presenter &) = delete;
-    auto operator=(const Presenter &) -> Presenter & = delete;
-    Presenter(Presenter &&) = delete;
-    auto operator=(Presenter &&) -> Presenter & = delete;
+    Overlay(const Overlay &) = delete;
+    auto operator=(const Overlay &) -> Overlay & = delete;
+    Overlay(Overlay &&) = delete;
+    auto operator=(Overlay &&) -> Overlay & = delete;
 
-    ~Presenter() noexcept
+    ~Overlay() noexcept
     {
-        SDL_DestroyRenderer(textRenderer_);
-        SDL_DestroySurface(overlay_);
-        glDeleteTextures(1, &overlayTexture_);
-        glDeleteSamplers(1, &sampler_);
-        glDeleteVertexArrays(1, &vertexArray_);
-        glDeleteProgram(overlayProgram_);
-        glDeleteProgram(videoProgram_);
+        SDL_DestroyRenderer(renderer_);
+        SDL_DestroySurface(surface_);
     }
 
-    /// Draws the lines of the diagnostics into the overlay, in a box of kOverlayLines of kOverlayColumns characters
-    /// whatever the lines are: those beyond it are not drawn, and those longer are cut.
-    void setText(const std::vector<std::string> &lines)
+    /// Draws the lines into the surface, in a box of kOverlayLines of kOverlayColumns characters whatever the lines
+    /// are: those beyond it are not drawn, and those longer are cut.
+    auto draw(const std::vector<std::string> &lines) -> const SDL_Surface &
     {
-        SDL_SetRenderDrawBlendMode(textRenderer_, SDL_BLENDMODE_NONE);
-        SDL_SetRenderDrawColor(textRenderer_, 0, 0, 0, 176);
-        SDL_RenderClear(textRenderer_);
-        SDL_SetRenderDrawBlendMode(textRenderer_, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(textRenderer_, 255, 255, 255, 255);
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 176);
+        SDL_RenderClear(renderer_);
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 255, 255, 255, 255);
         const int count = std::min(static_cast<int>(lines.size()), kOverlayLines);
         for (int line = 0; line < count; ++line)
         {
             const std::string text =
                 lines[static_cast<std::size_t>(line)].substr(0, static_cast<std::size_t>(kOverlayColumns));
-            SDL_RenderDebugText(textRenderer_, static_cast<float>(kOverlayMargin),
+            SDL_RenderDebugText(renderer_, static_cast<float>(kOverlayMargin),
                                 static_cast<float>(kOverlayMargin + line * kOverlayLineHeight), text.c_str());
         }
-        SDL_FlushRenderer(textRenderer_);
-        glBindTexture(GL_TEXTURE_2D, overlayTexture_);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, overlay_->pitch / 4);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, overlay_->w, overlay_->h, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                     overlay_->pixels);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        glBindTexture(GL_TEXTURE_2D, 0);
-    }
-
-    /// Draws a frame of the output, or black for a texture of 0, and the diagnostics, into a drawable of the size in
-    /// pixels given, with the scale of the diagnostics given.
-    void draw(GLuint texture, std::size_t width, std::size_t height, int drawableWidth, int drawableHeight, int scale,
-              bool mirror)
-    {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, drawableWidth, drawableHeight);
-        glDisable(GL_FRAMEBUFFER_SRGB);
-        glDisable(GL_BLEND);
-        glClearColor(0.0F, 0.0F, 0.0F, 1.0F);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glActiveTexture(GL_TEXTURE0);
-        glBindVertexArray(vertexArray_);
-        if (texture != 0 && width > 0 && height > 0)
-        {
-            const double fit = std::min(static_cast<double>(drawableWidth) / static_cast<double>(width),
-                                        static_cast<double>(drawableHeight) / static_cast<double>(height));
-            const auto videoWidth = static_cast<GLsizei>(std::lround(static_cast<double>(width) * fit));
-            const auto videoHeight = static_cast<GLsizei>(std::lround(static_cast<double>(height) * fit));
-            glViewport((drawableWidth - videoWidth) / 2, (drawableHeight - videoHeight) / 2, videoWidth, videoHeight);
-            glUseProgram(videoProgram_);
-            glUniform1f(mirrorLocation_, mirror ? 1.0F : 0.0F);
-            glBindTexture(GL_TEXTURE_2D, texture);
-            glBindSampler(0, sampler_);
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-            glBindSampler(0, 0);
-        }
-        {
-            const int overlayWidth = overlay_->w * scale;
-            const int overlayHeight = overlay_->h * scale;
-            glViewport(0, drawableHeight - overlayHeight, overlayWidth, overlayHeight);
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glUseProgram(overlayProgram_);
-            glBindTexture(GL_TEXTURE_2D, overlayTexture_);
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-            glDisable(GL_BLEND);
-        }
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glBindVertexArray(0);
-        glUseProgram(0);
+        SDL_FlushRenderer(renderer_);
+        return *surface_;
     }
 
   private:
-    GLuint videoProgram_ = 0;
-    GLuint overlayProgram_ = 0;
-    GLint mirrorLocation_ = -1;
-    GLuint vertexArray_ = 0;
-    GLuint sampler_ = 0;
-    GLuint overlayTexture_ = 0;
-    SDL_Surface *overlay_ = nullptr;
-    SDL_Renderer *textRenderer_ = nullptr;
-};
-
-/// The compositor on OpenGL, the texture of the camera frame, and the texture it draws into.
-struct Renderer
-{
-    explicit Renderer(GLuint probabilityTexture)
-        : probability(MaskCompositorOpsOpenGL::wrap(probabilityTexture, kWidth, kHeight))
-    {
-    }
-
-    MaskCompositorOpsOpenGL ops;
-    MaskCompositor compositor{ops};
-    /// The probability of the network, the R8 texture of MPLSOpsOpenGL, as the plugin keeps it.
-    MaskCompositorOpsOpenGL::GLImage probability;
-    /// The camera frame, and what the compositor draws, in sRGB textures of the size of the frame.
-    std::unique_ptr<MaskCompositorOps::Image> frame;
-    std::unique_ptr<MaskCompositorOps::Image> output;
-
-    /// Creates the textures for frames of width x height, when the size changes.
-    void resize(std::size_t width, std::size_t height)
-    {
-        if (frame && frame->width == width && frame->height == height)
-        {
-            return;
-        }
-        const auto createColor = [&] {
-            return ops.createImage(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
-                                   MaskCompositorOps::Format::kColor);
-        };
-        frame = createColor();
-        output = createColor();
-    }
-
-    /// Uploads a frame of BGRA, top row first, its rows packed, to the frame texture.
-    void upload(const std::uint8_t *bgra) noexcept
-    {
-        glBindTexture(GL_TEXTURE_2D, static_cast<const MaskCompositorOpsOpenGL::GLImage &>(*frame).texture);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(frame->width), static_cast<GLsizei>(frame->height),
-                        GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, bgra);
-        glBindTexture(GL_TEXTURE_2D, 0);
-    }
-
-    /// Composites the frame into the output and waits until the GPU has drawn it.
-    /// @returns the texture of the output.
-    auto draw() -> GLuint
-    {
-        ops.begin(*output, kBackgroundColor);
-        compositor.prepare(*frame, probability);
-        compositor.draw(*frame);
-        glFinish();
-        BackgroundRemoval::throwIfOpenGLError("OpenGL failed to draw a frame");
-        return static_cast<const MaskCompositorOpsOpenGL::GLImage &>(*output).texture;
-    }
+    SDL_Surface *surface_;
+    SDL_Renderer *renderer_ = nullptr;
 };
 
 // MARK: - The app
@@ -903,18 +664,16 @@ class Applet final
     Applet(const Options &options, const Camera &camera, const SDL_CameraSpec &requested)
         : options_(options), cameraName_(camera.name)
     {
-        createWindow();
-        presenter_ = std::make_unique<Presenter>();
-        inference_ = std::make_unique<Inference>();
-        renderer_ = std::make_unique<Renderer>(inference_->ops.probabilityTexture());
-        renderer_->compositor.setBlurEnabled(options.blur);
-        renderer_->compositor.setBlurStrength(options.strength);
-        renderer_->compositor.setBlurFocusPoint(options.focus);
+        graphics_ = AppletGraphics::create("MPLSApplet", {.blur = options.blur,
+                                                          .strength = options.strength,
+                                                          .focus = options.focus,
+                                                          .backgroundColor = kBackgroundColor});
+        std::printf("Graphics: %s\n", graphics_->description().c_str());
 
         gateLog_ = std::make_unique<GateLog>(logDirectory());
         const std::string title = gateLog_->path.empty() ? "MPLSApplet - Cannot write the log of the gate"
                                                          : "MPLSApplet - Logging the gate to " + gateLog_->path;
-        SDL_SetWindowTitle(window_, title.c_str());
+        SDL_SetWindowTitle(graphics_->window(), title.c_str());
         std::printf("%s\n", title.c_str());
 
         camera_ = SDL_OpenCamera(camera.id, &requested);
@@ -956,18 +715,7 @@ class Applet final
         {
             gateLog_->flush();
         }
-        // The objects of OpenGL go while the context is current.
-        renderer_.reset();
-        inference_.reset();
-        presenter_.reset();
-        if (context_ != nullptr)
-        {
-            SDL_GL_DestroyContext(context_);
-        }
-        if (window_ != nullptr)
-        {
-            SDL_DestroyWindow(window_);
-        }
+        graphics_.reset();
     }
 
     /// Runs until the window is closed.
@@ -1005,28 +753,6 @@ class Applet final
     }
 
   private:
-    void createWindow()
-    {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
-        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-        window_ = SDL_CreateWindow("MPLSApplet", 1280, 720,
-                                   SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-        if (window_ == nullptr)
-        {
-            throwSDLError("Cannot create the window");
-        }
-        context_ = SDL_GL_CreateContext(window_);
-        if (context_ == nullptr)
-        {
-            throwSDLError("Cannot create an OpenGL 4.1 core context");
-        }
-        // The clock of F paces the frames; a swap does not wait for the display.
-        SDL_GL_SetSwapInterval(0);
-    }
-
     /// @returns false to quit.
     auto handle(const SDL_Event &event) -> bool
     {
@@ -1108,7 +834,7 @@ class Applet final
     {
         std::vector<std::string> lines{state_};
         lines.insert(lines.end(), statusLines_.begin(), statusLines_.end());
-        presenter_->setText(lines);
+        graphics_->setOverlay(overlay_.draw(lines));
         needsPresent_ = true;
     }
 
@@ -1243,15 +969,14 @@ class Applet final
         const double seconds = static_cast<double>(tick_) * static_cast<double>(frameRate_.denominator) /
                                static_cast<double>(frameRate_.numerator);
 
-        Inference &inference = *inference_;
         const auto start = std::chrono::steady_clock::now();
         if (!repeated)
         {
-            inference.modelInput.shrink(bgra_.data(), width_, height_, width_ * 4);
+            modelInput_.shrink(bgra_.data(), width_, height_, width_ * 4);
             // The input as the plugin stores it, which the network reads, and which a gate in the plugin would read
             // back in the next video_tick to decide for the frame after it. A repeated frame keeps it, so that its
             // region is that of the frame it repeats.
-            inference.modelInput.store();
+            modelInput_.store();
             hasImage_ = true;
         }
         if (!gate_ || endStream_)
@@ -1271,10 +996,10 @@ class Applet final
         // output for the same input, and is reported as one on which it ran (section 9.5).
         if (ranNetwork && !(repeated && ranBefore_))
         {
-            inference.infer();
+            graphics_->infer(modelInput_.roundedInput.data());
         }
         ranBefore_ = ranNetwork;
-        const bool inferNext = gate.gate.observe(inference.modelInput.storedInput.data(), kWidth * 4, ranNetwork);
+        const bool inferNext = gate.gate.observe(modelInput_.storedInput.data(), kWidth * 4, ranNetwork);
         gate.inferNext = inferNext || !options_.gate;
         const bool exceeded = gate.gate.exceeded();
         const double peakRatio = gate.gate.peakRatio();
@@ -1283,10 +1008,9 @@ class Applet final
 
         if (!repeated)
         {
-            renderer_->resize(width_, height_);
-            renderer_->upload(bgra_.data());
+            graphics_->upload(bgra_.data(), width_, height_);
         }
-        output_ = renderer_->draw();
+        graphics_->composite();
         needsPresent_ = true;
         const auto composed = std::chrono::steady_clock::now();
         const double inferenceMilliseconds = std::chrono::duration<double, std::milli>(inferred - start).count();
@@ -1384,23 +1108,18 @@ class Applet final
 
     void present()
     {
-        int drawableWidth = 0;
-        int drawableHeight = 0;
-        SDL_GetWindowSizeInPixels(window_, &drawableWidth, &drawableHeight);
-        const int scale = std::max(1, static_cast<int>(std::lround(SDL_GetWindowPixelDensity(window_))));
-        presenter_->draw(output_, width_, height_, drawableWidth, drawableHeight, scale, options_.mirror);
-        SDL_GL_SwapWindow(window_);
+        const int scale = std::max(1, static_cast<int>(std::lround(SDL_GetWindowPixelDensity(graphics_->window()))));
+        graphics_->present(options_.mirror, scale);
         needsPresent_ = false;
     }
 
     const Options &options_;
     std::string cameraName_;
     std::string settings_;
-    SDL_Window *window_ = nullptr;
-    SDL_GLContext context_ = nullptr;
-    std::unique_ptr<Presenter> presenter_;
-    std::unique_ptr<Inference> inference_;
-    std::unique_ptr<Renderer> renderer_;
+    Overlay overlay_;
+    std::unique_ptr<AppletGraphics> graphics_;
+    /// The model input of the frame last taken, which a repeat keeps.
+    ModelInput modelInput_;
     std::unique_ptr<GateLog> gateLog_;
     SDL_Camera *camera_ = nullptr;
     SDL_CameraID cameraId_ = 0;
@@ -1419,8 +1138,6 @@ class Applet final
 #if defined(__linux__)
     JpegDecoder jpegDecoder_;
 #endif
-    /// The output of the compositor, or 0.
-    GLuint output_ = 0;
     /// F, the nominal frame rate of the camera as an exact rational, at which the gate counts frames.
     InferenceGate::FrameRate frameRate_;
     /// Whether the stream ends before the next frame, because a tick was skipped.
