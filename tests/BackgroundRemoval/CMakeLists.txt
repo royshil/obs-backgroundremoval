@@ -120,6 +120,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         FilterOutputObsTest.cpp
         FrameOnceObsTest.cpp
         FrameOnceBenchObsTest.cpp
+        InferenceGateObsTest.cpp
         MPLSOpsEffectBenchObsTest.cpp
         InferenceObsTest.cpp
         PerformanceObsTest.cpp
@@ -176,6 +177,13 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01024.1
         SP-01024.2
         SP-01024.3
+        SP-01025.1
+        SP-01025.2
+        SP-01025.3
+        SP-01025.4
+        SP-01025.5
+        SP-01025.6
+        SP-01025.7
     )
     add_spec_tests(BackgroundRemovalObsTest ${OBS_SPEC_CASES})
     set_tests_properties(${OBS_SPEC_CASES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)

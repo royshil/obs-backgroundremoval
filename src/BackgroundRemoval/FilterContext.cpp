@@ -40,6 +40,7 @@ void getDefaults(obs_data_t *settings) noexcept
     obs_data_set_default_double(settings, kBlurBgFactorKey, 4.0);
     obs_data_set_default_int(settings, kBlurBgFocusRatioKey, -100);
     obs_data_set_default_string(settings, kBackgroundImagePathKey, "");
+    obs_data_set_default_double(settings, kInferenceBudgetKey, MPLSPipeline::kDefaultInferenceBudget);
 }
 
 // MARK: - FilterContext
@@ -80,7 +81,7 @@ void FilterContext::update(obs_data_t *settings) noexcept
     }
 }
 
-void FilterContext::videoTick() noexcept
+void FilterContext::videoTick(float seconds) noexcept
 {
     if (source_ == nullptr)
         return;
@@ -91,7 +92,7 @@ void FilterContext::videoTick() noexcept
     // requested (SP-00002).
     if (pipeline_)
     {
-        pipeline_->videoTick();
+        pipeline_->videoTick(seconds);
     }
 
     if (isCrashed_ || !willRecreatePipelineOnNextTick_ || targetWidth_ == 0 || targetHeight_ == 0)
@@ -284,6 +285,10 @@ obs_properties_t *getProperties(void *) noexcept
                                 tr(tBackgroundImageFilter{}), nullptr);
     obs_property_set_long_description(backgroundImage, tr(tBackgroundImageDescription{}));
 
+    obs_property_t *const inferenceBudget =
+        obs_properties_add_float_slider(pGeneral, kInferenceBudgetKey, tr(tInferenceBudget{}), 0.0, 1.0, 0.05);
+    obs_property_set_long_description(inferenceBudget, tr(tInferenceBudgetDescription{}));
+
     // MARK: - Blur Background Properties
 
     obs_properties_t *const blurProperties = obs_properties_create();
@@ -315,14 +320,14 @@ void update(void *data, obs_data_t *settings) noexcept
     }
 }
 
-void videoTick(void *data, float) noexcept
+void videoTick(void *data, float seconds) noexcept
 {
     if (data == nullptr)
         return;
 
     if (const auto ctx = *static_cast<std::shared_ptr<FilterContext> *>(data); ctx)
     {
-        ctx->videoTick();
+        ctx->videoTick(seconds);
     }
 }
 

@@ -65,7 +65,7 @@ class FilterContext final
     // context.
 
     void update(obs_data_t *settings) noexcept;
-    void videoTick() noexcept;
+    void videoTick(float seconds) noexcept;
     void videoRender() noexcept;
 
   private:

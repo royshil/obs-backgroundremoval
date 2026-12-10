@@ -29,11 +29,13 @@ struct tBackgroundImage {};
 struct tBlurBackground {};
 struct tStrength {};
 struct tFocusRatio {};
+struct tInferenceBudget {};
 
 struct tPipelineDescription {};
 struct tBackgroundImageDescription {};
 struct tStrengthDescription {};
 struct tFocusRatioDescription {};
+struct tInferenceBudgetDescription {};
 
 struct tBackgroundImageFilter {};
 
@@ -56,11 +58,13 @@ struct BaseLocale {
     virtual const char *tr(struct tBlurBackground) const noexcept = 0;
     virtual const char *tr(struct tStrength) const noexcept = 0;
     virtual const char *tr(struct tFocusRatio) const noexcept = 0;
+    virtual const char *tr(struct tInferenceBudget) const noexcept = 0;
 
     virtual const char *tr(struct tPipelineDescription) const noexcept = 0;
     virtual const char *tr(struct tBackgroundImageDescription) const noexcept = 0;
     virtual const char *tr(struct tStrengthDescription) const noexcept = 0;
     virtual const char *tr(struct tFocusRatioDescription) const noexcept = 0;
+    virtual const char *tr(struct tInferenceBudgetDescription) const noexcept = 0;
 
     virtual const char *tr(struct tBackgroundImageFilter) const noexcept = 0;
 };

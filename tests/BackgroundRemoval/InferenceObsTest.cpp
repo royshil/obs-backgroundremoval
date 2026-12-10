@@ -61,7 +61,7 @@ auto infer(obs_source_t *filter) -> Inference
             gs_texrender_end(texrender);
         }
         gs_texrender_destroy(texrender);
-        inference.inferred = pipeline.inferredFrames() == 1;
+        inference.inferred = pipeline.inferences() == 1;
         inference.failed = pipeline.failed();
 
         gs_stagesurf_t *stage = gs_stagesurface_create(kWidth, kHeight, GS_R8);

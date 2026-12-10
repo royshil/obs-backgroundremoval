@@ -28,6 +28,7 @@ TR(tBackgroundImage, "Фоновое изображение")
 TR(tBlurBackground, "Размытие фона")
 TR(tStrength, "Сила")
 TR(tFocusRatio, "Положение фокуса")
+TR(tInferenceBudget, "Бюджет инференса")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
 
@@ -35,6 +36,7 @@ TR(tPipelineDescription, "«Авто» выбирает рекомендуемы
 TR(tBackgroundImageDescription, "Изображение, которое выводит конвейер «Только фоновое изображение».")
 TR(tStrengthDescription, "Насколько сильно размываются области изображения, наиболее удалённые от точки фокуса. При 0 изображение остаётся чётким. По умолчанию: 4.")
 TR(tFocusRatioDescription, "Где изображение остаётся чётким: при -100% — человек, при 100% — фон, при 0% — баланс между ними. Размытие усиливается по мере удаления от этой точки. По умолчанию: -100%.")
+TR(tInferenceBudgetDescription, "Как часто маска вычисляется заново. Низкие значения экономят ресурсы GPU, пока сцена неподвижна; высокие точнее следуют за движением. При 1 маска вычисляется почти в каждом кадре. По умолчанию: 0.5.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 

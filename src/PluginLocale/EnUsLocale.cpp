@@ -28,6 +28,7 @@ TR(tBackgroundImage, "Background Image")
 TR(tBlurBackground, "Blur Background")
 TR(tStrength, "Strength")
 TR(tFocusRatio, "Focus Ratio")
+TR(tInferenceBudget, "Inference Budget")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
 
@@ -35,6 +36,7 @@ TR(tPipelineDescription, "Auto selects the recommended pipeline. Select a specif
 TR(tBackgroundImageDescription, "The image that the Background Image Only pipeline draws.")
 TR(tStrengthDescription, "How strongly the parts farthest from the focus point are blurred. 0 leaves the image sharp. The default is 4.")
 TR(tFocusRatioDescription, "Where the image stays sharp: -100% keeps the person sharp, 100% keeps the background sharp, and 0% balances the two. The blur grows with the distance from there. The default is -100%.")
+TR(tInferenceBudgetDescription, "How often the mask is computed anew. Lower values save GPU time while the scene is still; higher values follow motion more closely. At 1 it is computed on nearly every frame. The default is 0.5.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 

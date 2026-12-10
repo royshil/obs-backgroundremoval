@@ -28,6 +28,7 @@ TR(tBackgroundImage, "Imagem de fundo")
 TR(tBlurBackground, "Desfocar fundo")
 TR(tStrength, "Intensidade")
 TR(tFocusRatio, "Proporção de foco")
+TR(tInferenceBudget, "Orçamento de inferência")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
 
@@ -35,6 +36,7 @@ TR(tPipelineDescription, "“Automático” seleciona o pipeline recomendado. Se
 TR(tBackgroundImageDescription, "A imagem desenhada pelo pipeline “Somente imagem de fundo”.")
 TR(tStrengthDescription, "A intensidade do desfoque nas partes mais distantes do ponto de foco. 0 deixa a imagem nítida. O padrão é 4.")
 TR(tFocusRatioDescription, "Onde a imagem permanece nítida: -100% mantém a pessoa nítida, 100% mantém o fundo nítido e 0% equilibra os dois. O desfoque aumenta com a distância a partir daí. O padrão é -100%.")
+TR(tInferenceBudgetDescription, "Com que frequência a máscara é recalculada. Valores baixos economizam GPU quando a cena está parada; valores altos acompanham melhor o movimento. Em 1, ela é recalculada em quase todo quadro. O padrão é 0.5.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 

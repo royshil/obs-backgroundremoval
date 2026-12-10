@@ -108,13 +108,15 @@ decision made from frame N applies to frame N + 1.
 ## Verified by
 
 - `InferenceGateRuleCheck` of MPLSApplet checks the rule of SP-00022 against its test vectors,
-  with the profile of requirements 2 to 4.
+  with the profile of requirements 2 to 4, on the same `InferenceGate.hpp` as the pipeline.
 - SP-01024: Once per video frame, whose frames processed include the frames held by the gate.
+- SP-01025: Inference gate, for requirements 5, 6 and 8: a still source held after its first frame,
+  a held frame drawn as the frame that ran the network, the ends of a stream, and the mapping of
+  the budget.
 - SP-03001: Rendering does not stall.
 
-Not tested: requirements 5 to 11 in the plugin. No case yet checks that a still source is held
-after its first frame, that a change of the budget or a hidden frame ends the stream, or that a
-held frame is composited with the probability of its mask source. Review checks them.
+Not tested: a change of $F$ (requirement 6), which needs libobs to reset its video, and the wait of
+requirement 9 for a GPU that has not finished the copy. Review checks them.
 
 ## Rejected alternatives
 
