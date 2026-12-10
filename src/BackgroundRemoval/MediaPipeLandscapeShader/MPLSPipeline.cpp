@@ -146,7 +146,7 @@ void MPLSPipeline::videoTick(float seconds) noexcept
     if (!staged || !rate || !sameFrameRate(*rate, streamFrameRate_) || ticksIn(seconds, *rate) != 1 ||
         tolerance_ != gate_->parameters().tolerance)
     {
-        gate_.reset();
+        endStream();
         return;
     }
     observeStagedFrame();
@@ -184,8 +184,14 @@ void MPLSPipeline::observeStagedFrame() noexcept
     // A gate that did not record the frame no longer follows the stream.
     if (!observed)
     {
-        gate_.reset();
+        endStream();
     }
+}
+
+void MPLSPipeline::endStream() noexcept
+{
+    gate_.reset();
+    networkRequested_ = true;
 }
 
 void MPLSPipeline::videoRender() noexcept

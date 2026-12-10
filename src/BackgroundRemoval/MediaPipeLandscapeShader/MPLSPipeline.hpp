@@ -155,6 +155,10 @@ class MPLSPipeline final : public IRenderingPipeline
     /// the stream if the staging surface cannot be mapped or the gate cannot record the frame.
     void observeStagedFrame() noexcept;
 
+    /// Ends the stream: drops the gate and its request, so that nothing of it reaches the next
+    /// stream (SP-00022 section 9.4).
+    void endStream() noexcept;
+
     obs_data_t *const settings_;
     obs_source_t *const source_;
     MPLSOpsEffect ops_;

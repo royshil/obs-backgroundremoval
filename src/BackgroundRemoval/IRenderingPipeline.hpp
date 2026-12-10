@@ -59,8 +59,9 @@ class IRenderingPipeline
     [[nodiscard]] virtual auto update() noexcept -> bool = 0;
 
     /// Starts a video frame. Called once per frame from video_tick, before every videoRender() of
-    /// that frame, with the seconds since the previous video_tick that libobs passes: a multiple of
-    /// the frame period, more than one when libobs skipped frames.
+    /// that frame, with the seconds since the previous video_tick that libobs passes: the frame
+    /// period times the ticks it spans, more than one when libobs skipped frames. libobs keeps the
+    /// period in whole nanoseconds and passes a float, so round the ticks rather than compare.
     virtual void videoTick(float seconds) noexcept = 0;
 
     /// Renders the filtered source frame to the current render target at the size the pipeline was
