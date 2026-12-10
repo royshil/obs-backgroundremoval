@@ -36,7 +36,7 @@ TR(tPipelineDescription, "«Automatico» seleziona la pipeline consigliata. Sele
 TR(tBackgroundImageDescription, "L'immagine disegnata dalla pipeline «Solo immagine di sfondo».")
 TR(tStrengthDescription, "Quanto vengono sfocate le parti più lontane dal punto di messa a fuoco. 0 lascia l'immagine nitida. Il valore predefinito è 4.")
 TR(tFocusRatioDescription, "Dove l'immagine resta nitida: -100% mantiene nitida la persona, 100% mantiene nitido lo sfondo e 0% bilancia i due. La sfocatura aumenta con la distanza da quel punto. Il valore predefinito è -100%.")
-TR(tInferenceBudgetDescription, "Quanto spesso la maschera viene ricalcolata. Valori bassi risparmiano la GPU quando la scena è ferma; valori alti seguono meglio il movimento. Con 1 viene ricalcolata quasi a ogni fotogramma. Il valore predefinito è 0.5.")
+TR(tInferenceBudgetDescription, "Quanto spesso la maschera viene ricalcolata. Valori bassi risparmiano la GPU quando la scena è ferma; valori alti seguono meglio il movimento. Con 1 basta un piccolo cambiamento per ricalcolarla. Il valore predefinito è 0.5.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 

@@ -36,7 +36,7 @@ TR(tPipelineDescription, "«Automático» selecciona la canalización recomendad
 TR(tBackgroundImageDescription, "La imagen que dibuja la canalización «Solo imagen de fondo».")
 TR(tStrengthDescription, "Cuánto se desenfocan las partes más alejadas del punto de enfoque. 0 deja la imagen nítida. El valor predeterminado es 4.")
 TR(tFocusRatioDescription, "Dónde se mantiene nítida la imagen: -100% mantiene nítida a la persona, 100% mantiene nítido el fondo y 0% equilibra ambos. El desenfoque aumenta con la distancia desde ahí. El valor predeterminado es -100%.")
-TR(tInferenceBudgetDescription, "Con qué frecuencia se vuelve a calcular la máscara. Los valores bajos ahorran GPU mientras la escena está quieta; los altos siguen mejor el movimiento. Con 1 se calcula en casi todos los fotogramas. El valor predeterminado es 0.5.")
+TR(tInferenceBudgetDescription, "Con qué frecuencia se vuelve a calcular la máscara. Los valores bajos ahorran GPU mientras la escena está quieta; los altos siguen mejor el movimiento. Con 1 basta un cambio pequeño para recalcularla. El valor predeterminado es 0.5.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 

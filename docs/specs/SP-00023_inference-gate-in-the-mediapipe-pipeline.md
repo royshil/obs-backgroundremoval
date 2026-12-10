@@ -136,8 +136,8 @@ requirement 9 for a GPU that has not finished the copy. Review checks them.
   SP-00022 has it concern the next frame, N + 1.
 - **A setting that turns the gate on or off, or a separate pipeline ID for the pipeline with the
   gate.** The gate errs toward running the network on inputs that depart from its assumptions, and
-  a budget of 1 runs it on nearly every frame. A switch or a second pipeline would ask the user a
-  question whose answer they cannot judge.
+  a budget of 1 runs it on any change beyond the noise. A switch or a second pipeline would ask the
+  user a question whose answer they cannot judge.
 - **Letting the user set $T$ or $W$.** $T$ is in units of the noise, which a user cannot judge, and
   SP-00022 section 10 advises against setting $W$, which describes the input rather than the output.
 - **Knots evenly spaced in $T$.** In a slow motion the network runs about once every

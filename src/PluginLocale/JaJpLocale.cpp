@@ -36,7 +36,7 @@ TR(tPipelineDescription, "「自動」は推奨のパイプラインを選びま
 TR(tBackgroundImageDescription, "「背景画像のみ」パイプラインが描く画像です。")
 TR(tStrengthDescription, "ピント位置から最も遠い部分をどれだけ強くぼかすかです。0 ではぼかしません。既定値は 4 です。")
 TR(tFocusRatioDescription, "画像がくっきり見える位置です。-100% で人物が、100% で背景がくっきりし、0% で両者の釣り合いをとります。そこから離れるほどぼかしが強くなります。既定値は -100% です。")
-TR(tInferenceBudgetDescription, "マスクをどれだけ頻繁に計算し直すかです。低いほど静止した場面で GPU の負荷を減らし、高いほど動きによく追従します。1 ではほぼ毎フレーム計算します。既定値は 0.5 です。")
+TR(tInferenceBudgetDescription, "マスクをどれだけ頻繁に計算し直すかです。低いほど静止した場面で GPU の負荷を減らし、高いほど動きによく追従します。1 では小さな変化でも計算し直します。既定値は 0.5 です。")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.
 
