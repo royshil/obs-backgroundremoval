@@ -59,9 +59,9 @@ The app and the commands:
 - `MPLSApplet`, an SDL3 app, evaluates the network on the frames of a camera and draws them with the
   compositor, the background removed or blurred, as the plugin draws its output. Each frame is shrunk to the input of
   the network as the plugin draws its target into it, with one bilinear sample at the centre of each input pixel over
-  the whole frame, rounded to 8 bits as the plugin's input render target stores it. An experimental `InferenceGate`,
-  the gate of [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md), decides from each frame whether the next
-  one runs the network.
+  the whole frame, rounded to 8 bits as the plugin's input render target stores it. `InferenceGate`, the gate of
+  [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md) that the plugin uses, decides from each frame whether
+  the next one runs the network.
 - `MPLSOpenGLCheck` and `MPLSD3D11Check` evaluate the network on an image, compare the probability with a reference,
   and report the GPU time of each evaluation. The image is an 8-bit binary PPM of the size of the model input, which
   the network is given as it is, as the plugin gives it a target of that size.
@@ -162,7 +162,7 @@ The network runs on the next frame when a block of the current frame differs fro
 than $T$ times the noise floor of the block. A frame on which the network ran is judged by its difference from the
 frame before it. The floor is the smallest difference between consecutive frames over the last $W$ seconds.
 [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md) states the method, with its model and properties, and
-the profile below its application in this app. `InferenceGate.hpp` documents the code. `--tolerance` sets $T$, from 1
+the profile below its application in this app. `InferenceGate.hpp` of the plugin documents the code. `--tolerance` sets $T$, from 1
 to 8, and `--window` sets $W$, from 0.5 s to 10 s in steps of 0.1 s; SP-00022 advises against letting a user set
 $W$, which the app allows for the study.
 

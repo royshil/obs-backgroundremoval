@@ -7,7 +7,7 @@
 // the noise within its window of seconds at the frame rate it is given, and frames identical to the one before add
 // nothing to the floors. The frames are synthetic model inputs, with no GPU.
 
-#include "InferenceGate.hpp"
+#include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
 
 #include <algorithm>
 #include <cmath>

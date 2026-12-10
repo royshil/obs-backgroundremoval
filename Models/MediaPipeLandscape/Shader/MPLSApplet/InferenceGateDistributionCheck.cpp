@@ -9,7 +9,7 @@
 // on its own blocks, and checks that it makes the decisions of the rule on every frame. The frames are synthetic, with
 // no GPU.
 
-#include "InferenceGate.hpp"
+#include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
 
 #include <algorithm>
 #include <array>

@@ -79,6 +79,8 @@ endif()
 #   of section 16.3 of SP-00022, and checks that the inference gate decides as the rule does.
 foreach(check IN ITEMS InferenceGateCheck InferenceGateRuleCheck InferenceGateDistributionCheck)
     add_executable(${check} ${check}.cpp)
+    # InferenceGate.hpp is the gate of the plugin.
+    target_include_directories(${check} PRIVATE "${PLUGIN_SOURCE_DIR}")
     list(APPEND TARGETS ${check})
 endforeach()
 

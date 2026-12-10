@@ -18,7 +18,6 @@
 // The diagnostics are drawn over the video with the debug text of SDL and printed to the standard output.
 
 #include "AppletGraphics.hpp"
-#include "InferenceGate.hpp"
 #include "ModelInput.hpp"
 
 #include <algorithm>
@@ -38,6 +37,7 @@
 #include <string_view>
 #include <vector>
 
+#include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOps.hpp>
 
