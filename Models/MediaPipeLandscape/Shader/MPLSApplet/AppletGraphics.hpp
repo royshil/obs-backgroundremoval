@@ -5,7 +5,8 @@
 #pragma once
 
 // What MPLSApplet runs on the GPU: the window, the network, the compositor and the drawing into the window, on the
-// renderer OBS Studio runs on by default: OpenGL on macOS and Linux, in AppletGraphics+OpenGL.cpp.
+// renderer OBS Studio runs on by default: OpenGL on macOS and Linux, in AppletGraphics+OpenGL.cpp, and Direct3D 11 on
+// Windows, in AppletGraphics+D3D11.cpp.
 
 #include <algorithm>
 #include <array>

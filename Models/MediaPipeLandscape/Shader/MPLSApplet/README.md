@@ -50,10 +50,13 @@ What each system needs of its own:
   window system. The backends ask for 4.1 core on both, for the GLSL 4.10 of `MPLSCodeGLSL.hpp`; Mesa gives the
   highest version it has. `OpenGLSupport.hpp` declares the functions of OpenGL core from `GL/glcorearb.h` on Linux,
   which libOpenGL of libglvnd exports, so the tools need no loader.
+- **Window.** The app draws into its window with the renderer of its backends, as `AppletGraphics` declares it: on the
+  OpenGL 4.1 core context of the window on macOS and Linux (`AppletGraphics+OpenGL.cpp`), and on a flip-model swap
+  chain of the window on the device of `D3D11Device` on Windows (`AppletGraphics+D3D11.cpp`).
 
 The app and the commands:
 
-- `MPLSApplet`, an SDL3 app on macOS and Linux, evaluates the network on the frames of a camera and draws them with the
+- `MPLSApplet`, an SDL3 app, evaluates the network on the frames of a camera and draws them with the
   compositor, the background removed or blurred, as the plugin draws its output. Each frame is shrunk to the input of
   the network as the plugin draws its target into it, with one bilinear sample at the centre of each input pixel over
   the whole frame, rounded to 8 bits as the plugin's input render target stores it. An experimental `InferenceGate`,
@@ -73,8 +76,8 @@ The app and the commands:
   distributions of its section 16.3, prints the inferences per second of each, and checks that the gate decides as the
   rule does on every frame of those inputs.
 
-`MPLSOpenGLCheck` is built on macOS and Linux, `MPLSD3D11Check` on Windows, the commands of the gate on all three, and
-the app on macOS and Linux for now.
+`MPLSOpenGLCheck` is built on macOS and Linux, `MPLSD3D11Check` on Windows, and the commands of the gate and the app on
+all three.
 
 ## Building
 
@@ -88,7 +91,9 @@ CMake 3.28 or later, Ninja and a C++20 compiler:
   libjpeg-turbo 3.0 or later besides, the packages `sdl3` and `libjpeg-turbo` on Arch Linux and `SDL3-devel` and
   `turbojpeg-devel` on Fedora; without SDL, only the commands are built.
 - **Windows.** Windows 10 or later and Visual Studio 2022 or later with the C++ tools and a Windows SDK, in a Developer
-  PowerShell for x64.
+  PowerShell for x64. The app needs SDL 3.4 or later, the development package for Visual C++ of the releases of SDL,
+  `SDL3-devel-<version>-VC.zip`, whose `cmake` directory `-DSDL3_DIR=` gives to CMake; the build copies `SDL3.dll`
+  beside the app. Without it, only the commands are built.
 
 ```sh
 cmake -S Models/MediaPipeLandscape/Shader/MPLSApplet -B build_mplsapplet -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
@@ -106,17 +111,19 @@ Every setting is given on the command line, and nothing is adjusted once the app
 `--list` lists the cameras and the formats each offers, with their numbers, which `--camera` and `--format` take, and
 marks the format the app runs by default. macOS asks for the camera the first time; launched from a terminal, it asks
 for the terminal. On Linux the camera is opened from `/dev/video*`, which needs the user to have access to it, as the
-session of a seat grants or the group `video` does. The removed background shows as grey. `--blur` blurs it instead,
-and `--strength` and `--focus` set the strength and the focus point of the blur, as the settings of the filter do.
-`--no-mirror` shows the frames as the camera gives them.
+session of a seat grants or the group `video` does. On Windows the app needs the desktop of a signed-in user to draw on,
+which a session of SSH has not. The removed background shows as grey. `--blur` blurs it instead, and `--strength` and
+`--focus` set the strength and the focus point of the blur, as the settings of the filter do. `--no-mirror` shows the
+frames as the camera gives them.
 
 By default the camera is run at its highest frame rate up to 60 fps, at the largest frame of that rate; of formats of
-the same rate and size, one that is not MJPEG. The camera is read with the camera API of SDL in the format it gives,
-and the app converts each frame to BGRA with SDL, by the colour space that SDL states for the format, Rec. 709 over the
-limited range for NV12 on macOS and for YUY2 on Linux. On Linux libjpeg-turbo decodes the frames of Motion JPEG, as
-JFIF states their colour, Rec. 601 over the full range: SDL decodes them with stb_image, which cannot decode the
-frames of UVC cameras, which leave out the Huffman tables. Everything runs on the main thread, on the OpenGL 4.1 core
-context of the window.
+the same rate and size, one that is not MJPEG. The camera is read with the camera API of SDL in the format it gives, and
+the app converts each frame to BGRA with SDL, by the colour space that SDL states for the format, Rec. 709 over the
+limited range for NV12 on macOS and for YUY2 on Linux, and Rec. 601 over the full range for NV12 on Windows. On Linux
+libjpeg-turbo decodes the frames of Motion JPEG, as JFIF states their colour, Rec. 601 over the full range: SDL decodes
+them with stb_image, which cannot decode the frames of UVC cameras, which leave out the Huffman tables. On Windows,
+which offers NV12 at the sizes and rates of the Motion JPEG of a camera, the app runs NV12 by default. Everything runs
+on the main thread.
 
 A clock of the frame rate of the format, $F$, started at the first frame of the camera, drives the processing, as the
 canvas of OBS ticks every source (D5 of SP-00022): at each tick the app processes the latest frame of the camera if
@@ -159,9 +166,9 @@ the profile below its application in this app. `InferenceGate.hpp` documents the
 to 8, and `--window` sets $W$, from 0.5 s to 10 s in steps of 0.1 s; SP-00022 advises against letting a user set
 $W$, which the app allows for the study.
 
-The app logs the gate to `~/Library/Logs/MPLSApplet/gate-<time>.csv` on macOS and to
-`$XDG_STATE_HOME/MPLSApplet/Logs/gate-<time>.csv`, by default under `~/.local/state`, on Linux, a new file at each
-launch, shown in the title:
+The app logs the gate to `~/Library/Logs/MPLSApplet/gate-<time>.csv` on macOS, to
+`%LOCALAPPDATA%\MPLSApplet\Logs\gate-<time>.csv` on Windows, and to `$XDG_STATE_HOME/MPLSApplet/Logs/gate-<time>.csv`,
+by default under `~/.local/state`, on Linux, a new file at each launch, shown in the title:
 a line for each frame with the time of its tick in seconds from the start of the clock, the number of the stream, the
 parameters, the decision, and the difference, the deviation from s and the floor of every block.
 
@@ -216,9 +223,9 @@ For each evaluation it prints the time on the CPU and the GPU time of its passes
 
 ## The debug layer of Direct3D 11
 
-With `MPLS_D3D11_DEBUG` set in the environment, the Direct3D 11 command creates the device with the debug layer of
-Direct3D 11, which needs the Graphics Tools optional feature of Windows, and prints the warnings and errors it
-recorded, such as a texture bound as a target and read at once, to the standard error when it exits:
+With `MPLS_D3D11_DEBUG` set in the environment, the Direct3D 11 command and the app create the device with the debug
+layer of Direct3D 11, which needs the Graphics Tools optional feature of Windows, and print the warnings and errors it
+recorded, such as a texture bound as a target and read at once, to the standard error when they exit:
 
 ```powershell
 $env:MPLS_D3D11_DEBUG = '1'

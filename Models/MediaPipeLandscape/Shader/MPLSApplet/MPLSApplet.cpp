@@ -4,7 +4,8 @@
 
 // An SDL3 app that evaluates MediaPipe Selfie Segmenter (landscape) on the frames of a camera and draws them with
 // MaskCompositor, the background removed or blurred as the plugin draws it, on the renderer OBS Studio runs on by
-// default, as AppletGraphics runs them: MPLSOpsOpenGL and MaskCompositorOpsOpenGL on macOS and Linux.
+// default, as AppletGraphics runs them: MPLSOpsOpenGL and MaskCompositorOpsOpenGL on macOS and Linux, and MPLSOpsD3D11
+// and MaskCompositorOpsD3D11 on Windows.
 // Each frame is shrunk to the model input as the plugin draws its target into it: one bilinear sample per model pixel,
 // at its centre, over the whole frame, rounded to 8 bits as the plugin's input render target stores it. The
 // experimental InferenceGate of SP-00022 decides from each frame whether the next one runs the network, in the closed
@@ -312,9 +313,9 @@ class JpegDecoder final
 };
 #endif
 
-/// The directory of the logs of the gate, with a separator at its end: ~/Library/Logs/MPLSApplet on macOS, and
-/// $XDG_STATE_HOME/MPLSApplet/Logs, by default ~/.local/state/MPLSApplet/Logs, elsewhere. In UTF-8, as SDL takes and
-/// gives paths.
+/// The directory of the logs of the gate, with a separator at its end: ~/Library/Logs/MPLSApplet on macOS,
+/// %LOCALAPPDATA%\\MPLSApplet\\Logs on Windows, and $XDG_STATE_HOME/MPLSApplet/Logs, by default
+/// ~/.local/state/MPLSApplet/Logs, elsewhere. In UTF-8, as SDL takes and gives paths.
 auto logDirectory() -> std::string
 {
     const char *const homeFolder = SDL_GetUserFolder(SDL_FOLDER_HOME);
@@ -322,6 +323,9 @@ auto logDirectory() -> std::string
     const std::string home = homeFolder != nullptr ? homeFolder : "./";
 #if defined(__APPLE__)
     return home + "Library/Logs/MPLSApplet/";
+#elif defined(_WIN32)
+    const char *const localAppData = SDL_getenv("LOCALAPPDATA");
+    return (localAppData != nullptr ? std::string(localAppData) : home + "AppData\\Local") + "\\MPLSApplet\\Logs\\";
 #else
     const char *const state = SDL_getenv("XDG_STATE_HOME");
     return (state != nullptr && state[0] == '/' ? std::string(state) : home + ".local/state") + "/MPLSApplet/Logs/";
