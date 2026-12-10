@@ -10,9 +10,11 @@
 // loop the plugin would run it in; a frame that does not is composited with the probability of the last frame that did.
 //
 // Every setting is given on the command line; nothing is adjusted once it runs. The camera is read with the camera API
-// of SDL in its native format, which the app converts to BGRA itself. Everything runs on the main thread, on the
-// OpenGL 4.1 core context of the window: the events, the clock of F, the network, the gate, the compositor and the
-// window. The diagnostics are drawn over the video with the debug text of SDL and printed to the standard output.
+// of SDL in its native format, which the app converts to BGRA itself: with SDL, but for Motion JPEG on Linux, which
+// libjpeg-turbo decodes, for SDL cannot decode the frames of UVC cameras, which leave out the Huffman tables.
+// Everything runs on the main thread, on the OpenGL 4.1 core context of the window: the events, the clock of F, the
+// network, the gate, the compositor and the window. The diagnostics are drawn over the video with the debug text of SDL
+// and printed to the standard output.
 
 #include "InferenceGate.hpp"
 #include "ModelInput.hpp"
@@ -43,6 +45,10 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+
+#if defined(__linux__)
+#include <turbojpeg.h>
+#endif
 
 using BackgroundRemoval::InferenceGate;
 using BackgroundRemoval::MaskCompositor;
@@ -121,10 +127,10 @@ template <typename... Arguments> auto format(const char *pattern, Arguments... a
     {
         return {};
     }
-    std::string text(static_cast<std::size_t>(length) + 1, '\0');
-    std::snprintf(text.data(), text.size(), pattern, arguments...);
-    text.pop_back();
-    return text;
+    // Into a buffer of its own rather than a std::string, whose short buffer GCC takes for its size.
+    std::vector<char> buffer(static_cast<std::size_t>(length) + 1);
+    std::snprintf(buffer.data(), buffer.size(), pattern, arguments...);
+    return std::string(buffer.data(), static_cast<std::size_t>(length));
 }
 
 // MARK: - The camera
@@ -277,13 +283,61 @@ void listCameras(const std::vector<Camera> &cameras)
     }
 }
 
-/// The directory of the logs of the gate, ~/Library/Logs/MPLSApplet, with a separator at its end. In UTF-8, as SDL
-/// takes and gives paths.
+#if defined(__linux__)
+/// Decodes the frames of Motion JPEG to BGRA with libjpeg-turbo, which supplies the standard Huffman tables that UVC
+/// cameras leave out of their frames, as JFIF states the colour: BT.601 over the full range.
+class JpegDecoder final
+{
+  public:
+    JpegDecoder() : handle_(tj3Init(TJINIT_DECOMPRESS))
+    {
+        if (handle_ == nullptr)
+        {
+            throw std::runtime_error("Cannot initialize libjpeg-turbo");
+        }
+    }
+    ~JpegDecoder() noexcept
+    {
+        tj3Destroy(handle_);
+    }
+    JpegDecoder(const JpegDecoder &) = delete;
+    auto operator=(const JpegDecoder &) -> JpegDecoder & = delete;
+    JpegDecoder(JpegDecoder &&) = delete;
+    auto operator=(JpegDecoder &&) -> JpegDecoder & = delete;
+
+    /// Decodes a frame of width x height into bgra; false when it is not one or cannot be decoded. TJPF_BGRA sets the
+    /// alpha to 255. A warning, such as of data after the end of the image, keeps the frame.
+    auto decode(const void *data, std::size_t size, int width, int height, std::uint8_t *bgra) noexcept -> bool
+    {
+        const auto *const bytes = static_cast<const unsigned char *>(data);
+        if (tj3DecompressHeader(handle_, bytes, size) != 0 || tj3Get(handle_, TJPARAM_JPEGWIDTH) != width ||
+            tj3Get(handle_, TJPARAM_JPEGHEIGHT) != height)
+        {
+            return false;
+        }
+        return tj3Decompress8(handle_, bytes, size, bgra, width * 4, TJPF_BGRA) == 0 ||
+               tj3GetErrorCode(handle_) == TJERR_WARNING;
+    }
+
+  private:
+    tjhandle handle_;
+};
+#endif
+
+/// The directory of the logs of the gate, with a separator at its end: ~/Library/Logs/MPLSApplet on macOS, and
+/// $XDG_STATE_HOME/MPLSApplet/Logs, by default ~/.local/state/MPLSApplet/Logs, elsewhere. In UTF-8, as SDL takes and
+/// gives paths.
 auto logDirectory() -> std::string
 {
-    const char *const home = SDL_GetUserFolder(SDL_FOLDER_HOME);
+    const char *const homeFolder = SDL_GetUserFolder(SDL_FOLDER_HOME);
     // With a separator at its end.
-    return std::string(home != nullptr ? home : "./") + "Library/Logs/MPLSApplet/";
+    const std::string home = homeFolder != nullptr ? homeFolder : "./";
+#if defined(__APPLE__)
+    return home + "Library/Logs/MPLSApplet/";
+#else
+    const char *const state = SDL_getenv("XDG_STATE_HOME");
+    return (state != nullptr && state[0] == '/' ? std::string(state) : home + ".local/state") + "/MPLSApplet/Logs/";
+#endif
 }
 
 // MARK: - The command line
@@ -1144,11 +1198,25 @@ class Applet final
         }
         replacedFrames_ += taken - 1;
         const auto start = std::chrono::steady_clock::now();
-        const bool converted =
-            latest->w == static_cast<int>(width_) && latest->h == static_cast<int>(height_) &&
-            SDL_ConvertPixelsAndColorspace(latest->w, latest->h, latest->format, spec_.colorspace, 0, latest->pixels,
-                                           latest->pitch, SDL_PIXELFORMAT_BGRA32, SDL_COLORSPACE_SRGB, 0, bgra_.data(),
-                                           static_cast<int>(width_ * 4));
+        bool converted = false;
+        if (latest->w == static_cast<int>(width_) && latest->h == static_cast<int>(height_))
+        {
+#if defined(__linux__)
+            // The pitch of a frame of Motion JPEG is the size of its data.
+            if (latest->format == SDL_PIXELFORMAT_MJPG)
+            {
+                converted =
+                    latest->pitch > 0 && jpegDecoder_.decode(latest->pixels, static_cast<std::size_t>(latest->pitch),
+                                                             latest->w, latest->h, bgra_.data());
+            }
+            else
+#endif
+            {
+                converted = SDL_ConvertPixelsAndColorspace(
+                    latest->w, latest->h, latest->format, spec_.colorspace, 0, latest->pixels, latest->pitch,
+                    SDL_PIXELFORMAT_BGRA32, SDL_COLORSPACE_SRGB, 0, bgra_.data(), static_cast<int>(width_ * 4));
+            }
+        }
         SDL_ReleaseCameraFrame(camera_, latest);
         if (!converted)
         {
@@ -1348,6 +1416,9 @@ class Applet final
     std::size_t height_ = 0;
     /// The frame of the camera last taken, converted, which a repeat keeps.
     std::vector<std::uint8_t> bgra_;
+#if defined(__linux__)
+    JpegDecoder jpegDecoder_;
+#endif
     /// The output of the compositor, or 0.
     GLuint output_ = 0;
     /// F, the nominal frame rate of the camera as an exact rational, at which the gate counts frames.

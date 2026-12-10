@@ -4,9 +4,9 @@
 
 # MPLSApplet: an SDL3 app and small tools that evaluate MediaPipe Selfie Segmenter (landscape) and the mask compositor
 # outside OBS. A project of its own; the plugin does not build it. The checks run on the renderer OBS Studio runs on
-# by default: OpenGL on macOS and Linux, Direct3D 11 on Windows. The app runs on macOS for now, on OpenGL, and needs
-# SDL 3.4 or later installed on the system, such as the sdl3 package of Homebrew; without it, only the checks are
-# built. See README.md.
+# by default: OpenGL on macOS and Linux, Direct3D 11 on Windows. The app runs on macOS and Linux for now, on OpenGL,
+# and needs SDL 3.4 or later installed on the system, such as the sdl3 package of Homebrew; without it, only the checks
+# are built. On Linux the app needs libjpeg-turbo besides. See README.md.
 
 cmake_minimum_required(VERSION 3.28)
 
@@ -83,11 +83,18 @@ foreach(check IN ITEMS InferenceGateCheck InferenceGateRuleCheck InferenceGateDi
 endforeach()
 
 # MPLSApplet: an SDL3 app that evaluates the network on the frames of a camera and draws them with the compositor.
-if(APPLE)
+if(NOT WIN32)
     find_package(SDL3 3.4 CONFIG)
     if(SDL3_FOUND)
         add_executable(MPLSApplet MPLSApplet.cpp "${COMPOSITOR_SOURCE_DIR}/MaskCompositor.cpp")
         target_link_libraries(MPLSApplet PRIVATE MPLSOpenGL SDL3::SDL3)
+        if(NOT APPLE)
+            # SDL cannot decode the Motion JPEG of UVC cameras, which leave out the Huffman tables. Found by pkg-config,
+            # for not every distribution ships the CMake package of libjpeg-turbo.
+            find_package(PkgConfig REQUIRED)
+            pkg_check_modules(TurboJPEG REQUIRED IMPORTED_TARGET libturbojpeg>=3.0)
+            target_link_libraries(MPLSApplet PRIVATE PkgConfig::TurboJPEG)
+        endif()
         list(APPEND TARGETS MPLSApplet)
     else()
         message(STATUS "SDL 3 is not found: MPLSApplet is not built")
