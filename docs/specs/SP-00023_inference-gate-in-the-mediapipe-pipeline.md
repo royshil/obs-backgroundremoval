@@ -70,7 +70,7 @@ decision made from frame N applies to frame N + 1.
    $T$ is computed in double precision. A budget outside 0 to 1 is taken at the nearer end.
 6. **Streams.** The pipeline ends the stream and starts a new gate before passing a frame when:
     - the pipeline is created, which happens for a new selection or a new size of the target
-      (SP-00002), and so for every change of the image;
+      (SP-00002), and so whenever the image would be derived differently;
     - the previous tick passed no frame, because no `video_render` processed a frame after it, as
       while the parent is not showing, the filter is disabled, or the target's size differs from
       the pipeline's;
@@ -93,9 +93,10 @@ decision made from frame N applies to frame N + 1.
    target and that probability, and copies the model input to a staging surface of 256 x 144 BGRA.
 9. The next `video_tick`, inside the graphics context, maps the staging surface, passes the image
    and whether the network ran to the gate, and keeps the request for the frame that the next
-   `video_render` processes. Mapping waits for the copy if the GPU has not finished it. A tick
-   that ends the stream (requirement 6) discards the request and passes the frame of the old stream
-   to no gate.
+   `video_render` processes. Mapping waits for the copy if the GPU has not finished it. The copy
+   follows the work of that frame, which has had a whole period of the canvas: while the GPU keeps
+   up with the canvas it has finished, and the wait is short. A tick that ends the stream
+   (requirement 6) discards the request and passes the frame of the old stream to no gate.
 10. The probability that a held frame is composited with was computed in the same stream. The
     pipeline never composites a frame with a probability of an earlier stream or of another size.
 11. A frame that the gate requested is an inference, even when it is a duplicate of its
@@ -129,6 +130,9 @@ requirement 9 for a GPU that has not finished the copy. Review checks them.
 - **Reading back the frame in the same tick.** It would let the pipeline test for a duplicate before
   running the network (requirement 11), but `gs_stagesurface_map` would wait every frame for the GPU
   to finish the frame just drawn, stalling the graphics thread.
+- **Two staging surfaces used in turn.** Mapping the copy of two ticks before would never wait for
+  the GPU, but the request made from frame N would then reach frame N + 2, while section 9.5 of
+  SP-00022 has it concern the next frame, N + 1.
 - **A setting that turns the gate on or off, or a separate pipeline ID for the pipeline with the
   gate.** The gate errs toward running the network on inputs that depart from its assumptions, and
   a budget of 1 runs it on nearly every frame. A switch or a second pipeline would ask the user a
