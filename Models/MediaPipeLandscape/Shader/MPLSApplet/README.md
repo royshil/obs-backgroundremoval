@@ -56,8 +56,19 @@ The commands:
 - `MPLSOpenGLCheck` and `MPLSD3D11Check` evaluate the network on an image, compare the probability with a reference,
   and report the GPU time of each evaluation. The image is an 8-bit binary PPM of the size of the model input, which
   the network is given as it is, as the plugin gives it a target of that size.
+- `InferenceGateCheck` runs the inference gate over a recording of model inputs and reports what it decided frame by
+  frame. It runs no network and needs no GPU.
+- `InferenceGateRuleCheck` checks that the gate reproduces the test vectors of section 16.2 of SP-00022, and on
+  synthetic model inputs that it keeps its rule in the closed loop: that no frame keeps the mask after one that
+  exceeded the tolerance, that a motion runs the network on every frame until it stops and a drift on one frame at a
+  time, that a floor follows a change of the noise after its window at any frame rate, and that identical frames add
+  nothing to the floors.
+- `InferenceGateDistributionCheck` runs the rule of SP-00022 and its recommended mutations on inputs drawn from the
+  distributions of its section 16.3, prints the inferences per second of each, and checks that the gate decides as the
+  rule does on every frame of those inputs.
 
-`MPLSOpenGLCheck` is built on macOS and Linux, and `MPLSD3D11Check` on Windows.
+`MPLSOpenGLCheck` is built on macOS and Linux, `MPLSD3D11Check` on Windows, and the commands of the gate on all
+three.
 
 ## Building
 
@@ -105,3 +116,46 @@ recorded, such as a texture bound as a target and read at once, to the standard 
 $env:MPLS_D3D11_DEBUG = '1'
 build_mplsapplet\MPLSD3D11Check.exe tests\data\portrait-umireon-256x144.ppm
 ```
+
+## Running the gate over a recording
+
+```sh
+build_mplsapplet/InferenceGateCheck input.npy --distinct --csv gate.csv --blocks
+```
+
+The recording is a NumPy array of uint8 of shape (frames, 144, 256, 4), the model inputs in BGRA as the plugin stores
+them, such as the `input.npy` of a diagnostics recording. The gate runs in the closed loop the plugin would run it in. It prints how
+many frames ran the network and how many exceeded the tolerance; `--csv` writes the decision, the peak ratio and its
+block for each frame, and with `--blocks` the difference of every block from the frame before and from the last frame
+that ran the network, and its floor. `--distinct` skips the frames identical to the one before them, as a camera
+delivers them; without it every frame is given to the gate, as OBS renders a camera of a lower frame rate than the
+output. `--tolerance` and `--window` set $T$ and $W$, and `--fps` the rate $F$ at which the frames are given to the
+gate, as an integer or an exact ratio such as `30000/1001`, so that the window spans $M = \lfloor W F \rfloor$ frames,
+computed exactly.
+
+A recording of a camera in any format FFmpeg reads, such as Motion JPEG recorded from a UVC camera as it sends it, is
+given as frames of BGRA, which the command shrinks to the model input as the plugin shrinks its target:
+
+```sh
+ffmpeg -i mjpeg1080-still.mkv -fps_mode passthrough -f rawvideo -pix_fmt bgra - |
+    build_mplsapplet/InferenceGateCheck --raw 1920x1080 - --csv gate.csv --blocks
+```
+
+`-fps_mode passthrough` keeps FFmpeg from repeating frames to a constant rate.
+
+FFmpeg converts Motion JPEG to BGRA as its tags say, BT.601 in full range, but OBS Studio does not read them. Video
+Capture Device on Windows and on Linux converts with the matrix and the range of its settings, which by default are
+BT.709 and the partial range, so the full range of the camera is clipped to 16–235 and dark parts of a frame turn black.
+To see what the plugin sees behind OBS, give the frames as planar 4:2:2 YCbCr; the command converts them as libobs
+does, with `--matrix 709` and `--range partial` unless they are given:
+
+```sh
+ffmpeg -i mjpeg1080-dark.mkv -fps_mode cfr -r 30 -f rawvideo -pix_fmt yuvj422p - |
+    build_mplsapplet/InferenceGateCheck --yuv422 1920x1080 - --fps 30 --csv gate.csv --blocks
+```
+
+A camera in a dark room may slow to 15 fps. `-fps_mode cfr -r 30` repeats its frames to 30 fps, as OBS renders it on
+a canvas of 30 fps, so that the window spans its seconds. With `-fps_mode passthrough` and `--fps 30`, the nominal rate
+of the camera, the window spans twice as long.
+
+With `--matrix 601 --range full` it converts as FFmpeg does, within the rounding of each.

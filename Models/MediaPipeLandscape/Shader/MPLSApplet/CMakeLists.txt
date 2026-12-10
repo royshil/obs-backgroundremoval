@@ -70,6 +70,16 @@ else()
     list(APPEND TARGETS MPLSOpenGL MPLSOpenGLCheck)
 endif()
 
+# The checks of the inference gate, which need no GPU:
+# - InferenceGateCheck runs the inference gate over a recording of model inputs.
+# - InferenceGateRuleCheck checks that the inference gate keeps its rule in the closed loop, on synthetic model inputs.
+# - InferenceGateDistributionCheck runs the rule and its recommended mutations on inputs drawn from the distributions
+#   of section 16.3 of SP-00022, and checks that the inference gate decides as the rule does.
+foreach(check IN ITEMS InferenceGateCheck InferenceGateRuleCheck InferenceGateDistributionCheck)
+    add_executable(${check} ${check}.cpp)
+    list(APPEND TARGETS ${check})
+endforeach()
+
 foreach(target IN LISTS TARGETS)
     set_target_properties(
         ${target}
