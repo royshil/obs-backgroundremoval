@@ -185,7 +185,6 @@ set(LICENSE_FILES
     NOTICE
     LICENSES/Apache-2.0.txt
     LICENSES/CC-BY-4.0.txt
-    LICENSES/CC-BY-SA-4.0.txt
     LICENSES/CC0-1.0.txt
     LICENSES/curl.txt
     LICENSES/GPL-2.0-or-later.txt
