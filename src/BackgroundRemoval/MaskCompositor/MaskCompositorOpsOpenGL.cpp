@@ -29,8 +29,8 @@ void main()
 }
 )GLSL";
 
-/// The passes of MaskCompositorOpsEffect.cpp, ported one to one: the same taps, weights and order of the sums. Each
-/// program defines one of the PASS_ macros and takes main() from it.
+/// The pixel shaders of MaskCompositorCodeHLSL.hpp, ported one to one: the same taps, weights and order of the sums.
+/// Each program defines one of the PASS_ macros and takes main() from it.
 constexpr char kFragmentShader[] = R"GLSL(
 in vec2 v_uv;
 out vec4 o_color;
