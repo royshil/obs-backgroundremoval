@@ -59,15 +59,15 @@ decision made from frame N applies to frame N + 1.
    `v2_InferenceBudget`, a budget $b$ from 0 to 1 in steps of 0.05 with the default 0.5 (SP-00011),
    by linear interpolation between these points:
 
-    | $b$  |  $T$ |
-    | ---: | ---: |
-    |    0 |   16 |
-    | 0.25 |    8 |
-    |  0.5 |    4 |
-    | 0.75 |    2 |
-    |    1 |    1 |
+    |  $b$ | $T$ |
+    | ---: | --: |
+    |    0 |  16 |
+    | 0.25 |   8 |
+    |  0.5 |   4 |
+    | 0.75 |   2 |
+    |    1 |   1 |
 
-   $T$ is computed in double precision. A budget outside 0 to 1 is taken at the nearer end.
+    $T$ is computed in double precision. A budget outside 0 to 1 is taken at the nearer end.
 6. **Streams.** The pipeline ends the stream and starts a new gate before passing a frame when:
     - the pipeline is created, which happens for a new selection or a new size of the target
       (SP-00002), and so whenever the image would be derived differently;
@@ -78,7 +78,7 @@ decision made from frame N applies to frame N + 1.
     - $F$ differs from the rate of the stream; or
     - `update` changed $T$. A change of another setting does not end the stream.
 
-   The pipeline runs the network on the first frame of every stream.
+    The pipeline runs the network on the first frame of every stream.
 7. **Input.** The pipeline uses the gate on every source, and cannot tell whether a source lies in
    the domain of section 1.2 of SP-00022. It passes a frame at every tick, as D5 and section 9.3
    require. It departs from section 9.5 in one point: it runs the network on every frame for which
