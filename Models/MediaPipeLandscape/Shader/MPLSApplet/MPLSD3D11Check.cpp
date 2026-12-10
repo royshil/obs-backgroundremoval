@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 //
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
-// A small inference test of MediaPipe Selfie Segmenter (landscape) on MPLSOpsOpenGL: evaluates the network on an
-// image, writes the foreground probability as a PGM, compares it with a reference probability, as SP-03003.2 compares
-// MPLSOpsEffect with ONNX Runtime, and reports the GPU time of each frame.
+// A small inference test of MediaPipe Selfie Segmenter (landscape) on MPLSOpsD3D11: evaluates the network on an image,
+// writes the foreground probability as a PGM, compares it with a reference probability, as SP-03003.2 compares
+// MPLSOpsEffect with ONNX Runtime, and reports the GPU time of each frame: MPLSOpenGLCheck on Direct3D 11.
 
+#include "D3D11Device.hpp"
 #include "MPLSCheckSupport.hpp"
-#include "OpenGLContext.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -21,27 +21,29 @@
 
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOps.hpp>
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsOpenGL.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsD3D11.hpp>
 
+using BackgroundRemoval::D3D11Device;
 using BackgroundRemoval::MPLSLayerError;
 using BackgroundRemoval::MPLSNetwork;
 using BackgroundRemoval::MPLSOps;
-using BackgroundRemoval::MPLSOpsOpenGL;
-using BackgroundRemoval::OpenGLContext;
+using BackgroundRemoval::MPLSOpsD3D11;
 namespace MPLSCheck = BackgroundRemoval::MPLSCheck;
 
 namespace
 {
 
 constexpr const char *kUsage =
-    "Usage: MPLSOpenGLCheck <image> [--reference <pgm>] [--output <pgm>] [--repeat <count>]\n"
+    "Usage: MPLSD3D11Check <ppm> [--reference <pgm>] [--output <pgm>] [--repeat <count>]\n"
     "\n"
-    "Evaluates MediaPipe Selfie Segmenter (landscape) on <image> with the OpenGL backend.\n"
+    "Evaluates MediaPipe Selfie Segmenter (landscape) with the Direct3D 11 backend on <ppm>, an 8-bit binary PPM\n"
+    "of 256x144, such as tests/data/portrait-umireon-256x144.ppm.\n"
     "  --reference <pgm>  compare the probability with a reference, such as\n"
     "                     tests/data/portrait-umireon-256x144.probability.pgm\n"
     "  --output <pgm>     write the probability, 8 bits per pixel\n"
     "  --repeat <count>   evaluate the network <count> times and report the time of each, on the CPU and on\n"
-    "                     the GPU, and the median GPU time (default 1)\n";
+    "                     the GPU, and the median GPU time (default 1)\n"
+    "Set MPLS_D3D11_DEBUG to create the device with the debug layer.\n";
 
 constexpr std::size_t kWidth = MPLSOps::kModelWidth;
 constexpr std::size_t kHeight = MPLSOps::kModelHeight;
@@ -59,11 +61,11 @@ auto median(std::vector<double> values) -> double
 
 auto run(const MPLSCheck::Options &options) -> int
 {
-    const std::vector<std::uint8_t> rgba = MPLSCheck::loadRGBA(options.image);
+    const std::vector<std::uint8_t> rgba = MPLSCheck::readPPM(options.image);
 
-    const OpenGLContext context;
-    std::printf("%s\n", OpenGLContext::description().c_str());
-    MPLSOpsOpenGL ops;
+    const D3D11Device device;
+    std::printf("%s\n", device.description().c_str());
+    MPLSOpsD3D11 ops{device.device()};
     MPLSNetwork network{ops};
 
     std::vector<std::uint8_t> probability(kWidth * kHeight);
@@ -77,9 +79,12 @@ auto run(const MPLSCheck::Options &options) -> int
         ops.readProbability(probability.data(), kWidth);
         const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - start;
         std::printf("Run %d: %.2f ms, GPU %.3f ms\n", run, elapsed.count(), ops.frameMilliseconds());
-        frameTimes.push_back(ops.frameMilliseconds());
+        if (ops.frameMilliseconds() >= 0.0)
+        {
+            frameTimes.push_back(ops.frameMilliseconds());
+        }
     }
-    std::printf("Median GPU time of a frame: %.3f ms over %d runs\n", median(frameTimes), options.repeatCount);
+    std::printf("Median GPU time of a frame: %.3f ms over %zu runs\n", median(frameTimes), frameTimes.size());
 
     return MPLSCheck::report(options, probability);
 }

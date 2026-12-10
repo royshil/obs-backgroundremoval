@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 //
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 #include "MPLSCheckSupport.hpp"
 
@@ -15,12 +15,8 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <utility>
 #include <vector>
-
-#include <CoreGraphics/CoreGraphics.h>
-#include <ImageIO/ImageIO.h>
 
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOps.hpp>
 
@@ -33,16 +29,48 @@ namespace
 constexpr std::size_t kWidth = MPLSOps::kModelWidth;
 constexpr std::size_t kHeight = MPLSOps::kModelHeight;
 
-/// Releases a Core Foundation object.
-struct CFReleaser
+/// Reads the samples of an 8-bit binary Netpbm image of the model's size: a PGM for P5, a PPM for P6.
+auto readNetpbm(const std::string &path, std::string_view magic, std::size_t channels) -> std::vector<std::uint8_t>
 {
-    void operator()(CFTypeRef object) const noexcept
+    const std::string kind = magic == "P5" ? "PGM" : "PPM";
+    std::ifstream file(path, std::ios::binary);
+    if (!file)
     {
-        CFRelease(object);
+        throw std::runtime_error("Cannot read the " + kind + ": " + path);
     }
-};
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 
-template <typename T> using CFPointer = std::unique_ptr<std::remove_pointer_t<T>, CFReleaser>;
+    // The header: the magic, the width, the height and the maximum value, separated by whitespace, then one whitespace
+    // byte.
+    const auto isSpace = [](std::uint8_t byte) { return byte == 0x20 || (byte >= 0x09 && byte <= 0x0D); };
+    std::vector<std::string> fields;
+    std::size_t index = 0;
+    while (fields.size() < 4 && index < bytes.size())
+    {
+        while (index < bytes.size() && isSpace(bytes[index]))
+        {
+            ++index;
+        }
+        std::string field;
+        while (index < bytes.size() && !isSpace(bytes[index]))
+        {
+            field.push_back(static_cast<char>(bytes[index++]));
+        }
+        fields.push_back(std::move(field));
+    }
+    ++index;
+    const std::string size = std::to_string(kWidth) + "x" + std::to_string(kHeight);
+    if (fields.size() != 4 || fields[0] != magic || fields[3] != "255" || index > bytes.size())
+    {
+        throw std::runtime_error("Not an 8-bit binary " + kind + ": " + path);
+    }
+    if (fields[1] != std::to_string(kWidth) || fields[2] != std::to_string(kHeight) ||
+        bytes.size() - index != kWidth * kHeight * channels)
+    {
+        throw std::runtime_error("The " + kind + " is not " + size + ": " + path);
+    }
+    return {bytes.begin() + static_cast<std::ptrdiff_t>(index), bytes.end()};
+}
 
 } // namespace
 
@@ -96,77 +124,21 @@ auto parseOptions(int argc, char **argv) -> Options
     return options;
 }
 
-auto loadRGBA(const std::string &path) -> std::vector<std::uint8_t>
-{
-    const CFPointer<CFURLRef> url(CFURLCreateFromFileSystemRepresentation(
-        nullptr, reinterpret_cast<const UInt8 *>(path.c_str()), static_cast<CFIndex>(path.size()), false));
-    const CFPointer<CGImageSourceRef> source(url ? CGImageSourceCreateWithURL(url.get(), nullptr) : nullptr);
-    const CFPointer<CGImageRef> image(source ? CGImageSourceCreateImageAtIndex(source.get(), 0, nullptr) : nullptr);
-    if (!image)
-    {
-        throw std::runtime_error("Cannot read the image: " + path);
-    }
-    const std::size_t imageWidth = CGImageGetWidth(image.get());
-    const std::size_t imageHeight = CGImageGetHeight(image.get());
-    if (imageWidth != kWidth || imageHeight != kHeight)
-    {
-        std::fprintf(stderr, "Resampling %zux%zu to %zux%zu with Core Graphics\n", imageWidth, imageHeight, kWidth,
-                     kHeight);
-    }
-
-    std::vector<std::uint8_t> pixels(kWidth * kHeight * 4);
-    const CFPointer<CGColorSpaceRef> colorSpace(CGColorSpaceCreateWithName(kCGColorSpaceSRGB));
-    const CFPointer<CGContextRef> context(colorSpace
-                                              ? CGBitmapContextCreate(pixels.data(), kWidth, kHeight, 8, kWidth * 4,
-                                                                      colorSpace.get(), kCGImageAlphaPremultipliedLast)
-                                              : nullptr);
-    if (!context)
-    {
-        throw std::runtime_error("Cannot draw the image: " + path);
-    }
-    CGContextSetInterpolationQuality(context.get(), kCGInterpolationHigh);
-    CGContextDrawImage(context.get(), CGRectMake(0, 0, kWidth, kHeight), image.get());
-    return pixels;
-}
-
 auto readPGM(const std::string &path) -> std::vector<std::uint8_t>
 {
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
-    {
-        throw std::runtime_error("Cannot read the PGM: " + path);
-    }
-    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    return readNetpbm(path, "P5", 1);
+}
 
-    // The header: P5, the width, the height and the maximum value, separated by whitespace, then one whitespace byte.
-    const auto isSpace = [](std::uint8_t byte) { return byte == 0x20 || (byte >= 0x09 && byte <= 0x0D); };
-    std::vector<std::string> fields;
-    std::size_t index = 0;
-    while (fields.size() < 4 && index < bytes.size())
+auto readPPM(const std::string &path) -> std::vector<std::uint8_t>
+{
+    const std::vector<std::uint8_t> rgb = readNetpbm(path, "P6", 3);
+    std::vector<std::uint8_t> rgba(kWidth * kHeight * 4, 0xFF);
+    for (std::size_t pixel = 0; pixel < kWidth * kHeight; ++pixel)
     {
-        while (index < bytes.size() && isSpace(bytes[index]))
-        {
-            ++index;
-        }
-        std::string field;
-        while (index < bytes.size() && !isSpace(bytes[index]))
-        {
-            field.push_back(static_cast<char>(bytes[index++]));
-        }
-        fields.push_back(std::move(field));
+        std::copy_n(rgb.begin() + static_cast<std::ptrdiff_t>(pixel * 3), 3,
+                    rgba.begin() + static_cast<std::ptrdiff_t>(pixel * 4));
     }
-    ++index;
-    const std::string size = std::to_string(kWidth) + "x" + std::to_string(kHeight);
-    if (fields.size() != 4 || fields[0] != "P5" || fields[3] != "255" || index > bytes.size())
-    {
-        throw std::runtime_error("Not an 8-bit binary PGM: " + path);
-    }
-    if (fields[1] != std::to_string(kWidth) || fields[2] != std::to_string(kHeight) ||
-        bytes.size() - index != kWidth * kHeight)
-    {
-        throw std::runtime_error("The PGM is not " + size + ": " + path);
-    }
-    return {bytes.begin() + static_cast<std::ptrdiff_t>(index), bytes.end()};
+    return rgba;
 }
 
 void writePGM(const std::vector<std::uint8_t> &values, const std::string &path)

@@ -62,18 +62,6 @@ extern "C" const char kLegalLicensesCcBy_40[] =
 #endif
 ;
 
-extern "C" const char kLegalLicensesCcBySa_40[] =
-#if has_embed("../LICENSES/CC-BY-SA-4.0.txt")
-    {
-#embed "../LICENSES/CC-BY-SA-4.0.txt"
-        , 0}
-#elif __has_include(<LICENSES/CC-BY-SA-4.0.txt.inc>)
-#include <LICENSES/CC-BY-SA-4.0.txt.inc>
-#else
-#error "No LICENSES/CC-BY-SA-4.0.txt"
-#endif
-;
-
 extern "C" const char kLegalLicensesCc0_10[] =
 #if has_embed("../LICENSES/CC0-1.0.txt")
     {
@@ -143,8 +131,6 @@ extern "C" const char *const kLegalAll[] = {
     kLegalLicensesApache_20,
     "\n\n## CC-BY-4.0\n\n",
     kLegalLicensesCcBy_40,
-    "\n\n## CC-BY-SA-4.0\n\n",
-    kLegalLicensesCcBySa_40,
     "\n\n## CC0-1.0\n\n",
     kLegalLicensesCc0_10,
     "\n\n## curl\n\n",

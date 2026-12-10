@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 //
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0
 
 #pragma once
 
@@ -14,7 +14,7 @@
 namespace BackgroundRemoval
 {
 
-/// The backend of MPLSNetwork on OpenGL 4.1 core, for tools that run the network outside OBS, such as MPLSMacApplet.
+/// The backend of MPLSNetwork on OpenGL 4.1 core, for tools that run the network outside OBS, such as MPLSApplet.
 /// It is kept beside MPLSOpsEffect, whose passes it ports, so that a change to those passes meets it; the plugin does
 /// not build it.
 ///
