@@ -68,6 +68,11 @@ jobs:
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      - name: Check the binary (Arch)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/bin/check-binary" build/obs-backgroundremoval.so'
+
       - name: Run unit tests (Arch)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner

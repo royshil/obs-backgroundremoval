@@ -119,6 +119,11 @@ jobs:
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      - name: Check the binary (DEB)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/bin/check-binary" build/obs-backgroundremoval.so'
+
       - name: Test (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
