@@ -48,7 +48,6 @@ const SITE_FILES = [
   "ubuntu.html",
   "usage.html",
   "windows.html",
-  "windows/INSTALL.html",
 ];
 const SITE_REDIRECTS = [
   ["arch/index.html", "../arch.html"],
@@ -59,6 +58,7 @@ const SITE_REDIRECTS = [
   ["usage/index.html", "../usage.html"],
   ["versions/index.html", "../versions.html"],
   ["windows/index.html", "../windows.html"],
+  ["windows/INSTALL.html", "../windows.html"],
 ];
 
 /**
