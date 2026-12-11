@@ -45,6 +45,14 @@ on:
         value: ${{ jobs.build-ubuntu-arm64.outputs.resolute-deb-artifact }}
       UBUNTU_RESOLUTE_ARM64_DDEB_ARTIFACT:
         value: ${{ jobs.build-ubuntu-arm64.outputs.resolute-ddeb-artifact }}
+      FEDORA_45_X86_64_RPM_ARTIFACT:
+        value: ${{ jobs.build-fedora-x86_64.outputs.fedora45-rpm-artifact }}
+      FEDORA_45_X86_64_DEBUGINFO_RPM_ARTIFACT:
+        value: ${{ jobs.build-fedora-x86_64.outputs.fedora45-debuginfo-rpm-artifact }}
+      FEDORA_45_AARCH64_RPM_ARTIFACT:
+        value: ${{ jobs.build-fedora-aarch64.outputs.fedora45-rpm-artifact }}
+      FEDORA_45_AARCH64_DEBUGINFO_RPM_ARTIFACT:
+        value: ${{ jobs.build-fedora-aarch64.outputs.fedora45-debuginfo-rpm-artifact }}
 
 permissions: {}
 
@@ -115,6 +123,32 @@ jobs:
 
   build-ubuntu-arm64:
     uses: ./.github/workflows/build-ubuntu.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      attest-artifacts: true
+      arm64: true
+      prod: true
+      release-build: ${{ inputs.release-build || false }}
+
+  build-fedora-x86_64:
+    uses: ./.github/workflows/build-fedora.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      attest-artifacts: true
+      arm64: false
+      prod: true
+      release-build: ${{ inputs.release-build || false }}
+
+  build-fedora-aarch64:
+    uses: ./.github/workflows/build-fedora.yml
     permissions:
       artifact-metadata: write
       attestations: write

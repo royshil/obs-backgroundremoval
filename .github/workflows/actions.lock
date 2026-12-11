@@ -9,6 +9,10 @@ workflows:
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
+    '.github/workflows/build-fedora.yml':
+        - 'actions/attest@v4.2.2'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/build-macos.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'

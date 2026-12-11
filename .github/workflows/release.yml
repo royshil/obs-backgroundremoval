@@ -94,6 +94,10 @@ jobs:
             $artifacts.UBUNTU_RESOLUTE_AMD64_DDEB_ARTIFACT = $null
             $artifacts.UBUNTU_RESOLUTE_ARM64_DEB_ARTIFACT = $null
             $artifacts.UBUNTU_RESOLUTE_ARM64_DDEB_ARTIFACT = $null
+            $artifacts.FEDORA_45_X86_64_RPM_ARTIFACT = $null
+            $artifacts.FEDORA_45_X86_64_DEBUGINFO_RPM_ARTIFACT = $null
+            $artifacts.FEDORA_45_AARCH64_RPM_ARTIFACT = $null
+            $artifacts.FEDORA_45_AARCH64_DEBUGINFO_RPM_ARTIFACT = $null
           }
 
           $assets = $assetsWithTitles.GetEnumerator() | ForEach-Object {
