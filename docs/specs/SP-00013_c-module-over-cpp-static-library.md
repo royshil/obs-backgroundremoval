@@ -33,7 +33,7 @@ they run the code that ships.
 
 1. The CMake target `${CMAKE_PROJECT_NAME}`, a `MODULE` library, is the plugin binary. Its only
    source of code is `src/plugin-main.c`, beside the resources of the platform, such as the `.rc`
-   file on Windows and `data/logo.png` in the macOS bundle. No C++ source is added to it.
+   file on Windows. No C++ source is added to it.
 2. All C++ of the plugin is in the `STATIC` library `${CMAKE_PROJECT_NAME}_pluginlibs`, which the
    module links privately. The library passes its compile and link settings on to the module
    through its public usage requirements, so both are compiled the same way.

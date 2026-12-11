@@ -5,7 +5,6 @@
 #include "AboutDialogIntegration.hpp"
 
 #include <exception>
-#include <memory>
 #include <new>
 
 #include <QApplication>
@@ -16,7 +15,6 @@
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
-#include <util/bmem.h>
 
 #include <PluginGlobal/PluginLoader.h>
 #include <PluginGlobal/UpdateConfig.hpp>
@@ -132,11 +130,7 @@ bool show()
 
     const bool updateNotificationsEnabled = PluginGlobal::UpdateConfig::checkForUpdatesEnabled();
 
-    // The logo is installed with the data of the plugin. Without it, the dialog is shown without a logo.
-    const std::unique_ptr<char, void (*)(void *)> logoPath(obs_module_file("logo.png"), &bfree);
-    auto *dialog =
-        new AboutDialog(QString::fromUtf8(PLUGIN_VERSION), logoPath ? QString::fromUtf8(logoPath.get()) : QString(),
-                        parent, updateNotificationsEnabled);
+    auto *dialog = new AboutDialog(QString::fromUtf8(PLUGIN_VERSION), parent, updateNotificationsEnabled);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     // A Qt callback, so no exception may leave it (SP-00020).
     QObject::connect(dialog, &QDialog::finished, dialog, [dialog](int) noexcept {

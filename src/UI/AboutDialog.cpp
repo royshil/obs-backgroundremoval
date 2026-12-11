@@ -17,16 +17,14 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
-#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
 
 #include <plugin-support.h>
 
-AboutDialog::AboutDialog(const QString &version, const QString &logoPath, QWidget *parent,
-                         bool updateNotificationsEnabled)
-    : QDialog(parent), logoLabel(new QLabel(this)), productNameLabel(new QLabel(this)), authorLabel(new QLabel(this)),
+AboutDialog::AboutDialog(const QString &version, QWidget *parent, bool updateNotificationsEnabled)
+    : QDialog(parent), productNameLabel(new QLabel(this)), authorLabel(new QLabel(this)),
       versionLabel(new QLabel(this)), officialSiteLink(new QLabel(this)), officialSiteSeparator(new QLabel(this)),
       githubLink(new QLabel(this)), githubSeparator(new QLabel(this)), communityLink(new QLabel(this)),
       communitySeparator(new QLabel(this)), obsForumLink(new QLabel(this)), headerSeparator(new QFrame(this)),
@@ -39,7 +37,7 @@ AboutDialog::AboutDialog(const QString &version, const QString &logoPath, QWidge
       licensesTextEdit(new QPlainTextEdit(licensesDialog)),
       licensesButtonBox(new QDialogButtonBox(QDialogButtonBox::Close, licensesDialog))
 {
-    setupUi(version, logoPath, updateNotificationsEnabled);
+    setupUi(version, updateNotificationsEnabled);
 }
 
 AboutDialog::~AboutDialog() noexcept = default;
@@ -53,7 +51,7 @@ bool AboutDialog::updateNotificationsEnabled() const
 // pointer.
 extern "C" const char *const kLegalAll[];
 
-void AboutDialog::setupUi(const QString &version, const QString &logoPath, bool updateNotificationsEnabled)
+void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnabled)
 {
     setWindowTitle(tr("About obs-backgroundremoval"));
     setModal(true);
@@ -62,14 +60,6 @@ void AboutDialog::setupUi(const QString &version, const QString &logoPath, bool 
     rootLayout->setSizeConstraint(QLayout::SetFixedSize);
     rootLayout->addStrut(640);
     auto *headerLayout = new QHBoxLayout;
-
-    QPixmap logo(logoPath);
-    if (!logo.isNull())
-    {
-        logoLabel->setPixmap(logo.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    }
-    logoLabel->setAlignment(Qt::AlignCenter);
-    headerLayout->addWidget(logoLabel);
 
     auto *productLayout = new QVBoxLayout;
     productNameLabel->setText(tr("Portrait Background Removal / Virtual Green-screen and Low-Light Enhancement"));

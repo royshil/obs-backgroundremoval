@@ -17,16 +17,13 @@ class QString;
 class AboutDialog : public QDialog
 {
   public:
-    // logoPath is the logo image file, shown when it can be read.
-    AboutDialog(const QString &version, const QString &logoPath, QWidget *parent = nullptr,
-                bool updateNotificationsEnabled = true);
+    AboutDialog(const QString &version, QWidget *parent = nullptr, bool updateNotificationsEnabled = true);
     ~AboutDialog() noexcept override;
     bool updateNotificationsEnabled() const;
 
   private:
-    void setupUi(const QString &version, const QString &logoPath, bool updateNotificationsEnabled);
+    void setupUi(const QString &version, bool updateNotificationsEnabled);
 
-    QLabel *const logoLabel;
     QLabel *const productNameLabel;
     QLabel *const authorLabel;
     QLabel *const versionLabel;
