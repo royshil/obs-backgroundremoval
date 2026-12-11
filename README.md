@@ -44,6 +44,20 @@ Additional tutorial videos:
 - Low-light enhancement: https://youtu.be/WSBLYWFrn2Q
 - Remove background from ANY object (not just human): https://youtu.be/N74VCDCToX8
 
+## Packaging policy
+
+[Latest release](https://github.com/royshil/obs-backgroundremoval/releases/latest)
+
+- MSI for Windows 11
+- ZIP for Windows 11 (Portable OBS)
+- PKG for macOS (universal)
+- DEB for latest Ubuntu LTS at the release time
+- DEB for Debian Stable at the release time
+- DEB for Debian Testing at the release time
+- RPM for latest Fedora at the release time
+- Arch PKGBUILD is available on [AUR](https://aur.archlinux.org/packages/obs-backgroundremoval)
+- Flatpak is available on [FlatHub](https://flathub.org/en/apps/com.obsproject.Studio.Plugin.BackgroundRemoval)
+
 ## How to build from source
 
 **Windows**:
