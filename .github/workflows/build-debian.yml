@@ -100,7 +100,9 @@ jobs:
           ARCH: ${{ inputs.arm64 && 'arm64' || 'amd64' }}
         run: |
           PLUGIN_VERSION="$(cat VERSION)"
-          PACKAGE_FILE_VERSION="${PLUGIN_VERSION:?}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
+          # The version of the package, such as 2.0.0~beta.1-1~deb13u1, with the ~ and + that GitHub does not keep in
+          # release assets changed to dots.
+          PACKAGE_FILE_VERSION="${PLUGIN_VERSION/-/.}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
           DEB_ARTIFACT_NAME="obs-backgroundremoval_${PACKAGE_FILE_VERSION:?}_${ARCH:?}.deb"
           printf 'DEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
           printf 'DDEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME%.deb}-dbgsym.ddeb" | tee -a "${GITHUB_OUTPUT:?}"
@@ -206,7 +208,9 @@ jobs:
           ARCH: ${{ inputs.arm64 && 'arm64' || 'amd64' }}
         run: |
           PLUGIN_VERSION="$(cat VERSION)"
-          PACKAGE_FILE_VERSION="${PLUGIN_VERSION:?}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
+          # The version of the package, such as 2.0.0~beta.1-1~deb13u1, with the ~ and + that GitHub does not keep in
+          # release assets changed to dots.
+          PACKAGE_FILE_VERSION="${PLUGIN_VERSION/-/.}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
           DEB_ARTIFACT_NAME="obs-backgroundremoval_${PACKAGE_FILE_VERSION:?}_${ARCH:?}.deb"
           printf 'DEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
           printf 'DDEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME%.deb}-dbgsym.ddeb" | tee -a "${GITHUB_OUTPUT:?}"

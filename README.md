@@ -75,7 +75,7 @@ cd obs-backgroundremoval
 sudo ./bin/bootstrap
 ./bin/setup
 ./bin/build
-sudo dpkg -i release/obs-backgroundremoval-*-linux-gnu.deb
+sudo dpkg -i build/obs-backgroundremoval_*.deb
 ```
 
 The supported platforms are:
