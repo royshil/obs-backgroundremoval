@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Tasks to prepare a release. Run from the root of the project, and review and commit the changes they make.
+#
+#   bin/prepare-release version <version>  Sets the plugin version, such as 2.0.0 or 2.0.0-beta.2.
+#   bin/prepare-release distros            Compares the distributions the workflows build for with the packaging
+#                                          policy in README.md, and fails when one is not the latest.
+#   bin/prepare-release containers         Moves the container image of each workflow to the latest image of the
+#                                          same release, and pins it by digest.
+
+set -euo pipefail
+
+readonly WORKFLOWS_DIR=.github/workflows
+
+usage() {
+    printf 'Usage: %s version <version> | distros | containers\n' "$0" >&2
+    exit 2
+}
+
+require() {
+    local command
+    for command in "$@"; do
+        command -v "$command" >/dev/null || {
+            printf 'ERROR: %s was not found.\n' "$command" >&2
+            exit 1
+        }
+    done
+}
+
+fetch() {
+    curl -fsSL --retry 3 "$1"
+}
+
+# MARK: version
+
+# Sets the version in every file that holds it. CMake requires the version of the project to be the version without
+# its pre-release.
+set_version() {
+    local version="$1"
+    if ! [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+        printf 'ERROR: %s is not a version such as 2.0.0 or 2.0.0-beta.2.\n' "$version" >&2
+        exit 1
+    fi
+    local core="${BASH_REMATCH[1]}"
+
+    printf '%s' "$version" >VERSION
+    VERSION="$version" CORE="$core" perl -pi -e '
+        s/^(-DPLUGIN_VERSION_STR=")[^"]*(")/$1$ENV{VERSION}$2/ if $ARGV eq "compile_flags.txt";
+        s/^(  "version": ")[^"]*(",)$/$1$ENV{VERSION}$2/ if $ARGV eq "data/manifest.json";
+        s/^(project\(obs-backgroundremoval VERSION )[0-9.]+( )/$1$ENV{CORE}$2/ if $ARGV eq "CMakeLists.txt";
+    ' compile_flags.txt data/manifest.json CMakeLists.txt
+
+    git --no-pager diff --stat -- VERSION compile_flags.txt data/manifest.json CMakeLists.txt
+}
+
+# MARK: distros
+
+latest_debian() {
+    fetch "https://deb.debian.org/debian/dists/$1/Release" | sed -n 's/^Codename: //p'
+}
+
+# The newest LTS that has been released, such as 26.04.
+latest_ubuntu_lts() {
+    fetch https://changelogs.ubuntu.com/meta-release-lts |
+        awk -F': ' '$1 == "Version" { version = $2 } $1 == "Supported" && $2 == "1" { latest = version }
+            END { split(latest, parts, " "); split(parts[1], numbers, "."); print numbers[1] "." numbers[2] }'
+}
+
+# The newest Fedora that has been released, such as 45. Branched and Rawhide are pending, not current.
+latest_fedora() {
+    fetch 'https://bodhi.fedoraproject.org/releases/?state=current&rows_per_page=100' |
+        jq -r '[.releases[] | select(.id_prefix == "FEDORA") | .version | tonumber] | max'
+}
+
+# The release names in the container images of a workflow, such as forky and trixie for debian.
+workflow_releases() {
+    sed -n "s/^ *container: $1:\([a-z0-9]*\).*/\1/p" "$WORKFLOWS_DIR/$2"
+}
+
+check_release() {
+    local label="$1" latest="$2" used="$3"
+    if [[ -z "$latest" ]]; then
+        printf 'ERROR: the latest %s could not be found.\n' "$label" >&2
+        return 1
+    fi
+    if [[ " $used " == *" $latest "* ]]; then
+        printf 'OK    %-14s %s\n' "$label" "$latest"
+    else
+        printf 'STALE %-14s latest %s, the workflows build for %s\n' "$label" "$latest" "${used:-nothing}"
+        return 1
+    fi
+}
+
+check_distros() {
+    require curl jq
+    local status=0
+    local debian ubuntu fedora
+    debian="$(workflow_releases debian build-debian.yml | xargs)"
+    ubuntu="$(sed -n "s/.*'ubuntu-\([0-9][0-9]\.[0-9][0-9]\)'.*/\1/p" "$WORKFLOWS_DIR/build-ubuntu.yml" | sort -u | xargs)"
+    fedora="$(workflow_releases fedora build-fedora.yml | xargs)"
+
+    check_release 'Debian Stable' "$(latest_debian stable)" "$debian" || status=1
+    check_release 'Debian Testing' "$(latest_debian testing)" "$debian" || status=1
+    check_release 'Ubuntu LTS' "$(latest_ubuntu_lts)" "$ubuntu" || status=1
+    check_release 'Fedora' "$(latest_fedora)" "$fedora" || status=1
+    return "$status"
+}
+
+# MARK: containers
+
+# The digest of an image tag on Docker Hub: of the image index when the image is multi-platform.
+hub_digest() {
+    fetch "https://hub.docker.com/v2/repositories/library/$1/tags/$2" | jq -r '.digest // empty'
+}
+
+# The newest tag of the same release and shape as a dated tag, such as forky-20261123 for forky-20260803, or
+# base-devel-20261206.0.123456 for base-devel-20261122.0.629543. Slim and other variants have another shape.
+newest_dated_tag() {
+    local repository="$1" prefix="$2" pattern="$3"
+    fetch "https://hub.docker.com/v2/repositories/library/$repository/tags?page_size=100&ordering=last_updated&name=$prefix" |
+        jq -r --arg pattern "$pattern" '.results[].name | select(test($pattern))' | sort | tail -n 1
+}
+
+update_containers() {
+    require curl jq
+    local file line image repository tag digest newTag newDigest prefix pattern
+    for file in "$WORKFLOWS_DIR"/*.yml; do
+        while IFS= read -r line; do
+            image="${line#*container: }"
+            repository="${image%%:*}"
+            tag="${image#*:}"
+            digest="${tag#*@}"
+            tag="${tag%@*}"
+
+            if [[ "$tag" =~ ^(.+-)([0-9]{8})(\.0\.[0-9]+)?$ ]]; then
+                prefix="${BASH_REMATCH[1]}"
+                pattern="^${prefix//./\\.}[0-9]{8}"
+                [[ -n "${BASH_REMATCH[3]}" ]] && pattern+='\.0\.[0-9]+'
+                pattern+='$'
+                newTag="$(newest_dated_tag "$repository" "$prefix" "$pattern")"
+            else
+                newTag="$tag"
+            fi
+            if [[ -z "$newTag" ]]; then
+                printf 'ERROR: no tag was found for %s.\n' "$image" >&2
+                return 1
+            fi
+            newDigest="$(hub_digest "$repository" "$newTag")"
+            if [[ -z "$newDigest" ]]; then
+                printf 'ERROR: no digest was found for %s:%s.\n' "$repository" "$newTag" >&2
+                return 1
+            fi
+
+            if [[ "$tag@$digest" == "$newTag@$newDigest" ]]; then
+                printf 'OK      %s\n' "$repository:$tag"
+            else
+                OLD="$image" NEW="$repository:$newTag@$newDigest" perl -pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/' "$file"
+                printf 'UPDATED %s -> %s\n' "$repository:$tag" "$newTag"
+            fi
+        done < <(grep -E '^ *container: [a-z0-9]+:[^@ ]+@sha256:[0-9a-f]{64}$' "$file" || true)
+    done
+}
+
+# MARK: main
+
+if ! [[ -f VERSION ]]; then
+    printf 'ERROR: VERSION not found. The working directory MUST be the root of the project.\n' >&2
+    exit 1
+fi
+
+case "${1:-}" in
+version)
+    [[ $# -eq 2 ]] || usage
+    set_version "$2"
+    ;;
+distros)
+    [[ $# -eq 1 ]] || usage
+    check_distros
+    ;;
+containers)
+    [[ $# -eq 1 ]] || usage
+    update_containers
+    ;;
+*)
+    usage
+    ;;
+esac
