@@ -265,7 +265,10 @@ else()
     if(CPACK_GENERATOR STREQUAL "RPM")
         install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
     else()
-        install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}" RENAME copyright)
+        install(
+            FILES packaging/debian/copyright "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
+            DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}"
+        )
     endif()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build && cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremoval --component UserPlugin
@@ -279,6 +282,12 @@ set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
 string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
 set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}${PACKAGE_VERSION_SUFFIX}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal and low-light enhancement for OBS Studio")
+# Debian wants the lines of a description to fit in 80 columns.
+set(CPACK_PACKAGE_DESCRIPTION
+    "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video, as well as enhance low-light scenes."
+)
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/royshil/obs-backgroundremoval")
 
 set(CPACK_ARCHIVE_THREADS 0)
 if(NOT WIN32)
@@ -287,15 +296,25 @@ if(NOT WIN32)
 endif()
 set(CPACK_VERBATIM_VARIABLES TRUE)
 
-set(CPACK_DEBIAN_COMPRESSION_LEVEL 19)
-set(CPACK_DEBIAN_COMPRESSION_TYPE zstd)
+set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
+set(CPACK_DEBIAN_PACKAGE_SECTION video)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS TRUE)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
+if(UNIX AND NOT APPLE AND NOT CPACK_GENERATOR STREQUAL "RPM")
+    # Debian requires changelog.Debian.gz, compressed with gzip -9n.
+    string(TIMESTAMP PLUGIN_DEBIAN_CHANGELOG_DATE "%a, %d %b %Y %H:%M:%S +0000" UTC)
+    configure_file(packaging/debian/changelog.in "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian" @ONLY)
+    execute_process(
+        COMMAND gzip -9nc "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian"
+        OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+endif()
 
-set(CPACK_RPM_PACKAGE_SUMMARY "${PLUGIN_DISPLAY_NAME} plugin for OBS Studio")
+set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
 set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
-set(CPACK_RPM_PACKAGE_URL "https://github.com/royshil/obs-backgroundremoval")
+set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
 set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
 set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
 # Debuginfo takes sources only from the source directory, which must be longer than this prefix and /src_0, such as the
