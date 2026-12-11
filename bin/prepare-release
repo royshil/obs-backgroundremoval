@@ -76,7 +76,7 @@ latest_fedora() {
         jq -r '[.releases[] | select(.id_prefix == "FEDORA") | .version | tonumber] | max'
 }
 
-# The release names in the container images of a workflow, such as forky and trixie for debian.
+# The release names in the container images of a workflow, such as trixie for debian.
 workflow_releases() {
     sed -n "s/^ *container: $1:\([a-z0-9]*\).*/\1/p" "$WORKFLOWS_DIR/$2"
 }
@@ -104,7 +104,6 @@ check_distros() {
     fedora="$(workflow_releases fedora build-fedora.yml | xargs)"
 
     check_release 'Debian Stable' "$(latest_debian stable)" "$debian" || status=1
-    check_release 'Debian Testing' "$(latest_debian testing)" "$debian" || status=1
     check_release 'Ubuntu LTS' "$(latest_ubuntu_lts)" "$ubuntu" || status=1
     check_release 'Fedora' "$(latest_fedora)" "$fedora" || status=1
     return "$status"
@@ -117,7 +116,7 @@ hub_digest() {
     fetch "https://hub.docker.com/v2/repositories/library/$1/tags/$2" | jq -r '.digest // empty'
 }
 
-# The newest tag of the same release and shape as a dated tag, such as forky-20261123 for forky-20260803, or
+# The newest tag of the same release and shape as a dated tag, such as trixie-20261123 for trixie-20260803, or
 # base-devel-20261206.0.123456 for base-devel-20261122.0.629543. Slim and other variants have another shape.
 newest_dated_tag() {
     local repository="$1" prefix="$2" pattern="$3"

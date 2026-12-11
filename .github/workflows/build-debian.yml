@@ -25,23 +25,12 @@ on:
         description: Builds a release.
         required: true
         type: boolean
-      PACKAGE_VERSION_SUFFIX_FORKY:
-        description: Version suffix for forky.
-        required: false
-        type: string
-        default: '-1~forky1'
       PACKAGE_VERSION_SUFFIX_TRIXIE:
         description: Version suffix for trixie.
         required: false
         type: string
         default: '-1~deb13u1'
     outputs:
-      forky-deb-artifact:
-        description: Binary package for Debian Forky.
-        value: ${{ jobs.forky.outputs.DEB_ARTIFACT_NAME }}
-      forky-ddeb-artifact:
-        description: Debug symbols for Debian Forky.
-        value: ${{ jobs.forky.outputs.DDEB_ARTIFACT_NAME }}
       trixie-deb-artifact:
         description: Binary package for Debian Trixie.
         value: ${{ jobs.trixie.outputs.DEB_ARTIFACT_NAME }}
@@ -53,114 +42,6 @@ env:
   DEBIAN_FRONTEND: noninteractive
 
 jobs:
-  forky:
-    runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 180
-    container: debian:forky-20261123@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
-
-    environment: ${{ inputs.release-build && 'release-linux' || null }}
-
-    outputs:
-      DEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
-      DDEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
-
-    env:
-      PACKAGE_VERSION_SUFFIX: ${{ inputs.PACKAGE_VERSION_SUFFIX_FORKY }}
-
-    steps:
-      - name: Prepare runner image (Debian)
-        shell: /bin/sh -eu {0}
-        run: useradd -m -U runner
-
-      - name: Install dependencies (Debian)
-        shell: /bin/sh -eu {0}
-        run: |
-          apt-get update && apt-get -y --no-install-recommends install \
-            build-essential \
-            ca-certificates \
-            cmake \
-            file \
-            git \
-            libcurl4-openssl-dev \
-            libobs-dev \
-            obs-studio \
-            qt6-base-dev \
-            xauth \
-            xvfb
-
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Print artifact names (Debian)
-        id: artifact-names
-        shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        env:
-          ARCH: ${{ inputs.arm64 && 'arm64' || 'amd64' }}
-        run: |
-          PLUGIN_VERSION="$(cat VERSION)"
-          # The version of the package, such as 2.0.0~beta.1-1~deb13u1, with the ~ and + that GitHub does not keep in
-          # release assets changed to dots.
-          PACKAGE_FILE_VERSION="${PLUGIN_VERSION/-/.}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
-          DEB_ARTIFACT_NAME="obs-backgroundremoval_${PACKAGE_FILE_VERSION:?}_${ARCH:?}.deb"
-          printf 'DEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
-          printf 'DDEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME%.deb}-dbgsym.ddeb" | tee -a "${GITHUB_OUTPUT:?}"
-
-      - name: Configure (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        working-directory: /home/runner
-        env:
-          DEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
-          ENABLE_UBSAN: ${{ inputs.prod && 'OFF' || 'ON' }}
-        run: |
-          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
-            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
-            "-DBUILD_TESTING=ON" \
-            "-DENABLE_UBSAN=${ENABLE_UBSAN:?}" \
-            "-DENABLE_UPDATE_CHECKER=ON" \
-            "-DCMAKE_INSTALL_PREFIX=/usr" \
-            "-DCPACK_GENERATOR=DEB" \
-            "-DCPACK_DEBIAN_FILE_NAME=${DEB_ARTIFACT_NAME:?}" \
-            "-DPACKAGE_VERSION_SUFFIX=${PACKAGE_VERSION_SUFFIX:?}"
-
-      - name: Build (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: cmake --build build --config RelWithDebInfo --parallel
-
-      - name: Test (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
-
-      - name: Package (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: cmake --build build --config RelWithDebInfo --target package
-
-      - name: Attest deb and ddeb artifacts (Debian)
-        if: inputs.attest-artifacts
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: |
-            /home/runner/build/${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
-            /home/runner/build/${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
-
-      - name: Upload deb artifact (Debian)
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          path: /home/runner/build/${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload ddeb artifact (Debian)
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          path: /home/runner/build/${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
-          archive: false
-          if-no-files-found: error
-
   trixie:
     runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 180

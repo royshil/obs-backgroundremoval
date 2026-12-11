@@ -52,7 +52,6 @@ Additional tutorial videos:
 - PKG for macOS (universal)
 - DEB for latest Ubuntu LTS at the release time
 - DEB for Debian Stable at the release time
-- DEB for Debian Testing at the release time
 - RPM for latest Fedora at the release time
 - Arch PKGBUILD is available on [AUR](https://aur.archlinux.org/packages/obs-backgroundremoval)
 - Flatpak is available on [FlatHub](https://flathub.org/en/apps/com.obsproject.Studio.Plugin.BackgroundRemoval)

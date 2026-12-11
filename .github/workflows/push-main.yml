@@ -25,14 +25,6 @@ on:
         value: ${{ jobs.build-macos.outputs.dsym-artifact }}
       MACOS_PKG_ARTIFACT:
         value: ${{ jobs.build-macos.outputs.pkg-artifact }}
-      DEBIAN_FORKY_AMD64_DEB_ARTIFACT:
-        value: ${{ jobs.build-debian-amd64.outputs.forky-deb-artifact }}
-      DEBIAN_FORKY_AMD64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-debian-amd64.outputs.forky-ddeb-artifact }}
-      DEBIAN_FORKY_ARM64_DEB_ARTIFACT:
-        value: ${{ jobs.build-debian-arm64.outputs.forky-deb-artifact }}
-      DEBIAN_FORKY_ARM64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-debian-arm64.outputs.forky-ddeb-artifact }}
       DEBIAN_TRIXIE_AMD64_DEB_ARTIFACT:
         value: ${{ jobs.build-debian-amd64.outputs.trixie-deb-artifact }}
       DEBIAN_TRIXIE_AMD64_DDEB_ARTIFACT:
