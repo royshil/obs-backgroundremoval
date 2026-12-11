@@ -53,6 +53,7 @@ jobs:
             cmake \
             gcc-c++ \
             libcurl-devel \
+            libubsan \
             obs-studio-devel \
             qt6-qtbase-devel \
             rpm-build \
