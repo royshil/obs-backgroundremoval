@@ -269,7 +269,11 @@ else()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr && cmake --build build && sudo cmake --install build
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins")
-    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}" RENAME copyright)
+    if(CPACK_GENERATOR STREQUAL "RPM")
+        install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
+    else()
+        install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}" RENAME copyright)
+    endif()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build && cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremoval --component UserPlugin
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "bin/64bit" COMPONENT UserPlugin EXCLUDE_FROM_ALL)
@@ -295,6 +299,21 @@ set(CPACK_DEBIAN_COMPRESSION_TYPE zstd)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS TRUE)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
+
+set(CPACK_RPM_PACKAGE_SUMMARY "${PLUGIN_DISPLAY_NAME} plugin for OBS Studio")
+set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
+set(CPACK_RPM_PACKAGE_URL "https://github.com/royshil/obs-backgroundremoval")
+set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
+# Debuginfo takes sources only from the source directory, which must be longer than this prefix and /src_0, such as the
+# checkout of GitHub Actions in a container: /__w/obs-backgroundremoval/obs-backgroundremoval. Files generated in the
+# build directory, such as those of moc, are left out.
+set(CPACK_BUILD_SOURCE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}")
+set(CPACK_RPM_BUILD_SOURCE_DIRS_PREFIX "/usr/src/debug/${CMAKE_PROJECT_NAME}")
+# The obs-studio package owns the plugin directory, and the filesystem package owns the licenses directory.
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/usr/lib64/obs-plugins" "/usr/share/licenses")
+set(CPACK_RPM_USER_FILELIST "%license /usr/share/licenses/${CMAKE_PROJECT_NAME}/LICENSE")
+set(CPACK_RPM_FILE_NAME "RPM-DEFAULT" CACHE STRING "RPM package file name")
 
 if(APPLE)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/packaging/pkg/Distribution.xml.in" "${CMAKE_CURRENT_BINARY_DIR}/Distribution" @ONLY)
