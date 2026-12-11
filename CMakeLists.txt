@@ -239,6 +239,10 @@ if(WIN32)
     target_sources(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_PROJECT_NAME}.rc")
 
     # cmake -B build && cmake --build build --config RelWithDebInfo && cmake --install build --config RelWithDebInfo --prefix "C:\ProgramData\obs-studio\plugins"
+    # The same DLL goes to both plugin layouts. OBS Studio 33 and later load <name>/<name>.dll and skip the legacy
+    # <name>/bin/64bit/<name>.dll once a module of that name is loaded, without opening it; OBS Studio 32 and earlier
+    # load only the legacy one, which OBS Studio 34 is to stop loading.
+    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}")
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit")
 elseif(APPLE)
     set_target_properties(

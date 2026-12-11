@@ -135,8 +135,13 @@ jobs:
           if (-not (Test-Path 'build_package\INSTALL.html')) {
             throw 'INSTALL.html is missing from the Windows package.'
           }
-          if (-not (Test-Path 'build_package\obs-studio\plugins\obs-backgroundremoval\bin\64bit\obs-backgroundremoval.dll')) {
-            throw 'obs-backgroundremoval.dll is missing from the Windows package.'
+          # OBS Studio 33 and later load the first DLL; OBS Studio 32 and earlier load the second.
+          foreach ($DLL_PATH in @(
+              'build_package\obs-studio\plugins\obs-backgroundremoval\obs-backgroundremoval.dll',
+              'build_package\obs-studio\plugins\obs-backgroundremoval\bin\64bit\obs-backgroundremoval.dll')) {
+            if (-not (Test-Path -LiteralPath $DLL_PATH -PathType Leaf)) {
+              throw "$DLL_PATH is missing from the Windows package."
+            }
           }
 
           Set-Location 'build_package'
