@@ -277,7 +277,10 @@ set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}${PACKAGE_VERSION_SUFFIX}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
 
 set(CPACK_ARCHIVE_THREADS 0)
-set(CPACK_SET_DESTDIR TRUE)
+if(NOT WIN32)
+    # The WIX generator does not support DESTDIR.
+    set(CPACK_SET_DESTDIR TRUE)
+endif()
 set(CPACK_VERBATIM_VARIABLES TRUE)
 
 set(CPACK_DEBIAN_COMPRESSION_LEVEL 19)
@@ -288,6 +291,27 @@ set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
 
 if(APPLE)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/packaging/pkg/Distribution.xml.in" "${CMAKE_CURRENT_BINARY_DIR}/Distribution" @ONLY)
+elseif(WIN32)
+    # cpack -G WIX --config build/CPackConfig.cmake -C RelWithDebInfo, with the wix .NET tool of WiX Toolset v7 and its
+    # WixToolset.UI.wixext extension. WiX Toolset v7 builds only once its Open Source Maintenance Fee EULA is accepted.
+    set(CPACK_WIX_VERSION 4)
+    set(CPACK_WIX_BUILD_EXTRA_FLAGS -acceptEula wix7)
+    set(CPACK_PACKAGE_NAME "${PLUGIN_DISPLAY_NAME}")
+    set(CPACK_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
+    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}${PACKAGE_VERSION_SUFFIX}-windows-x64")
+    # An MSI version has only three numbers, so every pre-release of a version is that version. The same version may
+    # replace itself, so a later pre-release, or the release, still upgrades an earlier pre-release.
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+    set(CPACK_WIX_UPGRADE_GUID "A72CD086-483D-4B66-AED8-6198B6BA103B")
+    # The same plugin directory as the ZIP package: C:\ProgramData\obs-studio\plugins\obs-backgroundremoval.
+    set(CPACK_WIX_INSTALL_SCOPE perMachine)
+    set(CPACK_WIX_ROOT_FOLDER_ID CommonAppDataFolder)
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "obs-studio/plugins")
+    set(CPACK_WIX_UI_REF WixUI_Minimal)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")
+    # Every pre-release DLL has the same file version, so files of an earlier ZIP installation would otherwise be kept.
+    set(CPACK_WIX_PROPERTY_REINSTALLMODE amus)
 endif()
 
 include(CPack)
