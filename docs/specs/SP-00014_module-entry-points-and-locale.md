@@ -184,7 +184,7 @@ visibility as the C++ sources are, exported the 11 functions and no internal nam
 
 | Platform                            | Toolchain and link                                                                                                                     | Exports                                            | External references                             |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------- |
-| macOS, universal (arm64 and x86_64) | Apple clang, `-mmacosx-version-min=13.0`, linked with `vendor/sdk/obs-29.1.3-macos/lib/libobs.tbd`                                     | The 11 functions in each slice (`nm -gU`)          | `blog` from `@rpath/libobs.framework`, and libc |
+| macOS, universal (arm64 and x86_64) | Apple clang, `-mmacosx-version-min=13.0`, linked with `vendor/obs-deps/lib/universal-macos/libobs.tbd`                                 | The 11 functions in each slice (`nm -gU`)          | `blog` from `@rpath/libobs.framework`, and libc |
 | Linux                               | GCC 16.2.0 (Debian forky), `-shared`                                                                                                   | The 11 functions (`nm -D --defined-only`)          | `blog`, and libc                                |
 | Windows x64                         | MSVC 19.51 (Visual Studio 2026) with `/std:c17 /utf-8 /Zc:preprocessor /W4 /WX`, linked with `vendor/obs-deps/lib/x64-windows/obs.lib` | The 11 functions, undecorated (`dumpbin /exports`) | `blog` from `obs.dll`                           |
 
