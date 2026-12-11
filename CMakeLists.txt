@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-cmake_minimum_required(VERSION 3.28)
+cmake_minimum_required(VERSION 3.30)
 
 option(BUILD_TESTING "Whether to build testing" OFF)
 option(ENABLE_UBSAN "Whether to use UBSan" OFF)
