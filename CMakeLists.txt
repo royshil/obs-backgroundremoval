@@ -244,13 +244,6 @@ if(WIN32)
     # load only the legacy one, which OBS Studio 34 is to stop loading.
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}")
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit")
-
-    # A portable OBS Studio, in both of its plugin layouts as above:
-    # cmake --install build --config RelWithDebInfo --prefix <OBS Studio directory> --component Portable
-    # OBS Studio 33 and later load plugins/<name>/<name>.dll, and OBS Studio 32 and earlier load
-    # obs-plugins/64bit/<name>.dll.
-    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "plugins/${CMAKE_PROJECT_NAME}" COMPONENT Portable EXCLUDE_FROM_ALL)
-    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "obs-plugins/64bit" COMPONENT Portable EXCLUDE_FROM_ALL)
 elseif(APPLE)
     set_target_properties(
         ${CMAKE_PROJECT_NAME}
@@ -329,12 +322,10 @@ elseif(WIN32)
     # replace itself, so a later pre-release, or the release, still upgrades an earlier pre-release.
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
     set(CPACK_WIX_UPGRADE_GUID "A72CD086-483D-4B66-AED8-6198B6BA103B")
-    # The same plugin directory as the ZIP package: C:\ProgramData\obs-studio\plugins\obs-backgroundremoval.
+    # The plugin directory of OBS Studio: C:\ProgramData\obs-studio\plugins\obs-backgroundremoval.
     set(CPACK_WIX_INSTALL_SCOPE perMachine)
     set(CPACK_WIX_ROOT_FOLDER_ID CommonAppDataFolder)
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "obs-studio/plugins")
-    # Only the default component: CPack would otherwise also take the Portable one.
-    set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_CURRENT_BINARY_DIR};${CMAKE_PROJECT_NAME};Unspecified;/")
     set(CPACK_WIX_UI_REF WixUI_Minimal)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
     set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")

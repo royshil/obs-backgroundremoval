@@ -49,7 +49,6 @@ Additional tutorial videos:
 [Latest release](https://github.com/royshil/obs-backgroundremoval/releases/latest)
 
 - MSI for Windows 11
-- ZIP for Windows 11 (Portable OBS)
 - PKG for macOS (universal)
 - DEB for latest Ubuntu LTS at the release time
 - DEB for Debian Stable at the release time

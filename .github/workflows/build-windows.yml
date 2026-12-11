@@ -26,9 +26,6 @@ on:
         required: true
         type: string
     outputs:
-      portable-zip-artifact:
-        description: ZIP artifact for a portable OBS Studio on Windows.
-        value: ${{ jobs.build.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
       msi-artifact:
         description: MSI artifact for Windows.
         value: ${{ jobs.build.outputs.MSI_ARTIFACT_NAME }}
@@ -44,7 +41,6 @@ jobs:
     environment: ${{ inputs.release-build && 'release-windows' || null }}
 
     outputs:
-      PORTABLE_ZIP_ARTIFACT_NAME: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
       MSI_ARTIFACT_NAME: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
       PDB_ARTIFACT_NAME: ${{ steps.package-pdb.outputs.PDB_ARTIFACT_NAME }}
 
@@ -101,30 +97,6 @@ jobs:
         uses: kaito-tokyo/kaito-tokyo-cloudsigner@v1.0.0
         with:
           files: build/RelWithDebInfo/obs-backgroundremoval.dll
-
-      - name: Package portable ZIP artifact (Windows)
-        id: package-portable-zip
-        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
-        env:
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
-        run: |
-          $PORTABLE_ZIP_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64-portable.zip"
-
-          # Extracted into the directory of a portable OBS Studio.
-          cmake --install build --config RelWithDebInfo --prefix build_portable --component Portable
-
-          # OBS Studio 33 and later load the first DLL; OBS Studio 32 and earlier load the second.
-          foreach ($PORTABLE_PATH in @(
-              'build_portable\plugins\obs-backgroundremoval\obs-backgroundremoval.dll',
-              'build_portable\obs-plugins\64bit\obs-backgroundremoval.dll')) {
-            if (-not (Test-Path -LiteralPath $PORTABLE_PATH -PathType Leaf)) {
-              throw "$PORTABLE_PATH is missing from the portable Windows package."
-            }
-          }
-
-          Set-Location 'build_portable'
-          Compress-Archive -Path '*' -DestinationPath (Join-Path $env:GITHUB_WORKSPACE $PORTABLE_ZIP_ARTIFACT_NAME)
-          Add-Content -Value "PORTABLE_ZIP_ARTIFACT_NAME=$PORTABLE_ZIP_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
       - name: Package PDB artifact (Windows)
         id: package-pdb
@@ -220,12 +192,6 @@ jobs:
             }
           }
 
-      - name: Attest portable ZIP artifact
-        if: inputs.attest-artifacts
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
-
       - name: Attest MSI artifact
         if: inputs.attest-artifacts
         uses: actions/attest@v4.2.2
@@ -237,13 +203,6 @@ jobs:
         uses: actions/attest@v4.2.2
         with:
           subject-path: ${{ steps.package-pdb.outputs.PDB_ARTIFACT_NAME }}
-
-      - name: Upload portable ZIP artifact
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          path: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
-          archive: false
-          if-no-files-found: error
 
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v7.0.2

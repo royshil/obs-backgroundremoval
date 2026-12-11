@@ -17,8 +17,6 @@ on:
         type: boolean
         default: false
     outputs:
-      WINDOWS_X64_PORTABLE_ZIP_ARTIFACT:
-        value: ${{ jobs.build-windows-x64.outputs.portable-zip-artifact }}
       WINDOWS_X64_MSI_ARTIFACT:
         value: ${{ jobs.build-windows-x64.outputs.msi-artifact }}
       WINDOWS_X64_PDB_ARTIFACT:
