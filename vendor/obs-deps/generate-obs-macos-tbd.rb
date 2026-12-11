@@ -9,9 +9,11 @@ require "fileutils"
 require "shellwords"
 require "tmpdir"
 
-obs_version = "29.1.3"
+# The oldest OBS Studio the plugin supports on macOS. Windows and Linux support OBS Studio 30.2.3, but
+# OBS Studio on macOS before 32.2 ships a Qt that links the AGL framework, which recent macOS SDKs lack.
+obs_version = "32.2.2"
 repository_dir = File.expand_path("../..", __dir__)
-output_dir = File.join(repository_dir, "vendor", "sdk", "obs-#{obs_version}-macos")
+output_dir = File.join(repository_dir, "vendor", "obs-deps", "lib", "universal-macos")
 work_dir = Dir.mktmpdir("obs-macos-tbd.", ENV.fetch("TMPDIR", "/tmp"))
 mount_points = []
 generated_tbds = Hash.new { |hash, key| hash[key] = [] }
@@ -28,14 +30,16 @@ architectures = %w[arm64 x86_64]
 architectures.each do |architecture|
   case architecture
   when "arm64"
-    dmg_sha256 = "ad8586d6af8dd4a0039e6074cf92213340f3d2408cf87e3593fa0822cbc8a73a"
+    dmg_flavor = "Apple"
+    dmg_sha256 = "920d6f26703d2df6e4085bd3c1cbed30488325084136c7a6e9e37021fbd6aaf7"
   when "x86_64"
-    dmg_sha256 = "0e87051cd5ee50f9efb9c9052d79a3d598761b154308213c40accacc3c9d0895"
+    dmg_flavor = "Intel"
+    dmg_sha256 = "f8d8afe3dffdc86efa0698c02ff0c997866bac3e6208ddaf56d37108baacf197"
   else
     abort "ERROR: unsupported architecture: #{architecture}\nUsage: #{File.basename($PROGRAM_NAME)} [arm64|x86_64 ...]"
   end
 
-  dmg_name = "obs-studio-#{obs_version}-macos-#{architecture}.dmg"
+  dmg_name = "OBS-Studio-#{obs_version}-macOS-#{dmg_flavor}.dmg"
   dmg_url = "https://github.com/obsproject/obs-studio/releases/download/#{obs_version}/#{dmg_name}"
   download_dir = ENV.fetch("OBS_SDK_DOWNLOAD_DIR", work_dir)
   dmg_path = File.join(download_dir, dmg_name)
@@ -121,7 +125,7 @@ architectures.each do |architecture|
   end
 end
 
-FileUtils.mkdir_p(File.join(output_dir, "lib"))
+FileUtils.mkdir_p(output_dir)
 generated_tbds.each do |tbd_name, tbds|
   merged_tbd = File.join(work_dir, tbd_name)
   system("xcrun", "tapi", "archive", "--merge", *tbds, "-o", merged_tbd) or
@@ -130,5 +134,5 @@ generated_tbds.each do |tbd_name, tbds|
     system("xcrun", "tapi", "archive", "--verify-arch", architecture, merged_tbd) or
       abort "ERROR: failed to verify #{architecture} in #{merged_tbd}"
   end
-  FileUtils.install(merged_tbd, File.join(output_dir, "lib", tbd_name), mode: 0o644)
+  FileUtils.install(merged_tbd, File.join(output_dir, tbd_name), mode: 0o644)
 end

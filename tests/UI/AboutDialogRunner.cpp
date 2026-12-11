@@ -49,7 +49,7 @@ int main(int argc, char *argv[])
     QApplication application(argc, argv);
     application.setPalette(yamiPalette(application.palette(), variant));
     application.setStyleSheet(yamiStyleSheet(variant));
-    AboutDialog dialog(QStringLiteral(PLUGIN_VERSION), QStringLiteral(ABOUT_DIALOG_LOGO_FILE));
+    AboutDialog dialog(QStringLiteral(PLUGIN_VERSION));
     dialog.show();
     return application.exec();
 }

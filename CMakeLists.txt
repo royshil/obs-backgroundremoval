@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-cmake_minimum_required(VERSION 3.28)
+cmake_minimum_required(VERSION 3.30)
 
 option(BUILD_TESTING "Whether to build testing" OFF)
 option(ENABLE_UBSAN "Whether to use UBSan" OFF)
@@ -28,6 +28,8 @@ set(PLUGIN_AUTHOR "Roy Shilkrot")
 set(PLUGIN_EMAIL "roy.shil@gmail.com")
 set(PLUGIN_BUNDLE_ID "com.royshilkrot.obs-backgroundremoval")
 
+# The Qt of the oldest OBS Studio supported: 30.2.3 on Windows, and 32.2.2 on macOS, whose earlier Qt links the AGL
+# framework that recent macOS SDKs lack.
 if(WIN32)
     set(obs_deps_qt6_url "https://github.com/obsproject/obs-deps/releases/download/2024-05-08/windows-deps-qt6-2024-05-08-x64.zip")
     set(obs_deps_qt6_hash "SHA256=8f459af5115ce081ae24b108712327e113893f250e14a902b1bd188b43873ed1")
@@ -69,8 +71,8 @@ if(WIN32 OR APPLE)
             target_link_libraries(CURL::libcurl INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/x64-windows/libcurl_imp.lib")
         endif()
     elseif(APPLE)
-        target_link_libraries(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/sdk/obs-29.1.3-macos/lib/libobs.tbd")
-        target_link_libraries(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/sdk/obs-29.1.3-macos/lib/obs-frontend-api.tbd")
+        target_link_libraries(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/universal-macos/libobs.tbd")
+        target_link_libraries(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/universal-macos/obs-frontend-api.tbd")
     endif()
 else()
     find_package(libobs REQUIRED)
@@ -237,8 +239,18 @@ if(WIN32)
     target_sources(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_PROJECT_NAME}.rc")
 
     # cmake -B build && cmake --build build --config RelWithDebInfo && cmake --install build --config RelWithDebInfo --prefix "C:\ProgramData\obs-studio\plugins"
+    # The same DLL goes to both plugin layouts. OBS Studio 33 and later load <name>/<name>.dll and skip the legacy
+    # <name>/bin/64bit/<name>.dll once a module of that name is loaded, without opening it; OBS Studio 32 and earlier
+    # load only the legacy one, which OBS Studio 34 is to stop loading.
+    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}")
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit")
-    install(FILES data/logo.png DESTINATION "${CMAKE_PROJECT_NAME}/data")
+
+    # A portable OBS Studio, in both of its plugin layouts as above:
+    # cmake --install build --config RelWithDebInfo --prefix <OBS Studio directory> --component Portable
+    # OBS Studio 33 and later load plugins/<name>/<name>.dll, and OBS Studio 32 and earlier load
+    # obs-plugins/64bit/<name>.dll.
+    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "plugins/${CMAKE_PROJECT_NAME}" COMPONENT Portable EXCLUDE_FROM_ALL)
+    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "obs-plugins/64bit" COMPONENT Portable EXCLUDE_FROM_ALL)
 elseif(APPLE)
     set_target_properties(
         ${CMAKE_PROJECT_NAME}
@@ -248,8 +260,6 @@ elseif(APPLE)
             MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/data/Info.plist.in"
             XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${PLUGIN_BUNDLE_ID}"
     )
-    set_source_files_properties(data/logo.png PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
-    target_sources(${CMAKE_PROJECT_NAME} PRIVATE data/logo.png)
 
     # cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build --config RelWithDebInfo && cmake --install build --config RelWithDebInfo --prefix ~ && codesign -f -s - -o runtime ~/"Library/Application Support/obs-studio/plugins/obs-backgroundremoval.plugin"
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "Library/Application Support/obs-studio/plugins")
@@ -259,12 +269,10 @@ else()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr && cmake --build build && sudo cmake --install build
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins")
-    install(FILES data/logo.png DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/obs/obs-plugins/${CMAKE_PROJECT_NAME}")
     install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}" RENAME copyright)
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build && cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremoval --component UserPlugin
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "bin/64bit" COMPONENT UserPlugin EXCLUDE_FROM_ALL)
-    install(FILES data/logo.png DESTINATION "data" COMPONENT UserPlugin EXCLUDE_FROM_ALL)
 endif()
 
 # MARK: Packaging configuration
@@ -276,7 +284,10 @@ set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}${PACKAGE_VERSION_SUFFIX}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
 
 set(CPACK_ARCHIVE_THREADS 0)
-set(CPACK_SET_DESTDIR TRUE)
+if(NOT WIN32)
+    # The WIX generator does not support DESTDIR.
+    set(CPACK_SET_DESTDIR TRUE)
+endif()
 set(CPACK_VERBATIM_VARIABLES TRUE)
 
 set(CPACK_DEBIAN_COMPRESSION_LEVEL 19)
@@ -287,6 +298,29 @@ set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
 
 if(APPLE)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/packaging/pkg/Distribution.xml.in" "${CMAKE_CURRENT_BINARY_DIR}/Distribution" @ONLY)
+elseif(WIN32)
+    # cpack -G WIX --config build/CPackConfig.cmake -C RelWithDebInfo, with the wix .NET tool of WiX Toolset v7 and its
+    # WixToolset.UI.wixext extension. WiX Toolset v7 builds only once its Open Source Maintenance Fee EULA is accepted.
+    set(CPACK_WIX_VERSION 4)
+    set(CPACK_WIX_BUILD_EXTRA_FLAGS -acceptEula wix7)
+    set(CPACK_PACKAGE_NAME "${PLUGIN_DISPLAY_NAME}")
+    set(CPACK_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
+    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}${PACKAGE_VERSION_SUFFIX}-windows-x64")
+    # An MSI version has only three numbers, so every pre-release of a version is that version. The same version may
+    # replace itself, so a later pre-release, or the release, still upgrades an earlier pre-release.
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+    set(CPACK_WIX_UPGRADE_GUID "A72CD086-483D-4B66-AED8-6198B6BA103B")
+    # The same plugin directory as the ZIP package: C:\ProgramData\obs-studio\plugins\obs-backgroundremoval.
+    set(CPACK_WIX_INSTALL_SCOPE perMachine)
+    set(CPACK_WIX_ROOT_FOLDER_ID CommonAppDataFolder)
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "obs-studio/plugins")
+    # Only the default component: CPack would otherwise also take the Portable one.
+    set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_CURRENT_BINARY_DIR};${CMAKE_PROJECT_NAME};Unspecified;/")
+    set(CPACK_WIX_UI_REF WixUI_Minimal)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")
+    # Every pre-release DLL has the same file version, so files of an earlier ZIP installation would otherwise be kept.
+    set(CPACK_WIX_PROPERTY_REINSTALLMODE amus)
 endif()
 
 include(CPack)

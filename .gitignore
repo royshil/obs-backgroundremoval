@@ -6,15 +6,11 @@
 .cache/
 .venv/
 __pycache__/
-build/
 
 .venv*/
+build*/
 *.pyc
 
 /.deps/
 /docs/dist/
 /release/
-
-/.ccache*/
-/*_installed/
-/build_*/

@@ -29,6 +29,12 @@ on:
       zip-artifact:
         description: ZIP artifact for Windows.
         value: ${{ jobs.build.outputs.ZIP_ARTIFACT_NAME }}
+      portable-zip-artifact:
+        description: ZIP artifact for a portable OBS Studio on Windows.
+        value: ${{ jobs.build.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
+      msi-artifact:
+        description: MSI artifact for Windows.
+        value: ${{ jobs.build.outputs.MSI_ARTIFACT_NAME }}
       pdb-artifact:
         description: PDB artifact for Windows.
         value: ${{ jobs.build.outputs.PDB_ARTIFACT_NAME }}
@@ -42,6 +48,8 @@ jobs:
 
     outputs:
       ZIP_ARTIFACT_NAME: ${{ steps.package-zip.outputs.ZIP_ARTIFACT_NAME }}
+      PORTABLE_ZIP_ARTIFACT_NAME: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
+      MSI_ARTIFACT_NAME: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
       PDB_ARTIFACT_NAME: ${{ steps.package-pdb.outputs.PDB_ARTIFACT_NAME }}
 
     steps:
@@ -98,29 +106,6 @@ jobs:
         with:
           files: build/RelWithDebInfo/obs-backgroundremoval.dll
 
-      - name: Check plugin DLL signature (Windows)
-        if: inputs.release-build
-        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
-        run: |
-          $signature = Get-AuthenticodeSignature -LiteralPath 'build/RelWithDebInfo/obs-backgroundremoval.dll'
-          if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
-            throw "The DLL is not validly signed with a timestamp: $($signature.Status) $($signature.StatusMessage)"
-          }
-          $signature.SignerCertificate | Format-List Subject, Issuer, NotAfter, Thumbprint
-
-          # The signer must be our certificate, not just any trusted one. Only the parts of the
-          # subject that a renewal keeps are compared: CN, O and C, by OID.
-          $expected = [ordered]@{ '2.5.4.3' = 'KAITO UDAGAWA'; '2.5.4.10' = 'KAITO UDAGAWA'; '2.5.4.6' = 'JP' }
-          $subject = @{}
-          foreach ($rdn in $signature.SignerCertificate.SubjectName.EnumerateRelativeDistinguishedNames()) {
-            $subject[$rdn.GetSingleElementType().Value] = $rdn.GetSingleElementValue()
-          }
-          foreach ($oid in $expected.Keys) {
-            if (-not $subject.ContainsKey($oid) -or $subject[$oid] -cne $expected[$oid]) {
-              throw "The DLL is signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
-            }
-          }
-
       - name: Package ZIP artifact (Windows)
         id: package-zip
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
@@ -135,13 +120,42 @@ jobs:
           if (-not (Test-Path 'build_package\INSTALL.html')) {
             throw 'INSTALL.html is missing from the Windows package.'
           }
-          if (-not (Test-Path 'build_package\obs-studio\plugins\obs-backgroundremoval\bin\64bit\obs-backgroundremoval.dll')) {
-            throw 'obs-backgroundremoval.dll is missing from the Windows package.'
+          # OBS Studio 33 and later load the first DLL; OBS Studio 32 and earlier load the second.
+          foreach ($DLL_PATH in @(
+              'build_package\obs-studio\plugins\obs-backgroundremoval\obs-backgroundremoval.dll',
+              'build_package\obs-studio\plugins\obs-backgroundremoval\bin\64bit\obs-backgroundremoval.dll')) {
+            if (-not (Test-Path -LiteralPath $DLL_PATH -PathType Leaf)) {
+              throw "$DLL_PATH is missing from the Windows package."
+            }
           }
 
           Set-Location 'build_package'
           Compress-Archive -Path '*' -DestinationPath (Join-Path $env:GITHUB_WORKSPACE $ZIP_ARTIFACT_NAME)
           Add-Content -Value "ZIP_ARTIFACT_NAME=$ZIP_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+
+      - name: Package portable ZIP artifact (Windows)
+        id: package-portable-zip
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
+        run: |
+          $PORTABLE_ZIP_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64-portable.zip"
+
+          # Extracted into the directory of a portable OBS Studio.
+          cmake --install build --config RelWithDebInfo --prefix build_portable --component Portable
+
+          # OBS Studio 33 and later load the first DLL; OBS Studio 32 and earlier load the second.
+          foreach ($PORTABLE_PATH in @(
+              'build_portable\plugins\obs-backgroundremoval\obs-backgroundremoval.dll',
+              'build_portable\obs-plugins\64bit\obs-backgroundremoval.dll')) {
+            if (-not (Test-Path -LiteralPath $PORTABLE_PATH -PathType Leaf)) {
+              throw "$PORTABLE_PATH is missing from the portable Windows package."
+            }
+          }
+
+          Set-Location 'build_portable'
+          Compress-Archive -Path '*' -DestinationPath (Join-Path $env:GITHUB_WORKSPACE $PORTABLE_ZIP_ARTIFACT_NAME)
+          Add-Content -Value "PORTABLE_ZIP_ARTIFACT_NAME=$PORTABLE_ZIP_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
       - name: Package PDB artifact (Windows)
         id: package-pdb
@@ -168,11 +182,81 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PDB archive validation failed.' }
           Add-Content -Value "PDB_ARTIFACT_NAME=$PDB_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
+      - name: Install WiX Toolset (Windows)
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          WIX_VERSION: "7.0.1"
+        run: |
+          # WiX Toolset v7 runs only once its Open Source Maintenance Fee EULA is accepted, which
+          # -acceptEula wix7 does here and CPACK_WIX_BUILD_EXTRA_FLAGS does for the build.
+          dotnet tool install --global wix --version $env:WIX_VERSION
+          $DOTNET_TOOLS = Join-Path $env:USERPROFILE '.dotnet' 'tools'
+          Add-Content -Value $DOTNET_TOOLS -LiteralPath $env:GITHUB_PATH -Encoding utf8
+          & (Join-Path $DOTNET_TOOLS 'wix.exe') extension add -acceptEula wix7 -g "WixToolset.UI.wixext/$env:WIX_VERSION"
+
+      - name: Package MSI artifact (Windows)
+        id: package-msi
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
+        run: |
+          $MSI_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64.msi"
+
+          cpack -G WIX --config build/CPackConfig.cmake -C RelWithDebInfo -B build_msi
+          Move-Item -LiteralPath (Join-Path 'build_msi' $MSI_ARTIFACT_NAME) -Destination $MSI_ARTIFACT_NAME
+          Add-Content -Value "MSI_ARTIFACT_NAME=$MSI_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+
+      - name: Sign MSI artifact (Windows)
+        if: inputs.release-build
+        uses: kaito-tokyo/kaito-tokyo-cloudsigner@v1.0.0
+        with:
+          files: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
+          program-name: OBS Background Removal
+
+      - name: Check signatures (Windows)
+        if: inputs.release-build
+        env:
+          MSI_ARTIFACT_NAME: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: |
+          foreach ($SIGNED_FILE in @('build/RelWithDebInfo/obs-backgroundremoval.dll', $env:MSI_ARTIFACT_NAME)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $SIGNED_FILE
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              throw "$SIGNED_FILE is not validly signed with a timestamp: $($signature.Status) $($signature.StatusMessage)"
+            }
+            $signature.SignerCertificate | Format-List Subject, Issuer, NotAfter, Thumbprint
+
+            # The signer must be our certificate, not just any trusted one. Only the parts of the
+            # subject that a renewal keeps are compared: CN, O and C, by OID.
+            $expected = [ordered]@{ '2.5.4.3' = 'KAITO UDAGAWA'; '2.5.4.10' = 'KAITO UDAGAWA'; '2.5.4.6' = 'JP' }
+            $subject = @{}
+            foreach ($rdn in $signature.SignerCertificate.SubjectName.EnumerateRelativeDistinguishedNames()) {
+              $subject[$rdn.GetSingleElementType().Value] = $rdn.GetSingleElementValue()
+            }
+            foreach ($oid in $expected.Keys) {
+              if (-not $subject.ContainsKey($oid) -or $subject[$oid] -cne $expected[$oid]) {
+                throw "$SIGNED_FILE is signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
+              }
+            }
+          }
+
       - name: Attest ZIP artifact
         if: inputs.attest-artifacts
         uses: actions/attest@v4.2.2
         with:
           subject-path: ${{ steps.package-zip.outputs.ZIP_ARTIFACT_NAME }}
+
+      - name: Attest portable ZIP artifact
+        if: inputs.attest-artifacts
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
+
+      - name: Attest MSI artifact
+        if: inputs.attest-artifacts
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
 
       - name: Attest PDB artifact
         if: inputs.attest-artifacts
@@ -184,6 +268,20 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           path: ${{ steps.package-zip.outputs.ZIP_ARTIFACT_NAME }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload portable ZIP artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload MSI artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
           archive: false
           if-no-files-found: error
 

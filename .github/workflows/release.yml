@@ -81,6 +81,8 @@ jobs:
 
           $assetsWithTitles = @{
             $artifacts.WINDOWS_X64_ZIP_ARTIFACT = $null
+            $artifacts.WINDOWS_X64_PORTABLE_ZIP_ARTIFACT = $null
+            $artifacts.WINDOWS_X64_MSI_ARTIFACT = $null
             $artifacts.WINDOWS_X64_PDB_ARTIFACT = $null
             $artifacts.MACOS_DSYM_ARTIFACT = $null
             $artifacts.MACOS_PKG_ARTIFACT = $null
