@@ -54,6 +54,7 @@ jobs:
             gcc-c++ \
             libcurl-devel \
             libubsan \
+            obs-studio \
             obs-studio-devel \
             qt6-qtbase-devel \
             rpm-build \
