@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-cmake_minimum_required(VERSION 3.30)
+cmake_minimum_required(VERSION 3.28...3.30)
 
 option(BUILD_TESTING "Whether to build testing" OFF)
 option(ENABLE_UBSAN "Whether to use UBSan" OFF)
@@ -302,7 +302,9 @@ set(CPACK_VERBATIM_VARIABLES TRUE)
 set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
 set(CPACK_DEBIAN_PACKAGE_SECTION video)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
-set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS TRUE)
+# packaging/debian/CPackProjectConfig.cmake computes the dependencies of the DEB package.
+set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/debian/CPackProjectConfig.cmake")
+set(CPACK_PLUGIN_BINARY "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_PROJECT_NAME}.so")
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
 if(UNIX AND NOT APPLE AND NOT CPACK_GENERATOR STREQUAL "RPM")
     # Debian requires changelog.Debian.gz, compressed with gzip -9n.

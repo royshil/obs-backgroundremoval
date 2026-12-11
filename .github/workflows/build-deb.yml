@@ -42,11 +42,12 @@ env:
   DEBIAN_FRONTEND: noninteractive
 
 jobs:
-  # The one DEB package of a release. It is built on Debian trixie for now.
+  # The one DEB package of a release. It is built on Ubuntu 24.04, the oldest release that it supports, as a program
+  # built on a release runs on later releases but not on earlier ones.
   deb:
     runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 180
-    container: debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    container: ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
     environment: ${{ inputs.release-build && 'release-linux' || null }}
 
@@ -155,3 +156,66 @@ jobs:
           path: /home/runner/build/${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
           archive: false
           if-no-files-found: error
+
+  # Installs the DEB package with apt on each release that it supports, and checks that OBS Studio loads the plugin.
+  install:
+    needs: deb
+    runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    container: ${{ matrix.container }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04
+            container: ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+          - name: Ubuntu 26.04
+            container: ubuntu:resolute-20261123@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          - name: Debian Stable
+            container: debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+
+    name: Install (${{ matrix.name }})
+
+    steps:
+      - name: Download deb artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          path: /tmp/deb
+          pattern: ${{ needs.deb.outputs.DEB_ARTIFACT_NAME }}
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Install the DEB package
+        shell: /bin/sh -eu {0}
+        env:
+          DEB_ARTIFACT_NAME: ${{ needs.deb.outputs.DEB_ARTIFACT_NAME }}
+        run: |
+          useradd -m -U runner
+          apt-get update
+          apt-get -y --no-install-recommends install obs-studio xauth xvfb "/tmp/deb/${DEB_ARTIFACT_NAME:?}"
+
+      - name: Check that OBS Studio loads the plugin
+        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        working-directory: /home/runner
+        run: |
+          # A profile, without the first-run wizard. OBS Studio 31 and later read user.ini, and OBS Studio 30 reads
+          # global.ini.
+          export HOME=/home/runner
+          config="$HOME/.config/obs-studio"
+          mkdir -p "$config/basic/profiles/Check"
+          for file in user.ini global.ini; do
+            printf '[General]\nFirstRun=true\nConfirmOnExit=false\n\n[Basic]\nProfile=Check\nProfileDir=Check\n' \
+              >"$config/$file"
+          done
+          printf '[General]\nName=Check\n' >"$config/basic/profiles/Check/basic.ini"
+
+          timeout -s INT 30 xvfb-run -a obs >/dev/null 2>&1 || true
+
+          logs=("$config"/logs/*.txt)
+          if [[ ${#logs[@]} -eq 0 ]]; then
+            echo 'OBS Studio wrote no log.' >&2
+            exit 1
+          fi
+          grep -h -e obs-backgroundremoval -e "Qt_6" "${logs[@]}" || true
+          grep -q '\[obs-backgroundremoval\] plugin loaded successfully' "${logs[@]}"

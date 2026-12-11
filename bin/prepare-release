@@ -117,16 +117,17 @@ hub_digest() {
 }
 
 # The newest tag of the same release and shape as a dated tag, such as trixie-20261123 for trixie-20260803, or
-# base-devel-20261206.0.123456 for base-devel-20261122.0.629543. Slim and other variants have another shape.
+# base-devel-20261206.0.123456 for base-devel-20261122.0.629543, or noble-20261120.1 for noble-20261110. Slim and
+# other variants have another shape.
 newest_dated_tag() {
     local repository="$1" prefix="$2" pattern="$3"
     fetch "https://hub.docker.com/v2/repositories/library/$repository/tags?page_size=100&ordering=last_updated&name=$prefix" |
-        jq -r --arg pattern "$pattern" '.results[].name | select(test($pattern))' | sort | tail -n 1
+        jq -r --arg pattern "$pattern" '.results[].name | select(test($pattern))' | sort -V | tail -n 1
 }
 
 update_containers() {
     require curl jq
-    local file line image repository tag digest newTag newDigest prefix pattern
+    local file line image repository tag digest newTag newDigest prefix suffix pattern
     for file in "$WORKFLOWS_DIR"/*.yml; do
         while IFS= read -r line; do
             image="${line#*container: }"
@@ -135,10 +136,17 @@ update_containers() {
             digest="${tag#*@}"
             tag="${tag%@*}"
 
-            if [[ "$tag" =~ ^(.+-)([0-9]{8})(\.0\.[0-9]+)?$ ]]; then
+            if [[ "$tag" =~ ^(.+-)([0-9]{8})(\.[0-9.]+)?$ ]]; then
                 prefix="${BASH_REMATCH[1]}"
+                suffix="${BASH_REMATCH[3]}"
                 pattern="^${prefix//./\\.}[0-9]{8}"
-                [[ -n "${BASH_REMATCH[3]}" ]] && pattern+='\.0\.[0-9]+'
+                # Arch Linux tags end in .0 and a build number. Ubuntu tags may end in .1 and so on, for an image
+                # rebuilt on the same day.
+                if [[ "$suffix" =~ ^\.0\.[0-9]+$ ]]; then
+                    pattern+='\.0\.[0-9]+'
+                else
+                    pattern+='(\.[0-9]+)?'
+                fi
                 pattern+='$'
                 newTag="$(newest_dated_tag "$repository" "$prefix" "$pattern")"
             else
