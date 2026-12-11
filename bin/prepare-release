@@ -99,7 +99,7 @@ check_distros() {
     require curl jq
     local status=0
     local debian ubuntu fedora
-    debian="$(workflow_releases debian build-debian.yml | xargs)"
+    debian="$(workflow_releases debian build-deb.yml | xargs)"
     ubuntu="$(sed -n "s/.*'ubuntu-\([0-9][0-9]\.[0-9][0-9]\)'.*/\1/p" "$WORKFLOWS_DIR/build-ubuntu.yml" | sort -u | xargs)"
     fedora="$(workflow_releases fedora build-fedora.yml | xargs)"
 

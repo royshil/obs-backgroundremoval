@@ -25,22 +25,14 @@ on:
         value: ${{ jobs.build-macos.outputs.dsym-artifact }}
       MACOS_PKG_ARTIFACT:
         value: ${{ jobs.build-macos.outputs.pkg-artifact }}
-      DEBIAN_TRIXIE_AMD64_DEB_ARTIFACT:
-        value: ${{ jobs.build-debian-amd64.outputs.trixie-deb-artifact }}
-      DEBIAN_TRIXIE_AMD64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-debian-amd64.outputs.trixie-ddeb-artifact }}
-      DEBIAN_TRIXIE_ARM64_DEB_ARTIFACT:
-        value: ${{ jobs.build-debian-arm64.outputs.trixie-deb-artifact }}
-      DEBIAN_TRIXIE_ARM64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-debian-arm64.outputs.trixie-ddeb-artifact }}
-      UBUNTU_RESOLUTE_AMD64_DEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-amd64.outputs.resolute-deb-artifact }}
-      UBUNTU_RESOLUTE_AMD64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-amd64.outputs.resolute-ddeb-artifact }}
-      UBUNTU_RESOLUTE_ARM64_DEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-arm64.outputs.resolute-deb-artifact }}
-      UBUNTU_RESOLUTE_ARM64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-arm64.outputs.resolute-ddeb-artifact }}
+      DEB_AMD64_ARTIFACT:
+        value: ${{ jobs.build-deb-amd64.outputs.deb-artifact }}
+      DDEB_AMD64_ARTIFACT:
+        value: ${{ jobs.build-deb-amd64.outputs.ddeb-artifact }}
+      DEB_ARM64_ARTIFACT:
+        value: ${{ jobs.build-deb-arm64.outputs.deb-artifact }}
+      DDEB_ARM64_ARTIFACT:
+        value: ${{ jobs.build-deb-arm64.outputs.ddeb-artifact }}
       FEDORA_45_X86_64_RPM_ARTIFACT:
         value: ${{ jobs.build-fedora-x86_64.outputs.fedora45-rpm-artifact }}
       FEDORA_45_X86_64_DEBUGINFO_RPM_ARTIFACT:
@@ -78,8 +70,8 @@ jobs:
       attest-artifacts: true
       release-build: ${{ inputs.release-build || false }}
 
-  build-debian-amd64:
-    uses: ./.github/workflows/build-debian.yml
+  build-deb-amd64:
+    uses: ./.github/workflows/build-deb.yml
     permissions:
       artifact-metadata: write
       attestations: write
@@ -91,8 +83,8 @@ jobs:
       prod: true
       release-build: ${{ inputs.release-build || false }}
 
-  build-debian-arm64:
-    uses: ./.github/workflows/build-debian.yml
+  build-deb-arm64:
+    uses: ./.github/workflows/build-deb.yml
     permissions:
       artifact-metadata: write
       attestations: write
@@ -107,28 +99,18 @@ jobs:
   build-ubuntu-amd64:
     uses: ./.github/workflows/build-ubuntu.yml
     permissions:
-      artifact-metadata: write
-      attestations: write
       contents: read
-      id-token: write
     with:
-      attest-artifacts: true
       arm64: false
       prod: true
-      release-build: ${{ inputs.release-build || false }}
 
   build-ubuntu-arm64:
     uses: ./.github/workflows/build-ubuntu.yml
     permissions:
-      artifact-metadata: write
-      attestations: write
       contents: read
-      id-token: write
     with:
-      attest-artifacts: true
       arm64: true
       prod: true
-      release-build: ${{ inputs.release-build || false }}
 
   build-fedora-x86_64:
     uses: ./.github/workflows/build-fedora.yml

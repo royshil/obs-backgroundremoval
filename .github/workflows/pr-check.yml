@@ -34,8 +34,8 @@ jobs:
       attest-artifacts: false
       release-build: false
 
-  build-debian-amd64:
-    uses: ./.github/workflows/build-debian.yml
+  build-deb-amd64:
+    uses: ./.github/workflows/build-deb.yml
     permissions:
       contents: read
     with:
@@ -44,8 +44,8 @@ jobs:
       prod: false
       release-build: false
 
-  build-debian-arm64:
-    uses: ./.github/workflows/build-debian.yml
+  build-deb-arm64:
+    uses: ./.github/workflows/build-deb.yml
     permissions:
       contents: read
     with:
@@ -59,20 +59,16 @@ jobs:
     permissions:
       contents: read
     with:
-      attest-artifacts: false
       arm64: false
       prod: false
-      release-build: false
 
   build-ubuntu-arm64:
     uses: ./.github/workflows/build-ubuntu.yml
     permissions:
       contents: read
     with:
-      attest-artifacts: false
       arm64: true
       prod: false
-      release-build: false
 
   build-fedora-x86_64:
     uses: ./.github/workflows/build-fedora.yml
@@ -113,8 +109,8 @@ jobs:
     if: always()
     needs:
       - build-arch
-      - build-debian-amd64
-      - build-debian-arm64
+      - build-deb-amd64
+      - build-deb-arm64
       - build-macos
       - build-ubuntu-amd64
       - build-ubuntu-arm64

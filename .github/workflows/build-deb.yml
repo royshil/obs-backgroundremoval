@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: Build (Debian)
+name: Build (DEB)
 
 on:
   workflow_call:
@@ -25,24 +25,25 @@ on:
         description: Builds a release.
         required: true
         type: boolean
-      PACKAGE_VERSION_SUFFIX_TRIXIE:
-        description: Version suffix for trixie.
+      PACKAGE_VERSION_SUFFIX:
+        description: Version suffix for the package.
         required: false
         type: string
-        default: '-1~deb13u1'
+        default: '-1'
     outputs:
-      trixie-deb-artifact:
-        description: Binary package for Debian Trixie.
-        value: ${{ jobs.trixie.outputs.DEB_ARTIFACT_NAME }}
-      trixie-ddeb-artifact:
-        description: Debug symbols for Debian Trixie.
-        value: ${{ jobs.trixie.outputs.DDEB_ARTIFACT_NAME }}
+      deb-artifact:
+        description: Binary package.
+        value: ${{ jobs.deb.outputs.DEB_ARTIFACT_NAME }}
+      ddeb-artifact:
+        description: Debug symbols.
+        value: ${{ jobs.deb.outputs.DDEB_ARTIFACT_NAME }}
 
 env:
   DEBIAN_FRONTEND: noninteractive
 
 jobs:
-  trixie:
+  # The one DEB package of a release. It is built on Debian trixie for now.
+  deb:
     runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 180
     container: debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
@@ -54,14 +55,14 @@ jobs:
       DDEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
 
     env:
-      PACKAGE_VERSION_SUFFIX: ${{ inputs.PACKAGE_VERSION_SUFFIX_TRIXIE }}
+      PACKAGE_VERSION_SUFFIX: ${{ inputs.PACKAGE_VERSION_SUFFIX }}
 
     steps:
-      - name: Prepare runner image (Debian)
+      - name: Prepare runner image (DEB)
         shell: /bin/sh -eu {0}
         run: useradd -m -U runner
 
-      - name: Install dependencies (Debian)
+      - name: Install dependencies (DEB)
         shell: /bin/sh -eu {0}
         run: |
           apt-get update && apt-get -y --no-install-recommends install \
@@ -82,21 +83,21 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Print artifact names (Debian)
+      - name: Print artifact names (DEB)
         id: artifact-names
         shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         env:
           ARCH: ${{ inputs.arm64 && 'arm64' || 'amd64' }}
         run: |
           PLUGIN_VERSION="$(cat VERSION)"
-          # The version of the package, such as 2.0.0~beta.1-1~deb13u1, with the ~ and + that GitHub does not keep in
+          # The version of the package, such as 2.0.0~beta.1-1, with the ~ and + that GitHub does not keep in
           # release assets changed to dots.
           PACKAGE_FILE_VERSION="${PLUGIN_VERSION/-/.}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
           DEB_ARTIFACT_NAME="obs-backgroundremoval_${PACKAGE_FILE_VERSION:?}_${ARCH:?}.deb"
           printf 'DEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
           printf 'DDEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME%.deb}-dbgsym.ddeb" | tee -a "${GITHUB_OUTPUT:?}"
 
-      - name: Configure (Debian)
+      - name: Configure (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         working-directory: /home/runner
         env:
@@ -113,22 +114,22 @@ jobs:
             "-DCPACK_DEBIAN_FILE_NAME=${DEB_ARTIFACT_NAME:?}" \
             "-DPACKAGE_VERSION_SUFFIX=${PACKAGE_VERSION_SUFFIX:?}"
 
-      - name: Build (Debian)
+      - name: Build (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --parallel
 
-      - name: Test (Debian)
+      - name: Test (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
 
-      - name: Package (Debian)
+      - name: Package (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --target package
 
-      - name: Attest deb and ddeb artifacts (Debian)
+      - name: Attest deb and ddeb artifacts (DEB)
         if: inputs.attest-artifacts
         uses: actions/attest@v4.2.2
         with:
@@ -136,14 +137,14 @@ jobs:
             /home/runner/build/${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
             /home/runner/build/${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
 
-      - name: Upload deb artifact (Debian)
+      - name: Upload deb artifact (DEB)
         uses: actions/upload-artifact@v7.0.2
         with:
           path: /home/runner/build/${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
           archive: false
           if-no-files-found: error
 
-      - name: Upload ddeb artifact (Debian)
+      - name: Upload ddeb artifact (DEB)
         uses: actions/upload-artifact@v7.0.2
         with:
           path: /home/runner/build/${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
