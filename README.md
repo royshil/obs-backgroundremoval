@@ -48,6 +48,8 @@ Additional tutorial videos:
 
 [Latest release](https://github.com/royshil/obs-backgroundremoval/releases/latest)
 
+OBS Studio MUST be above 30.2.3 (Windows), 32.2.2 (macOS), or 30.0.2 (Linux).
+
 - MSI for Windows 11
 - PKG for macOS (universal)
 - DEB for latest Ubuntu LTS at the release time
