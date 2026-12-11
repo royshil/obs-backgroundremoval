@@ -32,6 +32,12 @@ end_of_line = lf
 [Dockerfile]
 end_of_line = lf
 
+# The Debian formats indent with one or two spaces.
+[packaging/debian/*]
+indent_style = unset
+indent_size = unset
+end_of_line = lf
+
 [*.ini]
 end_of_line = crlf
 
