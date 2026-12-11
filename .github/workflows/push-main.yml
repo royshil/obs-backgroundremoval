@@ -33,6 +33,14 @@ on:
         value: ${{ jobs.build-debian-arm64.outputs.forky-deb-artifact }}
       DEBIAN_FORKY_ARM64_DDEB_ARTIFACT:
         value: ${{ jobs.build-debian-arm64.outputs.forky-ddeb-artifact }}
+      DEBIAN_TRIXIE_AMD64_DEB_ARTIFACT:
+        value: ${{ jobs.build-debian-amd64.outputs.trixie-deb-artifact }}
+      DEBIAN_TRIXIE_AMD64_DDEB_ARTIFACT:
+        value: ${{ jobs.build-debian-amd64.outputs.trixie-ddeb-artifact }}
+      DEBIAN_TRIXIE_ARM64_DEB_ARTIFACT:
+        value: ${{ jobs.build-debian-arm64.outputs.trixie-deb-artifact }}
+      DEBIAN_TRIXIE_ARM64_DDEB_ARTIFACT:
+        value: ${{ jobs.build-debian-arm64.outputs.trixie-ddeb-artifact }}
       UBUNTU_RESOLUTE_AMD64_DEB_ARTIFACT:
         value: ${{ jobs.build-ubuntu-amd64.outputs.resolute-deb-artifact }}
       UBUNTU_RESOLUTE_AMD64_DDEB_ARTIFACT:
