@@ -83,10 +83,12 @@ C4503. The strings are under CC0-1.0.
    with `__declspec(dllexport)` under MSVC, so that the two declarations agree.
 6. `src/plugin-main.c` does not include `obs-module.h`. It declares the few libobs items it needs
    itself: the incomplete type `obs_module_t` and `blog`.
-7. `obs_module_ver` returns a fixed version, `(30 << 24) | (2 << 16) | 3` for 30.2.3, rather than
-   the `LIBOBS_API_VER` of whichever headers the build uses. libobs 33 compares only the major and
-   minor versions, and refuses a module that targets a newer libobs than itself, so the value
-   states the oldest libobs that the plugin supports.
+7. `obs_module_ver` returns a fixed version, rather than the `LIBOBS_API_VER` of whichever headers
+   the build uses: `(32 << 24) | (2 << 16) | 2` for 32.2.2 on macOS, and `(30 << 24) | (2 << 16) | 3`
+   for 30.2.3 on Windows and Linux. libobs 33 compares only the major and minor versions, and
+   refuses a module that targets a newer libobs than itself, so the value states the oldest libobs
+   that the plugin supports on that platform. On macOS the plugin is built against the Qt and the
+   libobs stubs of OBS Studio 32.2.2.
 
 ### Lifecycle and module information
 
@@ -189,14 +191,17 @@ visibility as the C++ sources are, exported the 11 functions and no internal nam
 | Windows x64                         | MSVC 19.51 (Visual Studio 2026) with `/std:c17 /utf-8 /Zc:preprocessor /W4 /WX`, linked with `vendor/obs-deps/lib/x64-windows/obs.lib` | The 11 functions, undecorated (`dumpbin /exports`) | `blog` from `obs.dll`                           |
 
 A loader that finds the functions by name, as libobs does, found all 11 and called each of them;
-`obs_module_ver` returned `0x1e020003` (30.2.3). Through libobs of OBS Studio 33.0.3 on a macOS
+`obs_module_ver` returned `0x1e020003` (30.2.3), the value on every platform when these checks were
+made. Through libobs of OBS Studio 33.0.3 on a macOS
 15.8.3 x86_64 Mac and on a macOS 27.2.1 arm64 Mac, `obs_open_module` returned `MODULE_SUCCESS`,
 `obs_init_module` returned `true`, the module information getters returned the module's strings,
 and `obs_shutdown` returned normally.
 
 Not checked: the exports of the current build on Linux (SP-00013 checked those of the same layout),
 the module loaded through libobs on Linux and Windows, and that each case of Requirement 13 fails
-the build with the current macros of `LocaleHelpers.hpp`.
+the build with the current macros of `LocaleHelpers.hpp`, and, since `obs_module_ver` returns
+32.2.2 on macOS, that libobs of OBS Studio 33.0.3 on macOS still loads the module and that libobs of
+an OBS Studio release from 32.0 to 32.1 on macOS refuses it with `MODULE_INCOMPATIBLE_VER`.
 
 ## Rejected alternatives
 

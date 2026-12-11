@@ -69,7 +69,11 @@ PLUGIN_PRIVATE obs_module_t *obs_current_module(void)
 
 PLUGIN_PUBLIC uint32_t obs_module_ver(void)
 {
+#ifdef __APPLE__
+    return (32u << 24) | (2u << 16) | 2u; /* 32.2.2 */
+#else
     return (30u << 24) | (2u << 16) | 3u; /* 30.2.3 */
+#endif
 }
 
 // MARK: - Lifecycle
