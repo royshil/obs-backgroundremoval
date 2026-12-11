@@ -2,19 +2,21 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Checks that InferenceGate keeps its rule in the closed loop the plugin would run it in: a frame keeps the mask of the
-// last frame s that ran the network only while every block stays within the tolerance of its floor, the floor follows
-// the noise within its window of seconds at the frame rate it is given, and frames identical to the one before add
-// nothing to the floors. The frames are synthetic model inputs, with no GPU.
+// SP-01026: Inference gate rule, scenarios 1 to 6. InferenceGate of the plugin reproduces the test vectors of SP-00022
+// and keeps its rule in the closed loop that MPLSPipeline runs it in: a frame keeps the mask of the last frame s that
+// ran the network only while every block stays within the tolerance of its floor, the floor follows the noise within
+// its window of seconds at the frame rate it is given, and frames identical to the one before add nothing to the
+// floors. The frames are synthetic model inputs, with no GPU.
 
-#include "InferenceGate.hpp"
+#include <doctest.h>
+
+#include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <memory>
 #include <numbers>
 #include <random>
@@ -28,12 +30,9 @@ namespace
 
 constexpr std::size_t kRowBytes = static_cast<std::size_t>(InferenceGate::kWidth) * 4;
 
-int failures = 0;
-
 void expect(bool condition, const std::string &what)
 {
-    std::printf("%s %s\n", condition ? "ok  " : "FAIL", what.c_str());
-    failures += condition ? 0 : 1;
+    CHECK_MESSAGE(condition, what);
 }
 
 auto format(const char *pattern, double a, double b = 0.0, double c = 0.0) -> std::string
@@ -158,8 +157,8 @@ void checkDriftIsBounded()
     expect(inferred >= 10, format("drift of %.2f a frame: the network ran %.0f times", kStep, inferred));
     expect(heldAfterExceeding == 0, "no frame kept the mask after a frame that exceeded the tolerance");
     expect(longestRun == 1, format("in the drift the network ran on at most %.0f frames in a row", longestRun));
-    std::printf("     a held frame exceeded the tolerance by at most %.3f, one frame of drift is %.2f\n", worstExcess,
-                kStep);
+    MESSAGE(
+        format("a held frame exceeded the tolerance by at most %.3f, one frame of drift is %.2f", worstExcess, kStep));
 }
 
 /// The floor follows a rise of the noise once the window has passed it, in seconds, at any frame rate.
@@ -313,7 +312,8 @@ void checkTestVectors()
         const bool request = gate->observe(frame.data(), kRowBytes, vector.ranNetwork);
         if (request != vector.request)
         {
-            std::printf("     vector %zu: requested %d, expected %d\n", index, request ? 1 : 0, vector.request ? 1 : 0);
+            MESSAGE(format("vector %.0f: requested %.0f, expected %.0f", static_cast<double>(index),
+                           request ? 1.0 : 0.0, vector.request ? 1.0 : 0.0));
             ++mismatches;
         }
     }
@@ -322,14 +322,34 @@ void checkTestVectors()
 
 } // namespace
 
-auto main() -> int
+// MARK: SP-01026 Inference gate rule
+
+TEST_CASE("SP-01026.1 The gate reproduces the test vectors of SP-00022")
 {
     checkTestVectors();
+}
+
+TEST_CASE("SP-01026.2 Still noise runs the network on few frames")
+{
     checkStillSceneHolds();
+}
+
+TEST_CASE("SP-01026.3 A slow drift runs the network on one frame at a time")
+{
     checkDriftIsBounded();
+}
+
+TEST_CASE("SP-01026.4 The floor follows a rise of the noise after the window")
+{
     checkFloorFollowsInSeconds();
+}
+
+TEST_CASE("SP-01026.5 Identical frames add nothing to the floors")
+{
     checkDuplicatesAddNothing();
+}
+
+TEST_CASE("SP-01026.6 A motion runs the network on every frame")
+{
     checkMotionRunsTheNetwork();
-    std::printf("%d failed\n", failures);
-    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

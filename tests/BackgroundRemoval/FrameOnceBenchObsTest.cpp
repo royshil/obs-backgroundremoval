@@ -93,12 +93,14 @@ TEST_CASE("BENCH once per video frame")
             const Clock::time_point start = Clock::now();
             for (int frame = 0; frame < kFrames; ++frame)
             {
-                pipeline.videoTick();
+                // A tick of 0 s ends the stream of the inference gate, so that every frame runs the
+                // network, as this bench measures it.
+                pipeline.videoTick(0.0F);
                 for (int view = 0; view < views; ++view)
                 {
                     if (!once && view > 0)
                     {
-                        pipeline.videoTick();
+                        pipeline.videoTick(0.0F);
                     }
                     renderOnce();
                 }

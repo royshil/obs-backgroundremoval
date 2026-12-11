@@ -5,9 +5,14 @@
 #include "MPLSPipeline.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <exception>
 #include <new>
+#include <numeric>
+#include <optional>
 #include <stdexcept>
+#include <utility>
 
 #include <graphics/vec4.h>
 
@@ -22,6 +27,30 @@ namespace
 auto toInt(std::uint32_t value) noexcept -> int
 {
     return static_cast<int>(value);
+}
+
+/// F, the output frame rate of the canvas, reduced; none while libobs has no video (SP-00023).
+auto canvasFrameRate() noexcept -> std::optional<InferenceGate::FrameRate>
+{
+    obs_video_info info{};
+    if (!obs_get_video_info(&info) || info.fps_num == 0 || info.fps_den == 0)
+    {
+        return std::nullopt;
+    }
+    const std::uint32_t divisor = std::gcd(info.fps_num, info.fps_den);
+    return InferenceGate::FrameRate{.numerator = info.fps_num / divisor, .denominator = info.fps_den / divisor};
+}
+
+auto sameFrameRate(InferenceGate::FrameRate a, InferenceGate::FrameRate b) noexcept -> bool
+{
+    return a.numerator == b.numerator && a.denominator == b.denominator;
+}
+
+/// The ticks of the canvas that the seconds of video_tick span: 1, unless libobs skipped frames.
+auto ticksIn(float seconds, InferenceGate::FrameRate rate) noexcept -> long long
+{
+    return std::llround(static_cast<double>(seconds) * static_cast<double>(rate.numerator) /
+                        static_cast<double>(rate.denominator));
 }
 
 /// Saves the render state that the pipeline changes and restores it on destruction. Framebuffer
@@ -76,7 +105,8 @@ MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint
     }
 
     sourceTexture_.reset(gs_texture_create(sourceWidth_, sourceHeight_, GS_BGRA, 1, nullptr, GS_RENDER_TARGET));
-    if (!sourceTexture_)
+    inputStage_.reset(gs_stagesurface_create(kModelWidth, kModelHeight, GS_BGRA));
+    if (!sourceTexture_ || !inputStage_)
     {
         throw std::runtime_error("Failed to create the MediaPipeLandscape textures");
     }
@@ -94,14 +124,74 @@ auto MPLSPipeline::update() noexcept -> bool
     const long long percent = obs_data_get_int(settings_, kBlurBgFocusRatioKey);
     const auto ratio = static_cast<double>(std::clamp(percent, -100LL, 100LL));
     compositor_.setBlurFocusPoint(static_cast<float>(focusPointFromRatio(ratio)));
+    // A new tolerance ends the stream at the next tick (SP-00023).
+    tolerance_ = toleranceFromBudget(obs_data_get_double(settings_, kLoadBudgetKey));
     return true;
 }
 
 // MARK: - Rendering
 
-void MPLSPipeline::videoTick() noexcept
+void MPLSPipeline::videoTick(float seconds) noexcept
 {
     frameRequested_ = true;
+    const bool staged = std::exchange(staged_, false);
+    if (!gate_)
+    {
+        return;
+    }
+
+    // The stream ends, and the staged frame goes to no gate, when this tick follows no processed
+    // frame or skipped ones, or when F or T changed (SP-00023 requirement 6).
+    const std::optional<InferenceGate::FrameRate> rate = canvasFrameRate();
+    if (!staged || !rate || !sameFrameRate(*rate, streamFrameRate_) || ticksIn(seconds, *rate) != 1 ||
+        tolerance_ != gate_->parameters().tolerance)
+    {
+        endStream();
+        return;
+    }
+    observeStagedFrame();
+}
+
+void MPLSPipeline::observeStagedFrame() noexcept
+{
+    bool observed = false;
+    obs_enter_graphics();
+    std::uint8_t *data = nullptr;
+    std::uint32_t linesize = 0;
+    // Waits for the copy if the GPU has not finished it.
+    if (gs_stagesurface_map(inputStage_.get(), &data, &linesize))
+    {
+        try
+        {
+            networkRequested_ = gate_->observe(data, linesize, ranNetwork_);
+            observed = true;
+        }
+        catch (const std::bad_alloc &)
+        {
+        }
+        catch (const std::exception &exception)
+        {
+            obs_log(LOG_ERROR, "MPLSPipeline failed to observe a frame: %s", exception.what());
+        }
+        catch (...)
+        {
+            obs_log(LOG_ERROR, "MPLSPipeline failed to observe a frame: Unknown error");
+        }
+        gs_stagesurface_unmap(inputStage_.get());
+    }
+    obs_leave_graphics();
+
+    // A gate that did not record the frame no longer follows the stream.
+    if (!observed)
+    {
+        endStream();
+    }
+}
+
+void MPLSPipeline::endStream() noexcept
+{
+    gate_.reset();
+    networkRequested_ = true;
 }
 
 void MPLSPipeline::videoRender() noexcept
@@ -153,10 +243,36 @@ void MPLSPipeline::videoRender() noexcept
         gs_enable_blending(false);
         ops_.drawInput(sourceTexture_.get());
 
-        network_.infer();
-        ++inferredFrames_;
+        // The first frame of a stream runs the network, and so does every frame the gate requests;
+        // the others keep the probability of the last frame that ran it, in the same stream
+        // (SP-00023).
+        const bool startsStream = !gate_;
+        const bool runNetwork = startsStream || networkRequested_;
+        if (runNetwork)
+        {
+            network_.infer();
+            ++inferences_;
+        }
         compositor_.prepare(MaskCompositorOpsEffect::wrap(sourceTexture_.get()),
                             MaskCompositorOpsEffect::wrap(ops_.probability()));
+        gs_stage_texture(inputStage_.get(), ops_.inputTexture());
+        ++processedFrames_;
+
+        // The gate of a new stream is created once its first frame has run the network. While
+        // libobs has no video there is no F, and every frame starts a stream.
+        if (startsStream)
+        {
+            if (const std::optional<InferenceGate::FrameRate> rate = canvasFrameRate())
+            {
+                streamFrameRate_ = *rate;
+                gate_.emplace(InferenceGate::Parameters{
+                    .tolerance = tolerance_,
+                    .windowFrames = std::max<std::uint64_t>(InferenceGate::windowFrames(kWindowMilliseconds, *rate), 1),
+                });
+            }
+        }
+        ranNetwork_ = runNetwork;
+        staged_ = gate_.has_value();
         frameRequested_ = false;
     }
     catch (const std::bad_alloc &)

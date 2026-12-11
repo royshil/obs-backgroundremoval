@@ -27,6 +27,11 @@ inline constexpr const char *kBlurBgFocusRatioKey = "v2_BlurBg_FocusRatio";
 /// The image of the background image pipeline.
 inline constexpr const char *kBackgroundImagePathKey = "v2_BackgroundImagePath";
 
+/// How much of the time the network may run, in [0, 1], default 0.5: 1 runs it on any change beyond the noise, 0 as
+/// seldom as the inference gate allows. A felt dial, not a share: the MediaPipe pipeline maps it to the tolerance of
+/// the gate (SP-00023).
+inline constexpr const char *kLoadBudgetKey = "v2_LoadBudget";
+
 /// A background-removal pipeline owned by a filter instance.
 ///
 /// A pipeline is created with the settings of its filter, which it borrows: the filter keeps the
@@ -36,7 +41,7 @@ inline constexpr const char *kBackgroundImagePathKey = "v2_BackgroundImagePath";
 ///
 /// Every member is called on the OBS graphics thread. The constructor, the destructor and
 /// videoRender() are called inside the graphics context; update() and videoTick() are called outside
-/// it.
+/// it, and videoTick() enters it if it needs to.
 ///
 /// A constructor throws only on a failure that cannot be recovered from, such as an effect that
 /// does not compile; the filter then stops creating pipelines. A failure that the user can fix, such
@@ -54,8 +59,10 @@ class IRenderingPipeline
     [[nodiscard]] virtual auto update() noexcept -> bool = 0;
 
     /// Starts a video frame. Called once per frame from video_tick, before every videoRender() of
-    /// that frame.
-    virtual void videoTick() noexcept = 0;
+    /// that frame, with the seconds since the previous video_tick that libobs passes: the frame
+    /// period times the ticks it spans, more than one when libobs skipped frames. libobs keeps the
+    /// period in whole nanoseconds and passes a float, so round the ticks rather than compare.
+    virtual void videoTick(float seconds) noexcept = 0;
 
     /// Renders the filtered source frame to the current render target at the size the pipeline was
     /// created for, or draws nothing when it cannot, so that the unfiltered background is never

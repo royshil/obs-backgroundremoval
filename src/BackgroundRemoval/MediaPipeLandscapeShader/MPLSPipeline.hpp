@@ -4,8 +4,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include <obs.h>
 
@@ -13,6 +17,7 @@
 #include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
 #include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.hpp>
 
+#include "InferenceGate.hpp"
 #include "MPLSNetwork.hpp"
 #include "MPLSOpsEffect.hpp"
 
@@ -22,9 +27,12 @@ namespace BackgroundRemoval
 /// Baseline background removal with MediaPipe Selfie Segmenter (landscape, 256x144).
 ///
 /// The network (MPLSNetwork) is evaluated entirely by hand-written OBS pixel shaders (MPLSOpsEffect),
-/// so it runs wherever OBS itself renders, with no inference runtime and no CPU readback. The source
-/// frame is then drawn by MaskCompositor with the background removed or blurred. The pipeline is
-/// the part that is a filter of OBS: it reads the settings and renders the filter's target.
+/// so it runs wherever OBS itself renders, with no inference runtime. The inference gate
+/// (InferenceGate, SP-00023) decides from each frame whether the network runs on the next one; it
+/// reads back the model input one tick late, and a frame on which the network does not run keeps the
+/// probability of the last one on which it ran. The source frame is then drawn by MaskCompositor with
+/// the background removed or blurred. The pipeline is the part that is a filter of OBS: it reads the
+/// settings and renders the filter's target.
 ///
 /// Construct, render and destroy instances only inside the OBS graphics context.
 class MPLSPipeline final : public IRenderingPipeline
@@ -45,9 +53,28 @@ class MPLSPipeline final : public IRenderingPipeline
     MPLSPipeline(MPLSPipeline &&) = delete;
     auto operator=(MPLSPipeline &&) -> MPLSPipeline & = delete;
 
-    /// Reads the blur settings, and places the focus ratio at focusPointFromRatio(). Always
-    /// follows the new settings.
+    /// Reads the blur settings, and places the focus ratio at focusPointFromRatio(), and the tolerance
+    /// of the gate at toleranceFromBudget(). A new tolerance takes effect with the next stream of the
+    /// gate. Always follows the new settings.
     [[nodiscard]] auto update() noexcept -> bool override;
+
+    /// The default of v2_LoadBudget (SP-00011).
+    static constexpr double kDefaultLoadBudget = 0.5;
+
+    /// The window W of the gate, 2 s, in milliseconds (SP-00023).
+    static constexpr std::uint64_t kWindowMilliseconds = 2000;
+
+    /// The tolerance T of the gate for an load budget in [0, 1]: linear between T = 16, 8, 4, 2
+    /// and 1 at 0, 0.25, 0.5, 0.75 and 1 (SP-00023). A budget outside [0, 1], or not a number, is
+    /// taken at the nearer end, or at 0.
+    static constexpr auto toleranceFromBudget(double budget) noexcept -> double
+    {
+        constexpr std::array<double, 5> kTolerances{16.0, 8.0, 4.0, 2.0, 1.0};
+        const double position = (budget >= 0.0 ? std::min(budget, 1.0) : 0.0) * 4.0;
+        const auto segment = std::min(static_cast<std::size_t>(position), std::size_t{3});
+        const double fraction = position - static_cast<double>(segment);
+        return kTolerances[segment] + (kTolerances[segment + 1] - kTolerances[segment]) * fraction;
+    }
 
     /// The focus point at focus ratio 0%, where the two blur modes balance for the distribution of
     /// this model's output.
@@ -62,13 +89,18 @@ class MPLSPipeline final : public IRenderingPipeline
                            : kBalanceFocusPoint + (1.0 - kBalanceFocusPoint) * ratio / 100.0;
     }
 
-    /// Requests that the next videoRender() processes the frame anew.
-    void videoTick() noexcept override;
+    /// Requests that the next videoRender() processes the frame anew. Passes the frame that the last
+    /// videoRender() processed to the gate, inside the graphics context, and keeps its request for the
+    /// next frame. Ends the stream of the gate instead when no frame was processed since the last tick,
+    /// when ticks were skipped, or when the frame rate of the canvas or the tolerance changed.
+    void videoTick(float seconds) noexcept override;
 
     /// Renders the filtered source frame to the current render target at the target's size. The first
-    /// call after videoTick() renders the target, infers its mask and prepares the composite; later
-    /// calls in the same frame draw that composite again. Draws nothing after a GPU failure, or while
-    /// the target's size differs from the one the pipeline was created for.
+    /// call after videoTick() renders the target, infers its mask or keeps the last one as the gate
+    /// requested, prepares the composite, and copies the model input for the gate; later calls in the
+    /// same frame draw that composite again. The first frame of a stream always infers its mask. Draws
+    /// nothing after a GPU failure, or while the target's size differs from the one the pipeline was
+    /// created for.
     void videoRender() noexcept override;
 
     /// The foreground probability of the latest videoRender(), kModelWidth x kModelHeight in R8.
@@ -85,12 +117,18 @@ class MPLSPipeline final : public IRenderingPipeline
         return failed_;
     }
 
-    /// The number of frames processed so far: renders of the target whose network was evaluated to
-    /// the end, at most one per frame. For tests and diagnostics: a test that checks failed() first
-    /// checks that a frame was inferred at all.
-    auto inferredFrames() const noexcept -> std::uint64_t
+    /// The number of frames processed so far: renders of the target whose composite was prepared, at
+    /// most one per frame, whether the network ran on them or the gate kept the mask. For tests and
+    /// diagnostics: a test that checks failed() first checks that a frame was processed at all.
+    auto processedFrames() const noexcept -> std::uint64_t
     {
-        return inferredFrames_;
+        return processedFrames_;
+    }
+
+    /// The number of processed frames on which the network ran. For tests and diagnostics.
+    auto inferences() const noexcept -> std::uint64_t
+    {
+        return inferences_;
     }
 
     static constexpr std::uint32_t kModelWidth = MPLSOps::kModelWidth;
@@ -105,6 +143,22 @@ class MPLSPipeline final : public IRenderingPipeline
         }
     };
 
+    struct StageSurfaceDeleter
+    {
+        void operator()(gs_stagesurf_t *surface) const noexcept
+        {
+            gs_stagesurface_destroy(surface);
+        }
+    };
+
+    /// Passes the staged frame to the gate inside the graphics context, and keeps its request; ends
+    /// the stream if the staging surface cannot be mapped or the gate cannot record the frame.
+    void observeStagedFrame() noexcept;
+
+    /// Ends the stream: drops the gate and its request, so that nothing of it reaches the next
+    /// stream (SP-00022 section 9.4).
+    void endStream() noexcept;
+
     obs_data_t *const settings_;
     obs_source_t *const source_;
     MPLSOpsEffect ops_;
@@ -115,7 +169,23 @@ class MPLSPipeline final : public IRenderingPipeline
     const std::uint32_t sourceHeight_;
     /// The filter's target, rendered at its own size.
     std::unique_ptr<gs_texture_t, TextureDeleter> sourceTexture_;
-    std::uint64_t inferredFrames_ = 0;
+    /// The model input of the last processed frame, for the gate.
+    std::unique_ptr<gs_stagesurf_t, StageSurfaceDeleter> inputStage_;
+    /// The gate of the current stream, created after the first frame of the stream was processed;
+    /// empty between streams (SP-00023).
+    std::optional<InferenceGate> gate_;
+    /// F of the current stream.
+    InferenceGate::FrameRate streamFrameRate_{};
+    /// T from the load budget, as of the last update().
+    double tolerance_ = toleranceFromBudget(kDefaultLoadBudget);
+    /// Whether the network ran on the frame in inputStage_.
+    bool ranNetwork_ = false;
+    /// Set when videoRender() staged a frame of the current stream, cleared by videoTick().
+    bool staged_ = false;
+    /// The request of the gate for the next frame of the stream.
+    bool networkRequested_ = true;
+    std::uint64_t processedFrames_ = 0;
+    std::uint64_t inferences_ = 0;
     bool failed_ = false;
     /// Set by videoTick() and on creation, cleared once videoRender() has processed the frame.
     bool frameRequested_ = true;

@@ -11,15 +11,18 @@ platforms: All
 ## Principle
 
 Auto, the default pipeline, selects the MediaPipe Selfie Segmenter (landscape) pipeline. It runs the
-network on every frame as OBS pixel shaders and draws the frame with the background removed or
-blurred, all on the GPU through libobs.
+network as OBS pixel shaders on the frames that the inference gate requests (SP-00023), and draws
+every frame with the background removed or blurred, on the GPU through libobs. Only the model input
+is read back to the CPU, for the gate.
 
 ## Rationale
 
 A pipeline that runs as OBS shaders works wherever OBS Studio renders, with no inference runtime to
-ship or to match to the platform, and without reading frames back to the CPU. MediaPipe Selfie
-Segmenter (landscape) is small enough to run this way on every frame at the frame rate of a
-software renderer, and its output is good enough for a person in front of a camera.
+ship or to match to the platform. MediaPipe Selfie Segmenter (landscape) is small enough to run this
+way on every frame at the frame rate of a software renderer, which it must while the person moves,
+and its output is good enough for a person in front of a camera. The gate saves the network on the
+frames that barely change; it reads back only the small model input, one frame late, so that the
+copy does not hold up the frame being drawn.
 
 ## Requirements
 
@@ -40,8 +43,10 @@ software renderer, and its output is good enough for a person in front of a came
    code that interprets a model at run time. The two 1x1 layers of a channel gate whose means have at
    most 24 slices are one technique together, and so are the column sums and the row means of a
    ReduceMean over at most 144 texels per slice, because every pass costs a fixed time of its own.
-5. On each frame the pipeline renders the filter's target, scales it to the 256 x 144 input of the
-   network, and evaluates the network into a 256 x 144 foreground probability.
+5. On each frame the pipeline renders the filter's target and scales it to the 256 x 144 input of
+   the network, stored as 8-bit BGRA. On the frames that the gate requests, and on the first frame
+   of each stream of the gate, it evaluates the network into a 256 x 144 foreground probability;
+   on the others it keeps the probability of the last frame on which the network ran (SP-00023).
 
 ### Drawing
 
@@ -50,8 +55,10 @@ software renderer, and its output is good enough for a person in front of a came
 7. With `v2_BlurBg` false, the background is transparent and the foreground is drawn as it is. With
    `v2_BlurBg` true, the whole frame is drawn with the focal blur of SP-00004, its transparency
    blurred along with it, so that an opaque source stays opaque (SP-00004 requirement 4).
-8. Nothing is read back to the CPU. After a failure of the GPU, or while the target's size differs
-   from the one the pipeline was created for, the pipeline draws nothing (SP-00001).
+8. Only the model input is read back to the CPU, through a staging surface mapped in the next
+   `video_tick`, for the gate (SP-00023). The frame, the probability and the composite are not.
+   After a failure of the GPU, or while the target's size differs from the one the pipeline was
+   created for, the pipeline draws nothing (SP-00001).
 
 ## Verified by
 

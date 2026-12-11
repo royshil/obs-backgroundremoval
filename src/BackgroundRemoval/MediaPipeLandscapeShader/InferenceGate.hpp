@@ -15,10 +15,10 @@
 namespace BackgroundRemoval
 {
 
-/// The inference gate of MPLSApplet: after each processed frame, it decides whether the network runs on the next
-/// frame. A frame on which the network does not run is composited with the foreground probability of the last frame on
-/// which it ran. SP-00022 states the method, and the profile in README.md its application here. This comment documents
-/// the code. The plugin does not use the gate.
+/// The inference gate: after each processed frame, it decides whether the network runs on the next frame. A frame on
+/// which the network does not run is composited with the foreground probability of the last frame on which it ran.
+/// SP-00022 states the method; SP-00023 its application in MPLSPipeline, and the profile in README.md of MPLSApplet its
+/// application there. This comment documents the code. It uses nothing of libobs, so that MPLSApplet builds it too.
 ///
 /// Use: call observe() once for every processed frame, in order, with the model input of the frame and whether the
 /// network ran on it. The return value applies to the next frame, as in the plugin, which reads a frame

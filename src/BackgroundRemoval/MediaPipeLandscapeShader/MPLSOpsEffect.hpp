@@ -111,6 +111,13 @@ class MPLSOpsEffect final : public MPLSOps
     /// Draws image, of any size, scaled to the input of the network.
     void drawInput(gs_texture_t *image) noexcept;
 
+    /// The input of the network as drawInput() drew it, kModelWidth x kModelHeight in 8-bit BGRA, which the inference
+    /// gate reads back (SP-00023).
+    [[nodiscard]] auto inputTexture() const noexcept -> gs_texture_t *
+    {
+        return input_.texture.get();
+    }
+
     /// The output of the network, the foreground probability, kModelWidth x kModelHeight in R8.
     [[nodiscard]] auto probability() const noexcept -> gs_texture_t *
     {

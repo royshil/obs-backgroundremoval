@@ -13,7 +13,6 @@
 // --yuv422 it reads planar 4:2:2 YCbCr instead, as FFmpeg decodes MJPEG, and converts it to BGRA as libobs converts the
 // frames of an asynchronous source, so that the gate sees what the plugin sees behind OBS.
 
-#include "InferenceGate.hpp"
 #include "LibobsConversion.hpp"
 #include "ModelInput.hpp"
 
@@ -34,6 +33,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
 
 #if defined(_WIN32)
 #include <fcntl.h>

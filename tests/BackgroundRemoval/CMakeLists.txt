@@ -14,7 +14,14 @@ endfunction()
 
 # MARK: Without GPU
 
-add_executable(BackgroundRemovalUnitTest UnitTestMain.cpp DualFilterKernelTest.cpp BlurVarianceTest.cpp)
+add_executable(
+    BackgroundRemovalUnitTest
+    UnitTestMain.cpp
+    DualFilterKernelTest.cpp
+    BlurVarianceTest.cpp
+    InferenceGateRuleTest.cpp
+    InferenceGateDistributionTest.cpp
+)
 target_include_directories(BackgroundRemovalUnitTest PRIVATE "${PLUGIN_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
 target_use_plugin_options(BackgroundRemovalUnitTest)
 target_compile_features(BackgroundRemovalUnitTest PRIVATE cxx_std_20)
@@ -27,6 +34,15 @@ add_spec_tests(
     SP-01003.2
     SP-01003.3
     SP-01003.4
+    SP-01026.1
+    SP-01026.2
+    SP-01026.3
+    SP-01026.4
+    SP-01026.5
+    SP-01026.6
+    SP-01026.7
+    SP-01026.8
+    SP-01026.9
 )
 
 # MARK: On the GPU through libobs
@@ -120,6 +136,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         FilterOutputObsTest.cpp
         FrameOnceObsTest.cpp
         FrameOnceBenchObsTest.cpp
+        InferenceGateObsTest.cpp
         MPLSOpsEffectBenchObsTest.cpp
         InferenceObsTest.cpp
         PerformanceObsTest.cpp
@@ -176,6 +193,14 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01024.1
         SP-01024.2
         SP-01024.3
+        SP-01025.1
+        SP-01025.2
+        SP-01025.3
+        SP-01025.4
+        SP-01025.5
+        SP-01025.6
+        SP-01025.7
+        SP-01025.8
     )
     add_spec_tests(BackgroundRemovalObsTest ${OBS_SPEC_CASES})
     set_tests_properties(${OBS_SPEC_CASES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)

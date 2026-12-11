@@ -31,6 +31,7 @@
 - [SP-00020: Exception handling](SP-00020_exception-handling.md)
 - [SP-00021: Strings are fixed at compile time](SP-00021_strings-fixed-at-compile-time.md)
 - [SP-00022: Inference gate](SP-00022_inference-gate.md)
+- [SP-00023: The inference gate in the MediaPipe pipeline](SP-00023_inference-gate-in-the-mediapipe-pipeline.md)
 
 ## Plugin unit test cases
 
@@ -51,6 +52,8 @@
 - [SP-01022: Background image pipeline](SP-01022_bgrm-background-image-pipeline.feature)
 - [SP-01023: Compiled-in locale strings](SP-01023_pl-locale.feature)
 - [SP-01024: Once per video frame](SP-01024_bgrm-once-per-video-frame.feature)
+- [SP-01025: Inference gate](SP-01025_bgrm-inference-gate.feature)
+- [SP-01026: Inference gate rule](SP-01026_bgrm-inference-gate-rule.feature)
 
 ## Plugin user scenario cases
 

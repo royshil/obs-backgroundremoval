@@ -59,24 +59,18 @@ The app and the commands:
 - `MPLSApplet`, an SDL3 app, evaluates the network on the frames of a camera and draws them with the
   compositor, the background removed or blurred, as the plugin draws its output. Each frame is shrunk to the input of
   the network as the plugin draws its target into it, with one bilinear sample at the centre of each input pixel over
-  the whole frame, rounded to 8 bits as the plugin's input render target stores it. An experimental `InferenceGate`,
-  the gate of [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md), decides from each frame whether the next
-  one runs the network.
+  the whole frame, rounded to 8 bits as the plugin's input render target stores it. `InferenceGate`, the gate of
+  [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md) that the plugin uses, decides from each frame whether
+  the next one runs the network.
 - `MPLSOpenGLCheck` and `MPLSD3D11Check` evaluate the network on an image, compare the probability with a reference,
   and report the GPU time of each evaluation. The image is an 8-bit binary PPM of the size of the model input, which
   the network is given as it is, as the plugin gives it a target of that size.
 - `InferenceGateCheck` runs the inference gate over a recording of model inputs and reports what it decided frame by
   frame. It runs no network and needs no GPU.
-- `InferenceGateRuleCheck` checks that the gate reproduces the test vectors of section 16.2 of SP-00022, and on
-  synthetic model inputs that it keeps its rule in the closed loop: that no frame keeps the mask after one that
-  exceeded the tolerance, that a motion runs the network on every frame until it stops and a drift on one frame at a
-  time, that a floor follows a change of the noise after its window at any frame rate, and that identical frames add
-  nothing to the floors.
-- `InferenceGateDistributionCheck` runs the rule of SP-00022 and its recommended mutations on inputs drawn from the
-  distributions of its section 16.3, prints the inferences per second of each, and checks that the gate decides as the
-  rule does on every frame of those inputs.
 
-`MPLSOpenGLCheck` is built on macOS and Linux, `MPLSD3D11Check` on Windows, and the commands of the gate and the app on
+The gate itself is tested with the plugin, by SP-01026 against SP-00022 and by SP-01025 in the pipeline.
+
+`MPLSOpenGLCheck` is built on macOS and Linux, `MPLSD3D11Check` on Windows, and `InferenceGateCheck` and the app on
 all three.
 
 ## Building
@@ -162,7 +156,7 @@ The network runs on the next frame when a block of the current frame differs fro
 than $T$ times the noise floor of the block. A frame on which the network ran is judged by its difference from the
 frame before it. The floor is the smallest difference between consecutive frames over the last $W$ seconds.
 [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md) states the method, with its model and properties, and
-the profile below its application in this app. `InferenceGate.hpp` documents the code. `--tolerance` sets $T$, from 1
+the profile below its application in this app. `InferenceGate.hpp` of the plugin documents the code. `--tolerance` sets $T$, from 1
 to 8, and `--window` sets $W$, from 0.5 s to 10 s in steps of 0.1 s; SP-00022 advises against letting a user set
 $W$, which the app allows for the study.
 
@@ -175,7 +169,9 @@ parameters, the decision, and the difference, the deviation from s and the floor
 ## Profile of SP-00022
 
 The app uses the gate of [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md) in the closed loop that the
-background removal filter of OBS Studio would run it in. This is its profile (section 11 of SP-00022).
+background removal filter of OBS Studio runs it in. This is the profile of the app (section 11 of SP-00022); the
+filter's own profile is [SP-00023](../../../../docs/specs/SP-00023_inference-gate-in-the-mediapipe-pipeline.md), which
+takes $T$ from the load budget and fixes $W$ at 2 s.
 
 1. **Image.** The model input of the filter, 256 x 144 pixels of 8-bit BGRA as the plugin stores it, after the frame
    is shrunk as the plugin shrinks its target. $Y = 0.2126 R + 0.7152 G + 0.0722 B$ of the stored values, the Rec. 709
