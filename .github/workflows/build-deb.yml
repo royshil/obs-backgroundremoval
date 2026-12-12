@@ -100,10 +100,17 @@ jobs:
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      # The checks of build-deb.yml report what they find, in the log and in the job summary, and do not fail. The
+      # workflows that test on each distribution fail on them.
       - name: Check the binary (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/bin/check-binary" build/obs-backgroundremoval.so'
+        run: |
+          {
+            printf '### Binary\n\n```\n'
+            "${GITHUB_WORKSPACE:?}/bin/check-binary" build/obs-backgroundremoval.so || true
+            printf '```\n\n'
+          } | tee -a "${GITHUB_STEP_SUMMARY:?}"
 
       - name: Package (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
@@ -123,11 +130,11 @@ jobs:
           mkdir "$workdir/debian"
           touch "$workdir/debian/control"
           written="$(dpkg-deb -f "build/${DEB_ARTIFACT_NAME:?}" Depends)"
-          found="$(cd "$workdir" && dpkg-shlibdeps -O "$binary")"
+          found="$(cd "$workdir" && dpkg-shlibdeps -O "$binary")" || found='(dpkg-shlibdeps failed)'
           found="${found#shlibs:Depends=}"
           # A | in a table cell of the summary is written \|.
           {
-            printf '| | Depends |\n| --- | --- |\n'
+            printf '### Dependencies\n\n| | Depends |\n| --- | --- |\n'
             printf '| Written | %s |\n' "${written//|/\\|}"
             printf '| dpkg-shlibdeps | %s |\n' "${found//|/\\|}"
           } | tee -a "${GITHUB_STEP_SUMMARY:?}"
@@ -186,18 +193,34 @@ jobs:
           merge-multiple: true
           skip-decompress: true
 
+      # Like the checks of the package-deb job, the install reports what it finds and does not fail.
       - name: Install the DEB package
-        shell: /bin/sh -eu {0}
+        id: install
+        shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         env:
           DEB_ARTIFACT_NAME: ${{ needs.package-deb.outputs.DEB_ARTIFACT_NAME }}
+          RELEASE: ${{ matrix.name }}
         run: |
           useradd -m -U runner
           apt-get update
-          apt-get -y --no-install-recommends install obs-studio xauth xvfb "/tmp/deb/${DEB_ARTIFACT_NAME:?}"
+          apt-get -y --no-install-recommends install obs-studio xauth xvfb
+          if apt-get -y --no-install-recommends install "/tmp/deb/${DEB_ARTIFACT_NAME:?}" 2>&1 | tee /tmp/apt.log; then
+            printf 'installed=true\n' >>"${GITHUB_OUTPUT:?}"
+          else
+            printf 'installed=false\n' >>"${GITHUB_OUTPUT:?}"
+            {
+              printf '### %s\n\napt did not install the package.\n\n```\n' "${RELEASE:?}"
+              tail -n 20 /tmp/apt.log
+              printf '```\n'
+            } | tee -a "${GITHUB_STEP_SUMMARY:?}"
+          fi
 
       - name: Check that OBS Studio loads the plugin
+        if: steps.install.outputs.installed == 'true'
         shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         working-directory: /home/runner
+        env:
+          RELEASE: ${{ matrix.name }}
         run: |
           # A profile, without the first-run wizard. OBS Studio 31 and later read user.ini, and OBS Studio 30 reads
           # global.ini.
@@ -214,8 +237,16 @@ jobs:
 
           logs=("$config"/logs/*.txt)
           if [[ ${#logs[@]} -eq 0 ]]; then
-            echo 'OBS Studio wrote no log.' >&2
-            exit 1
+            result='OBS Studio wrote no log.'
+          elif grep -q '\[obs-backgroundremoval\] plugin loaded successfully' "${logs[@]}"; then
+            result='OBS Studio loaded the plugin.'
+          else
+            result='OBS Studio did not load the plugin.'
           fi
-          grep -h -e obs-backgroundremoval -e "Qt_6" "${logs[@]}" || true
-          grep -q '\[obs-backgroundremoval\] plugin loaded successfully' "${logs[@]}"
+          {
+            printf '### %s\n\n%s\n\n```\n' "${RELEASE:?}" "$result"
+            if [[ ${#logs[@]} -gt 0 ]]; then
+              grep -h -e obs-backgroundremoval -e "Qt_6" "${logs[@]}" || true
+            fi
+            printf '```\n'
+          } | tee -a "${GITHUB_STEP_SUMMARY:?}"
