@@ -110,6 +110,28 @@ jobs:
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --target package
 
+      - name: Show the dependencies (DEB)
+        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        working-directory: /home/runner
+        env:
+          DEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
+        run: |
+          # The dependencies that CMakeLists.txt writes out, next to those that dpkg-shlibdeps finds for the plugin, for
+          # whoever changes the list. dpkg-shlibdeps reads debian/control from its working directory.
+          binary="$PWD/build/obs-backgroundremoval.so"
+          workdir="$(mktemp -d)"
+          mkdir "$workdir/debian"
+          touch "$workdir/debian/control"
+          written="$(dpkg-deb -f "build/${DEB_ARTIFACT_NAME:?}" Depends)"
+          found="$(cd "$workdir" && dpkg-shlibdeps -O "$binary")"
+          found="${found#shlibs:Depends=}"
+          # A | in a table cell of the summary is written \|.
+          {
+            printf '| | Depends |\n| --- | --- |\n'
+            printf '| Written | %s |\n' "${written//|/\\|}"
+            printf '| dpkg-shlibdeps | %s |\n' "${found//|/\\|}"
+          } | tee -a "${GITHUB_STEP_SUMMARY:?}"
+
       - name: Attest deb and ddeb artifacts (DEB)
         if: inputs.attest-artifacts
         uses: actions/attest@v4.2.2

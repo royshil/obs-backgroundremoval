@@ -308,7 +308,7 @@ set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
 # Ubuntu 24.04 and later and on Debian Stable. The lower bounds are the versions in Ubuntu 24.04, the oldest release
 # supported, on which the package is built: OBS Studio 30.0.2 and Qt 6.4. Ubuntu 24.04 names the Qt GUI and Widgets
 # packages with t64, and later releases without it. The C and C++ runtimes of every supported release are at least as
-# new as those of Ubuntu 24.04.
+# new as those of Ubuntu 24.04. build-deb.yml shows what dpkg-shlibdeps finds next to the list.
 set(PLUGIN_DEBIAN_DEPENDS
     "libobs0t64 (>= 30.0.2)"
     "libqt6core6t64 (>= 6.4.0)"
@@ -316,7 +316,7 @@ set(PLUGIN_DEBIAN_DEPENDS
     "libqt6widgets6t64 (>= 6.4.0) | libqt6widgets6 (>= 6.4.0)"
 )
 if(ENABLE_UPDATE_CHECKER)
-    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64")
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.16.2)")
 endif()
 if(ENABLE_UBSAN)
     list(APPEND PLUGIN_DEBIAN_DEPENDS "libubsan1")
