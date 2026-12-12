@@ -304,9 +304,24 @@ set(CPACK_DEBIAN_PACKAGE_SECTION video)
 # revision of the RPM is too.
 set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
-# packaging/debian/CPackProjectConfig.cmake computes the dependencies of the DEB package.
-set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/debian/CPackProjectConfig.cmake")
-set(CPACK_PLUGIN_BINARY "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_PROJECT_NAME}.so")
+# The dependencies of the DEB package, written out rather than found by dpkg-shlibdeps, so that one package installs on
+# Ubuntu 24.04 and later and on Debian Stable. The lower bounds are the versions in Ubuntu 24.04, the oldest release
+# supported, on which the package is built: OBS Studio 30.0.2 and Qt 6.4. Ubuntu 24.04 names the Qt GUI and Widgets
+# packages with t64, and later releases without it. The C and C++ runtimes of every supported release are at least as
+# new as those of Ubuntu 24.04.
+set(PLUGIN_DEBIAN_DEPENDS
+    "libobs0t64 (>= 30.0.2)"
+    "libqt6core6t64 (>= 6.4.0)"
+    "libqt6gui6t64 (>= 6.4.0) | libqt6gui6 (>= 6.4.0)"
+    "libqt6widgets6t64 (>= 6.4.0) | libqt6widgets6 (>= 6.4.0)"
+)
+if(ENABLE_UPDATE_CHECKER)
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64")
+endif()
+if(ENABLE_UBSAN)
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libubsan1")
+endif()
+list(JOIN PLUGIN_DEBIAN_DEPENDS ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
 if(UNIX AND NOT APPLE AND NOT CPACK_GENERATOR STREQUAL "RPM")
     # Debian requires changelog.Debian.gz, compressed with gzip -9n.
