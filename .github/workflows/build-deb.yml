@@ -159,11 +159,11 @@ jobs:
       matrix:
         include:
           - name: Ubuntu 24.04
-            container: ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+            container: ubuntu:noble
           - name: Ubuntu 26.04
-            container: ubuntu:resolute-20261123@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+            container: ubuntu:resolute
           - name: Debian Stable
-            container: debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+            container: debian:trixie
 
     name: Install (${{ matrix.name }})
 
