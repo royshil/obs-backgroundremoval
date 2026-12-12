@@ -84,14 +84,19 @@ jobs:
             $artifacts.WINDOWS_X64_PDB_ARTIFACT = $null
             $artifacts.MACOS_DSYM_ARTIFACT = $null
             $artifacts.MACOS_PKG_ARTIFACT = $null
-            $artifacts.DEB_AMD64_ARTIFACT = $null
-            $artifacts.DDEB_AMD64_ARTIFACT = $null
-            $artifacts.DEB_ARM64_ARTIFACT = $null
-            $artifacts.DDEB_ARM64_ARTIFACT = $null
             $artifacts.FEDORA_45_X86_64_RPM_ARTIFACT = $null
             $artifacts.FEDORA_45_X86_64_DEBUGINFO_RPM_ARTIFACT = $null
             $artifacts.FEDORA_45_AARCH64_RPM_ARTIFACT = $null
             $artifacts.FEDORA_45_AARCH64_DEBUGINFO_RPM_ARTIFACT = $null
+          }
+
+          # build-deb.yml leaves the names of the DEB packages to CPack.
+          $debs = @(Get-ChildItem -Path $env:ARTIFACTS_DIR -File | Where-Object Extension -In '.deb', '.ddeb')
+          if ($debs.Count -ne 4) {
+            throw "Expected a deb and a ddeb for amd64 and for arm64, and found $($debs.Name -join ', ')."
+          }
+          foreach ($deb in $debs) {
+            $assetsWithTitles[$deb.Name] = $null
           }
 
           $assets = $assetsWithTitles.GetEnumerator() | ForEach-Object {

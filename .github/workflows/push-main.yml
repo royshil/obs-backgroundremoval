@@ -25,14 +25,6 @@ on:
         value: ${{ jobs.build-macos.outputs.dsym-artifact }}
       MACOS_PKG_ARTIFACT:
         value: ${{ jobs.build-macos.outputs.pkg-artifact }}
-      DEB_AMD64_ARTIFACT:
-        value: ${{ jobs.build-deb-amd64.outputs.deb-artifact }}
-      DDEB_AMD64_ARTIFACT:
-        value: ${{ jobs.build-deb-amd64.outputs.ddeb-artifact }}
-      DEB_ARM64_ARTIFACT:
-        value: ${{ jobs.build-deb-arm64.outputs.deb-artifact }}
-      DDEB_ARM64_ARTIFACT:
-        value: ${{ jobs.build-deb-arm64.outputs.ddeb-artifact }}
       FEDORA_45_X86_64_RPM_ARTIFACT:
         value: ${{ jobs.build-fedora-x86_64.outputs.fedora45-rpm-artifact }}
       FEDORA_45_X86_64_DEBUGINFO_RPM_ARTIFACT:
