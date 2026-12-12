@@ -38,25 +38,20 @@ on:
         description: Debug symbols.
         value: ${{ jobs.deb.outputs.DDEB_ARTIFACT_NAME }}
 
-env:
-  DEBIAN_FRONTEND: noninteractive
-
 jobs:
-  # The one DEB package of a release. It is built on Ubuntu 24.04, the oldest release that it supports, as a program
-  # built on a release runs on later releases but not on earlier ones.
   deb:
-    runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 180
+    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     container: ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
-
     environment: ${{ inputs.release-build && 'release-linux' || null }}
+    timeout-minutes: 60
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      PACKAGE_VERSION_SUFFIX: ${{ inputs.PACKAGE_VERSION_SUFFIX }}
 
     outputs:
       DEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
       DDEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
-
-    env:
-      PACKAGE_VERSION_SUFFIX: ${{ inputs.PACKAGE_VERSION_SUFFIX }}
 
     steps:
       - name: Prepare runner image (DEB)
@@ -74,10 +69,7 @@ jobs:
             git \
             libcurl4-openssl-dev \
             libobs-dev \
-            obs-studio \
-            qt6-base-dev \
-            xauth \
-            xvfb
+            qt6-base-dev
 
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -107,7 +99,7 @@ jobs:
         run: |
           cmake -S "${GITHUB_WORKSPACE:?}" -B build \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
-            "-DBUILD_TESTING=ON" \
+            "-DBUILD_TESTING=OFF" \
             "-DENABLE_UBSAN=${ENABLE_UBSAN:?}" \
             "-DENABLE_UPDATE_CHECKER=ON" \
             "-DCMAKE_INSTALL_PREFIX=/usr" \
@@ -124,11 +116,6 @@ jobs:
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         run: '"${GITHUB_WORKSPACE:?}/bin/check-binary" build/obs-backgroundremoval.so'
-
-      - name: Test (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
 
       - name: Package (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
@@ -163,6 +150,9 @@ jobs:
     runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     container: ${{ matrix.container }}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
 
     strategy:
       fail-fast: false

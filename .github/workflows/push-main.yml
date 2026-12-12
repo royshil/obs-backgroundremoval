@@ -96,6 +96,22 @@ jobs:
       prod: true
       release-build: ${{ inputs.release-build || false }}
 
+  build-debian-amd64:
+    uses: ./.github/workflows/build-debian.yml
+    permissions:
+      contents: read
+    with:
+      arm64: false
+      prod: true
+
+  build-debian-arm64:
+    uses: ./.github/workflows/build-debian.yml
+    permissions:
+      contents: read
+    with:
+      arm64: true
+      prod: true
+
   build-ubuntu-amd64:
     uses: ./.github/workflows/build-ubuntu.yml
     permissions:

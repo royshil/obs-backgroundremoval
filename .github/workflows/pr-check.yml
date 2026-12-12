@@ -54,6 +54,22 @@ jobs:
       prod: false
       release-build: false
 
+  build-debian-amd64:
+    uses: ./.github/workflows/build-debian.yml
+    permissions:
+      contents: read
+    with:
+      arm64: false
+      prod: false
+
+  build-debian-arm64:
+    uses: ./.github/workflows/build-debian.yml
+    permissions:
+      contents: read
+    with:
+      arm64: true
+      prod: false
+
   build-ubuntu-amd64:
     uses: ./.github/workflows/build-ubuntu.yml
     permissions:
@@ -111,6 +127,8 @@ jobs:
       - build-arch
       - build-deb-amd64
       - build-deb-arm64
+      - build-debian-amd64
+      - build-debian-arm64
       - build-macos
       - build-ubuntu-amd64
       - build-ubuntu-arm64
