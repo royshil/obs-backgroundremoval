@@ -1,4 +1,4 @@
-@CMAKE_PROJECT_NAME@ (@CPACK_PACKAGE_VERSION@) unstable; urgency=medium
+@CMAKE_PROJECT_NAME@ (@CPACK_PACKAGE_VERSION@-@CPACK_DEBIAN_PACKAGE_RELEASE@) unstable; urgency=medium
 
   * New upstream release @PLUGIN_VERSION@.
 

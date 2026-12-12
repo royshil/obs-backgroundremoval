@@ -7,7 +7,6 @@ cmake_minimum_required(VERSION 3.28...3.30)
 option(BUILD_TESTING "Whether to build testing" OFF)
 option(ENABLE_UBSAN "Whether to use UBSan" OFF)
 option(ENABLE_UPDATE_CHECKER "Enable update checker" OFF)
-set(PACKAGE_VERSION_SUFFIX "" CACHE STRING "Version suffix for plugin package")
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
 
@@ -283,7 +282,7 @@ endif()
 set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
 # A pre-release follows a tilde, so that Debian orders 2.0.0~beta.0 before 2.0.0.
 string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
-set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}${PACKAGE_VERSION_SUFFIX}")
+set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal and low-light enhancement for OBS Studio")
 # Debian wants the lines of a description to fit in 80 columns.
@@ -301,6 +300,9 @@ set(CPACK_VERBATIM_VARIABLES TRUE)
 
 set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
 set(CPACK_DEBIAN_PACKAGE_SECTION video)
+# The Debian revision. The package is rebuilt only for a new version of the plugin, so the revision stays 1, which the
+# revision of the RPM is too.
+set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
 # packaging/debian/CPackProjectConfig.cmake computes the dependencies of the DEB package.
 set(CPACK_PROJECT_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/packaging/debian/CPackProjectConfig.cmake")
@@ -341,7 +343,7 @@ elseif(WIN32)
     set(CPACK_WIX_BUILD_EXTRA_FLAGS -acceptEula wix7)
     set(CPACK_PACKAGE_NAME "${PLUGIN_DISPLAY_NAME}")
     set(CPACK_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
-    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}${PACKAGE_VERSION_SUFFIX}-windows-x64")
+    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}-windows-x64")
     # An MSI version has only three numbers, so every pre-release of a version is that version. The same version may
     # replace itself, so a later pre-release, or the release, still upgrades an earlier pre-release.
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")

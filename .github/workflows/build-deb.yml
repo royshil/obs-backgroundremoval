@@ -25,11 +25,6 @@ on:
         description: Builds a release.
         required: true
         type: boolean
-      PACKAGE_VERSION_SUFFIX:
-        description: Version suffix for the package.
-        required: false
-        type: string
-        default: '-1'
     outputs:
       deb-artifact:
         description: Binary package.
@@ -47,7 +42,6 @@ jobs:
 
     env:
       DEBIAN_FRONTEND: noninteractive
-      PACKAGE_VERSION_SUFFIX: ${{ inputs.PACKAGE_VERSION_SUFFIX }}
 
     outputs:
       DEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
@@ -83,9 +77,9 @@ jobs:
           ARCH: ${{ inputs.arm64 && 'arm64' || 'amd64' }}
         run: |
           PLUGIN_VERSION="$(cat VERSION)"
-          # The version of the package, such as 2.0.0~beta.1-1, with the ~ and + that GitHub does not keep in
-          # release assets changed to dots.
-          PACKAGE_FILE_VERSION="${PLUGIN_VERSION/-/.}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
+          # The version of the package, such as 2.0.0~beta.1-1, with the ~ that GitHub does not keep in release assets
+          # changed to a dot.
+          PACKAGE_FILE_VERSION="${PLUGIN_VERSION/-/.}-1"
           DEB_ARTIFACT_NAME="obs-backgroundremoval_${PACKAGE_FILE_VERSION:?}_${ARCH:?}.deb"
           printf 'DEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
           printf 'DDEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME%.deb}-dbgsym.ddeb" | tee -a "${GITHUB_OUTPUT:?}"
@@ -104,8 +98,7 @@ jobs:
             "-DENABLE_UPDATE_CHECKER=ON" \
             "-DCMAKE_INSTALL_PREFIX=/usr" \
             "-DCPACK_GENERATOR=DEB" \
-            "-DCPACK_DEBIAN_FILE_NAME=${DEB_ARTIFACT_NAME:?}" \
-            "-DPACKAGE_VERSION_SUFFIX=${PACKAGE_VERSION_SUFFIX:?}"
+            "-DCPACK_DEBIAN_FILE_NAME=${DEB_ARTIFACT_NAME:?}"
 
       - name: Build (DEB)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
