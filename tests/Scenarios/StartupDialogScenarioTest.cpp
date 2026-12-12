@@ -115,8 +115,12 @@ class ObsConfig final
                  std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
     {
         const fs::path obs = obsDirectory();
-        writeFile(obs / "user.ini", "[General]\nFirstRun=true\nLanguage=en-US\nConfirmOnExit=false\n\n"
-                                    "[Basic]\nProfile=Scenario\nProfileDir=Scenario\n");
+        // OBS Studio 31 and later read user.ini, and OBS Studio 30 reads global.ini.
+        for (const char *const file : {"user.ini", "global.ini"})
+        {
+            writeFile(obs / file, "[General]\nFirstRun=true\nLanguage=en-US\nConfirmOnExit=false\n\n"
+                                  "[Basic]\nProfile=Scenario\nProfileDir=Scenario\n");
+        }
         writeFile(obs / "basic/profiles/Scenario/basic.ini",
                   "[General]\nName=Scenario\n\n[Video]\nBaseCX=1280\nBaseCY=720\nOutputCX=1280\nOutputCY=720\n"
                   "FPSType=0\nFPSCommon=30\n");

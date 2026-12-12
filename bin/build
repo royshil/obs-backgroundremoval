@@ -19,7 +19,7 @@ ubuntu_resolute() {
     . "${PLUGIN_BUILD_DIR:-${PWD:?}}/build/cmake_export.sh"
 
     printf 'Run the following command to install the plugin:\n'
-    printf '  sudo dpkg -i %s\n' "$ROOT_DIR/release/${PLUGIN_NAME}_*.deb"
+    printf '  sudo dpkg -i %s\n' "${PLUGIN_BUILD_DIR:-${PWD:?}}/build/${PLUGIN_NAME}_*.deb"
 }
 
 arch() {

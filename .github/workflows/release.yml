@@ -80,20 +80,23 @@ jobs:
           $artifacts = ConvertFrom-Json -InputObject $env:ARTIFACTS
 
           $assetsWithTitles = @{
-            $artifacts.WINDOWS_X64_ZIP_ARTIFACT = $null
-            $artifacts.WINDOWS_X64_PORTABLE_ZIP_ARTIFACT = $null
             $artifacts.WINDOWS_X64_MSI_ARTIFACT = $null
             $artifacts.WINDOWS_X64_PDB_ARTIFACT = $null
             $artifacts.MACOS_DSYM_ARTIFACT = $null
             $artifacts.MACOS_PKG_ARTIFACT = $null
-            $artifacts.DEBIAN_FORKY_AMD64_DEB_ARTIFACT = $null
-            $artifacts.DEBIAN_FORKY_AMD64_DDEB_ARTIFACT = $null
-            $artifacts.DEBIAN_FORKY_ARM64_DEB_ARTIFACT = $null
-            $artifacts.DEBIAN_FORKY_ARM64_DDEB_ARTIFACT = $null
-            $artifacts.UBUNTU_RESOLUTE_AMD64_DEB_ARTIFACT = $null
-            $artifacts.UBUNTU_RESOLUTE_AMD64_DDEB_ARTIFACT = $null
-            $artifacts.UBUNTU_RESOLUTE_ARM64_DEB_ARTIFACT = $null
-            $artifacts.UBUNTU_RESOLUTE_ARM64_DDEB_ARTIFACT = $null
+            $artifacts.FEDORA_45_X86_64_RPM_ARTIFACT = $null
+            $artifacts.FEDORA_45_X86_64_DEBUGINFO_RPM_ARTIFACT = $null
+            $artifacts.FEDORA_45_AARCH64_RPM_ARTIFACT = $null
+            $artifacts.FEDORA_45_AARCH64_DEBUGINFO_RPM_ARTIFACT = $null
+          }
+
+          # build-deb.yml leaves the names of the DEB packages to CPack.
+          $debs = @(Get-ChildItem -Path $env:ARTIFACTS_DIR -File | Where-Object Extension -In '.deb', '.ddeb')
+          if ($debs.Count -ne 4) {
+            throw "Expected a deb and a ddeb for amd64 and for arm64, and found $($debs.Name -join ', ')."
+          }
+          foreach ($deb in $debs) {
+            $assetsWithTitles[$deb.Name] = $null
           }
 
           $assets = $assetsWithTitles.GetEnumerator() | ForEach-Object {

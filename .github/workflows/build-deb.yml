@@ -1,0 +1,250 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Build (DEB)
+
+on:
+  workflow_call:
+    inputs:
+      attest-artifacts:
+        description: Attests artifacts.
+        required: true
+        type: boolean
+      arm64:
+        description: Builds for arm64.
+        required: true
+        type: boolean
+      release-build:
+        description: Builds a release.
+        required: true
+        type: boolean
+
+# The checks of this workflow report what they find, in the log and in the job summary, and do not fail. The workflows
+# that test on each distribution fail on them. The steps that write the job summary run as root, as runner may not
+# write it.
+
+jobs:
+  # Builds the DEB package on Ubuntu 24.04, the oldest release that it supports.
+  package-deb:
+    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    container: ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    environment: ${{ inputs.release-build && 'release-linux' || null }}
+    timeout-minutes: 60
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
+    steps:
+      - name: Prepare runner user (DEB)
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: useradd -m -U runner
+
+      - name: Install dependencies (DEB)
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: |
+          apt-get update && apt-get -y --no-install-recommends install \
+            build-essential \
+            ca-certificates \
+            cmake \
+            file \
+            git \
+            libcurl4-openssl-dev \
+            libobs-dev \
+            qt6-base-dev
+
+      - name: Checkout without submodules
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Configure (DEB)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: |
+          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+            "-DBUILD_TESTING=OFF" \
+            "-DENABLE_UBSAN=OFF" \
+            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DCMAKE_INSTALL_PREFIX=/usr" \
+            "-DCPACK_GENERATOR=DEB"
+
+      - name: Build (DEB)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: cmake --build build --config RelWithDebInfo --parallel
+
+      - name: Check the binary (DEB)
+        shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        working-directory: /home/runner
+        run: |
+          {
+            printf '### Binary\n\n```\n'
+            "${GITHUB_WORKSPACE:?}/bin/check-binary" build/obs-backgroundremoval.so || true
+            printf '```\n\n'
+          } | tee -a "${GITHUB_STEP_SUMMARY:?}"
+
+      - name: Package (DEB)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: cmake --build build --config RelWithDebInfo --target package
+
+      - name: Show the dependencies (DEB)
+        shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        working-directory: /home/runner
+        run: |
+          # The dependencies that CMakeLists.txt writes out, next to those that dpkg-shlibdeps finds for the plugin, for
+          # whoever changes the list. dpkg-shlibdeps reads debian/control from its working directory.
+          binary="$PWD/build/obs-backgroundremoval.so"
+          workdir="$(mktemp -d)"
+          mkdir "$workdir/debian"
+          touch "$workdir/debian/control"
+          debs=(build/*.deb)
+          written="$(dpkg-deb -f "${debs[0]:?}" Depends)"
+          found="$(cd "$workdir" && dpkg-shlibdeps -O "$binary")" || found='(dpkg-shlibdeps failed)'
+          found="${found#shlibs:Depends=}"
+          # A | in a table cell of the summary is written \|.
+          {
+            printf '### Dependencies\n\n| | Depends |\n| --- | --- |\n'
+            printf '| Written | %s |\n' "${written//|/\\|}"
+            printf '| dpkg-shlibdeps | %s |\n' "${found//|/\\|}"
+          } | tee -a "${GITHUB_STEP_SUMMARY:?}"
+
+      - name: Attest deb and ddeb artifacts (DEB)
+        if: inputs.attest-artifacts
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: |
+            /home/runner/build/*.deb
+            /home/runner/build/*.ddeb
+
+      - name: Upload deb artifact (DEB)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: /home/runner/build/*.deb
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload ddeb artifact (DEB)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: /home/runner/build/*.ddeb
+          archive: false
+          if-no-files-found: error
+
+  # Installs the DEB package with apt on each release that it supports, and checks that OBS Studio loads the plugin.
+  install-deb:
+    needs: package-deb
+    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+    container: ${{ matrix.container }}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04
+            container: ubuntu:noble
+          - name: Ubuntu 26.04
+            container: ubuntu:resolute
+          - name: Debian Stable
+            container: debian:trixie
+
+    name: Install (${{ matrix.name }})
+
+    steps:
+      - name: Prepare runner user
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: useradd -m -U runner
+
+      - name: Install dependencies
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: |
+          apt-get update && apt-get -y --no-install-recommends install \
+            obs-studio \
+            xauth \
+            xvfb
+
+      - name: Download deb artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          path: /tmp/deb
+          pattern: obs-backgroundremoval_*_${{ inputs.arm64 && 'arm64' || 'amd64' }}.deb
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Install the DEB package
+        id: install
+        shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        working-directory: /root
+        env:
+          RELEASE: ${{ matrix.name }}
+        run: |
+          debs=(/tmp/deb/*.deb)
+          if [[ ${#debs[@]} -ne 1 ]]; then
+            printf 'Expected one DEB package, and found %s.\n' "${#debs[@]}" >&2
+            exit 1
+          fi
+          if apt-get -y --no-install-recommends install "${debs[0]}" 2>&1 | tee /tmp/apt.log; then
+            printf 'installed=true\n' >>"${GITHUB_OUTPUT:?}"
+          else
+            printf 'installed=false\n' >>"${GITHUB_OUTPUT:?}"
+            {
+              printf '### %s\n\napt did not install the package.\n\n```\n' "${RELEASE:?}"
+              tail -n 20 /tmp/apt.log
+              printf '```\n'
+            } | tee -a "${GITHUB_STEP_SUMMARY:?}"
+          fi
+
+      - name: Check that OBS Studio loads the plugin
+        if: steps.install.outputs.installed == 'true'
+        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        working-directory: /home/runner
+        env:
+          RELEASE: ${{ matrix.name }}
+        run: |
+          # A profile, without the first-run wizard. OBS Studio 31 and later read user.ini, and OBS Studio 30 reads
+          # global.ini.
+          export HOME=/home/runner
+          config="$HOME/.config/obs-studio"
+          mkdir -p "$config/basic/profiles/Check"
+          for file in user.ini global.ini; do
+            printf '[General]\nFirstRun=true\nConfirmOnExit=false\n\n[Basic]\nProfile=Check\nProfileDir=Check\n' \
+              >"$config/$file"
+          done
+          printf '[General]\nName=Check\n' >"$config/basic/profiles/Check/basic.ini"
+
+          timeout -s INT 30 xvfb-run -a obs >/dev/null 2>&1 || true
+
+          logs=("$config"/logs/*.txt)
+          if [[ ${#logs[@]} -eq 0 ]]; then
+            result='OBS Studio wrote no log.'
+          elif grep -q '\[obs-backgroundremoval\] plugin loaded successfully' "${logs[@]}"; then
+            result='OBS Studio loaded the plugin.'
+          else
+            result='OBS Studio did not load the plugin.'
+          fi
+          {
+            printf '### %s\n\n%s\n\n```\n' "${RELEASE:?}" "$result"
+            if [[ ${#logs[@]} -gt 0 ]]; then
+              grep -h -e obs-backgroundremoval -e "Qt_6" "${logs[@]}" || true
+            fi
+            printf '```\n'
+          } | tee obs-report.md
+
+      - name: Write the job summary
+        if: steps.install.outputs.installed == 'true'
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: cat /home/runner/obs-report.md >>"${GITHUB_STEP_SUMMARY:?}"

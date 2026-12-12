@@ -22,7 +22,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    container: archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
+    container: archlinux:base-devel-20261206.0.635019@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062
 
     environment: ${{ inputs.release-build && 'release-linux' || null }}
 
@@ -67,6 +67,11 @@ jobs:
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --parallel
+
+      - name: Check the binary (Arch)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/bin/check-binary" build/obs-backgroundremoval.so'
 
       - name: Run unit tests (Arch)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}

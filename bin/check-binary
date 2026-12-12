@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Checks the Linux plugin binaries before they are packaged for a release, and fails when one of them would be refused
+# or would lose a protection on some distribution:
+#
+# - an executable stack, which glibc 2.41 and later refuse to give a library that dlopen loads,
+# - lazy binding, which leaves part of the GOT writable.
+#
+#   bin/check-binary <file>...
+
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+    printf 'Usage: %s <file>...\n' "$0" >&2
+    exit 2
+fi
+
+command -v readelf >/dev/null || {
+    printf 'ERROR: readelf was not found.\n' >&2
+    exit 1
+}
+
+status=0
+
+fail() {
+    printf 'FAIL  %s: %s\n' "$1" "$2"
+    failed=1
+    status=1
+}
+
+for file in "$@"; do
+    failed=0
+    if ! readelf -hW "$file" >/dev/null 2>&1; then
+        fail "$file" 'not an ELF file'
+        continue
+    fi
+
+    # Without PT_GNU_STACK, the loader gives the library an executable stack.
+    stack="$(readelf -lW "$file" | awk '$1 == "GNU_STACK" { print $(NF - 1) }')"
+    if [[ -z "$stack" ]]; then
+        fail "$file" 'no PT_GNU_STACK, so the stack is executable'
+    elif [[ "$stack" == *E* ]]; then
+        fail "$file" "PT_GNU_STACK is $stack, so the stack is executable"
+    fi
+
+    if ! readelf -dW "$file" | grep -qE '\(BIND_NOW\)|\(FLAGS(_1)?\).*\bNOW\b'; then
+        fail "$file" 'no BIND_NOW'
+    fi
+    if ! readelf -lW "$file" | grep -q 'GNU_RELRO'; then
+        fail "$file" 'no PT_GNU_RELRO'
+    fi
+
+    if [[ "$failed" -eq 0 ]]; then
+        printf 'OK    %s\n' "$file"
+    fi
+done
+
+exit "$status"

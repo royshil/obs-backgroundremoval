@@ -9,10 +9,6 @@ name: Build (Ubuntu)
 on:
   workflow_call:
     inputs:
-      attest-artifacts:
-        description: Attests artifacts.
-        required: true
-        type: boolean
       arm64:
         description: Builds for arm64.
         required: true
@@ -21,22 +17,6 @@ on:
         description: Builds with the defaults of a production build.
         required: true
         type: boolean
-      release-build:
-        description: Builds a release.
-        required: true
-        type: boolean
-      PACKAGE_VERSION_SUFFIX_RESOLUTE:
-        description: Version suffix for resolute.
-        required: false
-        type: string
-        default: '-1~resolute1'
-    outputs:
-      resolute-deb-artifact:
-        description: Binary package for Ubuntu Resolute.
-        value: ${{ jobs.resolute.outputs.DEB_ARTIFACT_NAME }}
-      resolute-ddeb-artifact:
-        description: Debug symbols for Ubuntu Resolute.
-        value: ${{ jobs.resolute.outputs.DDEB_ARTIFACT_NAME }}
 
 env:
   DEBIAN_FRONTEND: noninteractive
@@ -45,15 +25,6 @@ jobs:
   resolute:
     runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 180
-
-    environment: ${{ inputs.release-build && 'release-linux' || null }}
-
-    outputs:
-      DEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
-      DDEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
-
-    env:
-      PACKAGE_VERSION_SUFFIX: ${{ inputs.PACKAGE_VERSION_SUFFIX_RESOLUTE }}
 
     steps:
       - name: Install dependencies (Ubuntu)
@@ -77,18 +48,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Print artifact names (Ubuntu)
-        id: artifact-names
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        env:
-          ARCH: ${{ inputs.arm64 && 'arm64' || 'amd64' }}
-        run: |
-          PLUGIN_VERSION="$(cat VERSION)"
-          PACKAGE_FILE_VERSION="${PLUGIN_VERSION:?}${PACKAGE_VERSION_SUFFIX//[~+]/.}"
-          DEB_ARTIFACT_NAME="obs-backgroundremoval_${PACKAGE_FILE_VERSION:?}_${ARCH:?}.deb"
-          printf 'DEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME:?}" | tee -a "${GITHUB_OUTPUT:?}"
-          printf 'DDEB_ARTIFACT_NAME=%s\n' "${DEB_ARTIFACT_NAME%.deb}-dbgsym.ddeb" | tee -a "${GITHUB_OUTPUT:?}"
-
       - name: Configure (Ubuntu)
         shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         env:
@@ -99,41 +58,17 @@ jobs:
             "-DBUILD_TESTING=ON" \
             "-DENABLE_UBSAN=${ENABLE_UBSAN:?}" \
             "-DENABLE_UPDATE_CHECKER=ON" \
-            "-DCMAKE_INSTALL_PREFIX=/usr" \
-            "-DCPACK_GENERATOR=DEB" \
-            "-DCPACK_DEBIAN_FILE_NAME=${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}" \
-            "-DPACKAGE_VERSION_SUFFIX=${PACKAGE_VERSION_SUFFIX:?}"
+            "-DCMAKE_INSTALL_PREFIX=/usr"
 
       - name: Build (Ubuntu)
         shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      - name: Check the binary (Ubuntu)
+        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        run: bin/check-binary build/obs-backgroundremoval.so
+
       - name: Test (Ubuntu)
         shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
 
-      - name: Package deb and ddeb artifacts (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: cmake --build build --config RelWithDebInfo --target package
-
-      - name: Attest package artifacts (Ubuntu)
-        if: inputs.attest-artifacts
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: |
-            build/${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
-            build/${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
-
-      - name: Upload deb artifact (Ubuntu)
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          path: build/${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload ddeb artifact (Ubuntu)
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          path: build/${{ steps.artifact-names.outputs.DDEB_ARTIFACT_NAME }}
-          archive: false
-          if-no-files-found: error

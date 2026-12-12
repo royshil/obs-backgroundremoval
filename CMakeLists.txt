@@ -2,12 +2,11 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-cmake_minimum_required(VERSION 3.30)
+cmake_minimum_required(VERSION 3.28...3.30)
 
 option(BUILD_TESTING "Whether to build testing" OFF)
 option(ENABLE_UBSAN "Whether to use UBSan" OFF)
 option(ENABLE_UPDATE_CHECKER "Enable update checker" OFF)
-set(PACKAGE_VERSION_SUFFIX "" CACHE STRING "Version suffix for plugin package")
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
 
@@ -209,6 +208,9 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_PROJECT_NAME}_plugin
 if(NOT WIN32 AND NOT APPLE)
     # Hides STL symbols with libstdc++. See SP-00013.
     target_link_options(${CMAKE_PROJECT_NAME} PRIVATE LINKER:--exclude-libs,ALL)
+    # Full RELRO: the dynamic linker binds every symbol when it loads the plugin, as OBS Studio asks with RTLD_NOW, and
+    # then makes the whole GOT read-only.
+    target_link_options(${CMAKE_PROJECT_NAME} PRIVATE LINKER:-z,relro LINKER:-z,now)
 endif()
 
 set_target_properties(
@@ -244,13 +246,6 @@ if(WIN32)
     # load only the legacy one, which OBS Studio 34 is to stop loading.
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}")
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit")
-
-    # A portable OBS Studio, in both of its plugin layouts as above:
-    # cmake --install build --config RelWithDebInfo --prefix <OBS Studio directory> --component Portable
-    # OBS Studio 33 and later load plugins/<name>/<name>.dll, and OBS Studio 32 and earlier load
-    # obs-plugins/64bit/<name>.dll.
-    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "plugins/${CMAKE_PROJECT_NAME}" COMPONENT Portable EXCLUDE_FROM_ALL)
-    install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "obs-plugins/64bit" COMPONENT Portable EXCLUDE_FROM_ALL)
 elseif(APPLE)
     set_target_properties(
         ${CMAKE_PROJECT_NAME}
@@ -269,7 +264,14 @@ else()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr && cmake --build build && sudo cmake --install build
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins")
-    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}" RENAME copyright)
+    if(CPACK_GENERATOR STREQUAL "RPM")
+        install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
+    else()
+        install(
+            FILES packaging/debian/copyright "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
+            DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}"
+        )
+    endif()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build && cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremoval --component UserPlugin
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "bin/64bit" COMPONENT UserPlugin EXCLUDE_FROM_ALL)
@@ -280,8 +282,14 @@ endif()
 set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
 # A pre-release follows a tilde, so that Debian orders 2.0.0~beta.0 before 2.0.0.
 string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
-set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}${PACKAGE_VERSION_SUFFIX}")
+set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal and low-light enhancement for OBS Studio")
+# Debian wants the lines of a description to fit in 80 columns.
+set(CPACK_PACKAGE_DESCRIPTION
+    "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video, as well as enhance low-light scenes."
+)
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/royshil/obs-backgroundremoval")
 
 set(CPACK_ARCHIVE_THREADS 0)
 if(NOT WIN32)
@@ -290,11 +298,56 @@ if(NOT WIN32)
 endif()
 set(CPACK_VERBATIM_VARIABLES TRUE)
 
-set(CPACK_DEBIAN_COMPRESSION_LEVEL 19)
-set(CPACK_DEBIAN_COMPRESSION_TYPE zstd)
+set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
+set(CPACK_DEBIAN_PACKAGE_SECTION video)
+# The Debian revision. The package is rebuilt only for a new version of the plugin, so the revision stays 1, which the
+# revision of the RPM is too.
+set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
-set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS TRUE)
+# The dependencies of the DEB package, written out rather than found by dpkg-shlibdeps, so that one package installs on
+# Ubuntu 24.04 and later and on Debian Stable. The lower bounds are the versions in Ubuntu 24.04, the oldest release
+# supported, on which the package is built: OBS Studio 30.0.2 and Qt 6.4. Ubuntu 24.04 names the Qt GUI and Widgets
+# packages with t64, and later releases without it. The C and C++ runtimes of every supported release are at least as
+# new as those of Ubuntu 24.04. build-deb.yml shows what dpkg-shlibdeps finds next to the list.
+set(PLUGIN_DEBIAN_DEPENDS
+    "libobs0t64 (>= 30.0.2)"
+    "libqt6core6t64 (>= 6.4.0)"
+    "libqt6gui6t64 (>= 6.4.0) | libqt6gui6 (>= 6.4.0)"
+    "libqt6widgets6t64 (>= 6.4.0) | libqt6widgets6 (>= 6.4.0)"
+)
+if(ENABLE_UPDATE_CHECKER)
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.16.2)")
+endif()
+if(ENABLE_UBSAN)
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libubsan1")
+endif()
+list(JOIN PLUGIN_DEBIAN_DEPENDS ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
+if(UNIX AND NOT APPLE AND NOT CPACK_GENERATOR STREQUAL "RPM")
+    # Debian requires changelog.Debian.gz, compressed with gzip -9n.
+    string(TIMESTAMP PLUGIN_DEBIAN_CHANGELOG_DATE "%a, %d %b %Y %H:%M:%S +0000" UTC)
+    configure_file(packaging/debian/changelog.in "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian" @ONLY)
+    execute_process(
+        COMMAND gzip -9nc "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian"
+        OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+endif()
+
+set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
+set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later")
+set(CPACK_RPM_PACKAGE_URL "${CPACK_PACKAGE_HOMEPAGE_URL}")
+set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
+# Debuginfo takes sources only from the source directory, which must be longer than this prefix and /src_0, such as the
+# checkout of GitHub Actions in a container: /__w/obs-backgroundremoval/obs-backgroundremoval. Files generated in the
+# build directory, such as those of moc, are left out.
+set(CPACK_BUILD_SOURCE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}")
+set(CPACK_RPM_BUILD_SOURCE_DIRS_PREFIX "/usr/src/debug/${CMAKE_PROJECT_NAME}")
+# The obs-studio package owns the plugin directory, and the filesystem package owns the licenses directory.
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "/usr/lib64/obs-plugins" "/usr/share/licenses")
+set(CPACK_RPM_USER_FILELIST "%license /usr/share/licenses/${CMAKE_PROJECT_NAME}/LICENSE")
+set(CPACK_RPM_FILE_NAME "RPM-DEFAULT" CACHE STRING "RPM package file name")
 
 if(APPLE)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/packaging/pkg/Distribution.xml.in" "${CMAKE_CURRENT_BINARY_DIR}/Distribution" @ONLY)
@@ -305,17 +358,15 @@ elseif(WIN32)
     set(CPACK_WIX_BUILD_EXTRA_FLAGS -acceptEula wix7)
     set(CPACK_PACKAGE_NAME "${PLUGIN_DISPLAY_NAME}")
     set(CPACK_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
-    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}${PACKAGE_VERSION_SUFFIX}-windows-x64")
+    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}-windows-x64")
     # An MSI version has only three numbers, so every pre-release of a version is that version. The same version may
     # replace itself, so a later pre-release, or the release, still upgrades an earlier pre-release.
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
     set(CPACK_WIX_UPGRADE_GUID "A72CD086-483D-4B66-AED8-6198B6BA103B")
-    # The same plugin directory as the ZIP package: C:\ProgramData\obs-studio\plugins\obs-backgroundremoval.
+    # The plugin directory of OBS Studio: C:\ProgramData\obs-studio\plugins\obs-backgroundremoval.
     set(CPACK_WIX_INSTALL_SCOPE perMachine)
     set(CPACK_WIX_ROOT_FOLDER_ID CommonAppDataFolder)
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "obs-studio/plugins")
-    # Only the default component: CPack would otherwise also take the Portable one.
-    set(CPACK_INSTALL_CMAKE_PROJECTS "${CMAKE_CURRENT_BINARY_DIR};${CMAKE_PROJECT_NAME};Unspecified;/")
     set(CPACK_WIX_UI_REF WixUI_Minimal)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
     set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")

@@ -31,7 +31,7 @@ Please search existing issues before submitting a new report.
 
 <!--
 You must provide exact version of OBS Studio here.
-Versions earlier than 30.2.3 on Windows and Linux, and earlier than 32.2.2 on macOS, are not supported and do not ask here to fix for such older versions.
+Versions earlier than 30.2.3 on Windows, earlier than 30.0.2 on Linux, and earlier than 32.2.2 on macOS, are not supported and do not ask here to fix for such older versions.
 -->
 
 ## Installation method
