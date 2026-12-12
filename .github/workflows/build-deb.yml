@@ -102,8 +102,9 @@ jobs:
 
       # The checks of build-deb.yml report what they find, in the log and in the job summary, and do not fail. The
       # workflows that test on each distribution fail on them.
+      # The steps that write the job summary run as root, as runner may not write it.
       - name: Check the binary (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         working-directory: /home/runner
         run: |
           {
@@ -118,7 +119,7 @@ jobs:
         run: cmake --build build --config RelWithDebInfo --target package
 
       - name: Show the dependencies (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         working-directory: /home/runner
         env:
           DEB_ARTIFACT_NAME: ${{ steps.artifact-names.outputs.DEB_ARTIFACT_NAME }}
@@ -249,4 +250,10 @@ jobs:
               grep -h -e obs-backgroundremoval -e "Qt_6" "${logs[@]}" || true
             fi
             printf '```\n'
-          } | tee -a "${GITHUB_STEP_SUMMARY:?}"
+          } | tee obs-report.md
+
+      # runner may not write the job summary.
+      - name: Write the job summary
+        if: steps.install.outputs.installed == 'true'
+        shell: /bin/sh -eu {0}
+        run: cat /home/runner/obs-report.md >>"${GITHUB_STEP_SUMMARY:?}"
