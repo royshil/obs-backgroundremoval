@@ -22,7 +22,12 @@ on:
         required: true
         type: boolean
 
+# The checks of this workflow report what they find, in the log and in the job summary, and do not fail. The workflows
+# that test on each distribution fail on them. The steps that write the job summary run as root, as runner may not
+# write it.
+
 jobs:
+  # Builds the DEB package on Ubuntu 24.04, the oldest release that it supports.
   package-deb:
     runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     container: ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
@@ -33,12 +38,14 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
 
     steps:
-      - name: Prepare runner image (DEB)
+      - name: Prepare runner user (DEB)
         shell: /bin/sh -eu {0}
+        working-directory: /root
         run: useradd -m -U runner
 
       - name: Install dependencies (DEB)
         shell: /bin/sh -eu {0}
+        working-directory: /root
         run: |
           apt-get update && apt-get -y --no-install-recommends install \
             build-essential \
@@ -50,13 +57,14 @@ jobs:
             libobs-dev \
             qt6-base-dev
 
-      - name: Checkout
+      - name: Checkout without submodules
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          submodules: false
 
       - name: Configure (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         run: |
           cmake -S "${GITHUB_WORKSPACE:?}" -B build \
@@ -72,9 +80,6 @@ jobs:
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --parallel
 
-      # The checks of build-deb.yml report what they find, in the log and in the job summary, and do not fail. The
-      # workflows that test on each distribution fail on them.
-      # The steps that write the job summary run as root, as runner may not write it.
       - name: Check the binary (DEB)
         shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         working-directory: /home/runner
@@ -136,7 +141,7 @@ jobs:
   # Installs the DEB package with apt on each release that it supports, and checks that OBS Studio loads the plugin.
   install-deb:
     needs: package-deb
-    runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 30
     container: ${{ matrix.container }}
 
@@ -157,6 +162,20 @@ jobs:
     name: Install (${{ matrix.name }})
 
     steps:
+      - name: Prepare runner user
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: useradd -m -U runner
+
+      - name: Install dependencies
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: |
+          apt-get update && apt-get -y --no-install-recommends install \
+            obs-studio \
+            xauth \
+            xvfb
+
       - name: Download deb artifact
         uses: actions/download-artifact@v8.0.2
         with:
@@ -165,16 +184,13 @@ jobs:
           merge-multiple: true
           skip-decompress: true
 
-      # Like the checks of the package-deb job, the install reports what it finds and does not fail.
       - name: Install the DEB package
         id: install
         shell: /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        working-directory: /root
         env:
           RELEASE: ${{ matrix.name }}
         run: |
-          useradd -m -U runner
-          apt-get update
-          apt-get -y --no-install-recommends install obs-studio xauth xvfb
           debs=(/tmp/deb/*.deb)
           if [[ ${#debs[@]} -ne 1 ]]; then
             printf 'Expected one DEB package, and found %s.\n' "${#debs[@]}" >&2
@@ -227,8 +243,8 @@ jobs:
             printf '```\n'
           } | tee obs-report.md
 
-      # runner may not write the job summary.
       - name: Write the job summary
         if: steps.install.outputs.installed == 'true'
         shell: /bin/sh -eu {0}
+        working-directory: /root
         run: cat /home/runner/obs-report.md >>"${GITHUB_STEP_SUMMARY:?}"
