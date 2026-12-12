@@ -191,10 +191,12 @@ TEST_CASE("SP-01022.7 The frame in which the target is resized draws nothing")
     scene.update(scene.filter(0), R"({"resolution": "1280x720"})");
     CHECK(scene.width() == 1280);
     CHECK(scene.height() == 720);
-    // The pipeline is still that of 640 x 360, and draws nothing rather than the image at that size
-    // (SP-00001).
-    CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
+    // Nothing has rendered the source at 1280 x 720 yet, so the pipeline is still that of 640 x 360.
+    // It is checked before the rendering below: that rendering lets the next tick recreate the
+    // pipeline, and a tick may come before any check after it.
     CHECK(countLogLines(createdLine(1280, 720)) == 0);
+    // The pipeline of 640 x 360 draws nothing rather than the image at that size (SP-00001).
+    CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
 
     REQUIRE(waitFrames(2));
     CHECK(countLogLines(createdLine(1280, 720)) == 1);

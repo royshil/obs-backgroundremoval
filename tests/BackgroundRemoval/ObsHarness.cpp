@@ -13,6 +13,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <future>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -265,7 +267,12 @@ auto testDataFile(const char *name) -> std::string
     return std::string(TEST_DATA_DIR) + "/" + name;
 }
 
-auto capture(obs_source_t *source, std::uint32_t width, std::uint32_t height) -> Image
+namespace
+{
+
+/// Renders the source into a width x height RGBA target and reads it back. Call it inside the
+/// graphics context.
+auto renderAndRead(obs_source_t *source, std::uint32_t width, std::uint32_t height) -> Image
 {
     Image image{width, height, std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 4)};
     if (width == 0 || height == 0)
@@ -273,7 +280,6 @@ auto capture(obs_source_t *source, std::uint32_t width, std::uint32_t height) ->
         return image;
     }
 
-    obs_enter_graphics();
     gs_texrender_t *texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
     if (gs_texrender_begin(texrender, width, height))
     {
@@ -303,13 +309,73 @@ auto capture(obs_source_t *source, std::uint32_t width, std::uint32_t height) ->
         gs_stagesurface_destroy(stage);
     }
     gs_texrender_destroy(texrender);
-    obs_leave_graphics();
+    return image;
+}
+
+/// A task that the video thread runs once, after the main texture of a frame is rendered.
+struct VideoThreadTask
+{
+    std::function<void()> run;
+    /// Read and written only by the callback, which libobs calls under its draw callbacks mutex.
+    bool ran = false;
+    std::promise<void> done;
+};
+
+void runVideoThreadTask(void *param)
+{
+    auto *const task = static_cast<VideoThreadTask *>(param);
+    if (task->ran)
+    {
+        return;
+    }
+    task->run();
+    task->ran = true;
+    task->done.set_value();
+}
+
+/// Runs the function on the video thread, inside the graphics context, after the tick and the
+/// program output of its next frame, as a preview of OBS Studio is rendered. The video thread
+/// ticks the sources and renders them in turn: from the test thread, a source would be read or
+/// rendered while the video thread ticks it, and show the state a tick leaves half written, such
+/// as the size of a scale filter, which its tick sets to 0 before it sets it again. Fails the test
+/// case when no frame comes for 30 seconds.
+void onVideoThread(std::function<void()> function)
+{
+    using namespace std::chrono_literals;
+    VideoThreadTask task{std::move(function), false, {}};
+    std::future<void> done = task.done.get_future();
+    obs_add_main_rendered_callback(runVideoThreadTask, &task);
+    const bool ran = done.wait_for(30s) == std::future_status::ready;
+    // It takes the mutex that the callback runs under: once it returns, the callback has returned
+    // and is not called again, and the task can go.
+    obs_remove_main_rendered_callback(runVideoThreadTask, &task);
+    if (!ran)
+    {
+        FAIL("The video thread stalled for 30 seconds before running a task");
+    }
+}
+
+} // namespace
+
+auto sourceSize(obs_source_t *source) -> std::pair<std::uint32_t, std::uint32_t>
+{
+    std::pair<std::uint32_t, std::uint32_t> size;
+    onVideoThread([&] { size = {obs_source_get_width(source), obs_source_get_height(source)}; });
+    return size;
+}
+
+auto capture(obs_source_t *source, std::uint32_t width, std::uint32_t height) -> Image
+{
+    Image image;
+    onVideoThread([&] { image = renderAndRead(source, width, height); });
     return image;
 }
 
 auto capture(obs_source_t *source) -> Image
 {
-    return capture(source, obs_source_get_width(source), obs_source_get_height(source));
+    Image image;
+    onVideoThread([&] { image = renderAndRead(source, obs_source_get_width(source), obs_source_get_height(source)); });
+    return image;
 }
 
 auto foregroundMask(const Image &image) -> std::vector<bool>

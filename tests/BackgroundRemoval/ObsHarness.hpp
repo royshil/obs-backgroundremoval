@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <obs.h>
@@ -52,9 +53,17 @@ struct Image
     }
 };
 
-/// Renders the source with its filters into a width x height RGBA target and reads it back.
+/// The width and height of the source, read on the video thread after the tick of its next frame:
+/// read on the test thread, they could be those a tick leaves half written. Fails the test case
+/// when no frame comes for 30 seconds.
+auto sourceSize(obs_source_t *source) -> std::pair<std::uint32_t, std::uint32_t>;
+
+/// Renders the source with its filters into a width x height RGBA target and reads it back. The
+/// video thread renders it after the main texture of its next frame, so after that frame's tick
+/// and its program output, as a preview of OBS Studio is rendered. Fails the test case when no
+/// frame comes for 30 seconds.
 auto capture(obs_source_t *source, std::uint32_t width, std::uint32_t height) -> Image;
-/// Renders the source at its own size.
+/// Renders the source at its own size in that frame.
 auto capture(obs_source_t *source) -> Image;
 
 /// Pixels with alpha of at least 128.
@@ -108,13 +117,14 @@ class Scene final
     /// The Background Removal filter, the first in the chain of that type.
     [[nodiscard]] auto backgroundRemoval() const -> obs_source_t *;
 
+    /// The size of the source in the next frame; see sourceSize().
     [[nodiscard]] auto width() const -> std::uint32_t
     {
-        return obs_source_get_width(source_);
+        return sourceSize(source_).first;
     }
     [[nodiscard]] auto height() const -> std::uint32_t
     {
-        return obs_source_get_height(source_);
+        return sourceSize(source_).second;
     }
 
     /// Merges the JSON settings into the filter and waits for the video thread to apply them.
