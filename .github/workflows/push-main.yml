@@ -80,7 +80,6 @@ jobs:
     with:
       attest-artifacts: true
       arm64: false
-      prod: true
       release-build: ${{ inputs.release-build || false }}
 
   build-deb-arm64:
@@ -93,7 +92,6 @@ jobs:
     with:
       attest-artifacts: true
       arm64: true
-      prod: true
       release-build: ${{ inputs.release-build || false }}
 
   build-debian-amd64:

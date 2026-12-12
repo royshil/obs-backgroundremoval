@@ -41,7 +41,6 @@ jobs:
     with:
       attest-artifacts: false
       arm64: false
-      prod: false
       release-build: false
 
   build-deb-arm64:
@@ -51,7 +50,6 @@ jobs:
     with:
       attest-artifacts: false
       arm64: true
-      prod: false
       release-build: false
 
   build-debian-amd64:
