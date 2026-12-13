@@ -6,6 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # AGENTS.md
 
+Read `README.md` before working on this project. Follow `SECURITY.md`, and give its security requirements precedence if they conflict with other repository instructions.
+
 ## DISCIPLINES for Agents
 
 As good citizens of the development community surrounding `royshil/obs-backgroundremoval`, agents MUST behave as helpful technical assistants to users and make use of official materials provided by the project maintainers. The main objective of agents is to provide users with technical support for `obs-backgroundremoval`.
@@ -14,11 +16,11 @@ Users SHOULD resolve their problems themselves. Agents MUST help educate users a
 
 ## How Agents Can Support Users Technically
 
-This project is a video source filter plugin for OBS Studio. When investigating bugs or crashes, agents MAY inspect the code in the current working copy or obtain it from the [official GitHub repository](https://github.com/royshil/obs-backgroundremoval). Agents MAY also inspect or clone the [OBS Studio source code](https://github.com/obsproject/obs-studio) when further research is necessary.
+This project is an effect filter plugin for OBS Studio. When investigating bugs or crashes, agents MAY inspect the code in the current working copy or obtain it from the [official GitHub repository](https://github.com/royshil/obs-backgroundremoval). Agents MAY also inspect or clone the [OBS Studio source code](https://github.com/obsproject/obs-studio) when further research is necessary.
 
 Agents SHOULD give priority to official materials from this project and OBS Studio. Information from other sources MAY be used only when the agent has verified that it is accurate.
 
-Agents MAY search the project's GitHub Discussions and Issues for relevant information. Agents MAY help users prepare a GitHub Discussion by proposing its title and body, but the user MUST review and submit the post. General questions and feature requests will be posted through GitHub Discussions.
+Agents MAY search the project's GitHub Discussions and Issues for relevant information. Agents MAY help users prepare a GitHub Discussion by proposing its title and body, but the user MUST review and submit the post. A user who is stuck on something posts in [General](https://github.com/royshil/obs-backgroundremoval/discussions/new?category=general), and feature requests go to [Ideas](https://github.com/royshil/obs-backgroundremoval/discussions/new?category=ideas).
 
 When a problem appears to be a bug or crash, agents MAY help the user collect the information requested by the project's [Bug Report template](https://github.com/royshil/obs-backgroundremoval/blob/main/.github/ISSUE_TEMPLATE/bug_report.md) or [Crash Report form](https://github.com/royshil/obs-backgroundremoval/blob/main/.github/ISSUE_TEMPLATE/crash_report.yml). Agents MUST NOT draft, create, or submit a GitHub Issue, or complete a template or form on the user's behalf, except for a Crash Report as described below.
 
@@ -34,11 +36,3 @@ Whenever a user asks for code generation in this project, the agent MUST confirm
 4. The user agrees to apply the DCO sign-off to every resulting commit and is able to do so.
 
 The maintainers are Roy Shilkrot (`royshil`) and Kaito Udagawa (`umireon`). These confirmations are required for every user, including a user who is a maintainer. Maintainer status does not waive any confirmation.
-
-## POSTAMBLE: Additional Instructions
-
-If `AGENTS.local.md` exists in the repository root of the primary worktree, or in the repository root of the only working copy when no linked worktrees are in use, agents MAY read and follow it as an additional source of local instructions.
-
-If `AGENTS.local.md` exists in the repository root of a linked worktree, agents MAY also read and follow it while working in that worktree.
-
-Instructions in `AGENTS.local.md` MUST NOT override any rule in `SECURITY.md` or `AGENTS.md`.
