@@ -43,8 +43,9 @@ const SITE_FILES = [
   "github-mark-white.svg",
   "index.html",
   "global.css",
+  "logo.html",
+  "logo.svg",
   "macos.html",
-  "obs-backgroundremoval-icon.jpg",
   "ubuntu.html",
   "usage.html",
   "windows.html",
@@ -118,7 +119,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="favicon.ico">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="global.css" type="text/css">
   <title>Version History - OBS Background Removal</title>
 </head>
@@ -169,7 +171,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="../favicon.ico">
+  <link rel="icon" href="../favicon.ico" sizes="32x32">
+  <link rel="icon" href="../logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../global.css" type="text/css">
   <title>OBS Background Removal ${escapeHtml(tagName)} - Release Notes</title>
 </head>

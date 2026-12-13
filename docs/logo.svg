@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!--
+SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+
+SPDX-License-Identifier: Apache-2.0
+-->
+<circle id="bg-removed" fill="#80808A" cx="512" cy="512" r="456" />
+<path id="bg-occluded1" fill="none" stroke="#5FB2CB" stroke-width="26" d="M22 525q37-58 87-107L515 22" />
+<path id="bg-occluded2" fill="none" stroke="#5FB2CB" stroke-width="30" d="M90 762Q399 400 771 96" />
+<path id="bg-occluded3" fill="none" stroke="#5FB2CB" stroke-width="34" d="M213 900Q575 589 942 277" />
+<path id="bg-occluded4" fill="none" stroke="#5FB2CB" stroke-width="35" d="m415 992 586-514" />
+<ellipse id="fg1-rim" fill="#FCFCFC" cx="512" cy="316" rx="173" ry="163" />
+<ellipse id="fg1" fill="#262728" cx="512" cy="316" rx="134" ry="126" />
+<path id="fg2-rim" fill="#FCFCFC" d="M235 734c-11 27-15 44-22 75q-7 28-9 55a482 482 0 0 0 707-101l-7-11a561 561 0 0 0-295-231c-155-52-319 75-374 213" />
+<path id="fg2" fill="#262728" d="M317 679c-31 35-47 65-63 124q-10 28-14 56c-7 32-8 28 2 35a480 480 0 0 0 626-74 370 370 0 0 0-188-217c-122-61-272-22-363 76" />
+<circle id="rim" fill="none" stroke="#FCFCFC" stroke-width="56" cx="512" cy="512" r="484" />
+</svg>

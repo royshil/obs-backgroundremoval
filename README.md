@@ -5,6 +5,8 @@ SPDX-FileCopyrightText: 2023-2026 Kaito Udagawa <umireon@kaito.tokyo>
 SPDX-License-Identifier: Apache-2.0
 -->
 
+<img src="docs/logo.svg" alt="The Background Removal plugin logo" width="128" height="128">
+
 # Background Removal / Virtual Green-screen & Low-Light Enhance for OBS Studio
 
 Virtual Green-screen for OBS Studio, running on the same GPU as OBS Studio
