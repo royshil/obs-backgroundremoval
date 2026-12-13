@@ -2,124 +2,126 @@
 SPDX-FileCopyrightText: 2021-2026 Roy Shilkrot <roy.shil@gmail.com>
 SPDX-FileCopyrightText: 2023-2026 Kaito Udagawa <umireon@kaito.tokyo>
 
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: Apache-2.0
 -->
 
-# OBS Plugin: Portrait Background Removal / Virtual Green-screen and Low-Light Enhancement
+# Background Removal / Virtual Green-screen & Low-Light Enhance for OBS Studio
 
-<div align="center">
+Virtual Green-screen for OBS Studio, running on the same GPU as OBS Studio
 
-[![GitHub](https://img.shields.io/github/license/royshil/obs-backgroundremoval)](https://github.com/royshil/obs-backgroundremoval/blob/main/LICENSE)
-[![Push (main) CI](https://github.com/royshil/obs-backgroundremoval/actions/workflows/push-main.yml/badge.svg)](https://github.com/royshil/obs-backgroundremoval/actions/workflows/push-main.yml)
-[![Total downloads](https://img.shields.io/github/downloads/royshil/obs-backgroundremoval/total)](https://github.com/royshil/obs-backgroundremoval/releases)
-![Flathub](https://img.shields.io/flathub/downloads/com.obsproject.Studio.Plugin.BackgroundRemoval?label=Flathub%20Installs)
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/royshil/obs-backgroundremoval)](https://github.com/royshil/obs-backgroundremoval/releases)
+The plugin adds Background Removal to the effect filters of OBS Studio. It finds you in the picture with a segmentation
+model, and makes the background transparent, or blurs it like a camera focusing on you. Put another source, such as an
+image, a browser or a video, below your camera, and it shows through as your new background.
 
-</div>
+**GPU-ready, yet works with or without a GPU. Just add it to the OBS Studio you use.**
 
-A plugin for [OBS Studio](https://obsproject.com/) that allows you to replace the background in portrait images and video, as well as enhance low-light scenes.
+Your video never leaves your computer. The plugin goes online only to check the version number of its latest release.
 
-<p align="center">
-    <a href="https://royshil.github.io/obs-backgroundremoval/">
-    <b>⬇️ Download & Install OBS Background Removal ⬇️</b>
-    </a>
-</p>
+## Models
 
-Or, browse versions on [releases page](https://github.com/royshil/obs-backgroundremoval/releases).
+- [SelfieSegmenter (landscape)](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter#selfie-model)
+  of Google MediaPipe, under Apache-2.0: segments the portrait of a person close to the camera, as in a video call. It
+  looks at a small 256 x 144 picture, so it runs fast even without a GPU.
 
-> Not working? Please try [the Lite version (Live Background Removal Lite)](https://github.com/kaito-tokyo/live-backgroundremoval-lite) developed by one of us (Kaito Udagawa).
+## Install
+
+| OS          | Version         | Package | prio |
+| ----------- | --------------- | ------- | ---- |
+| Windows     | 11              | MSI     | 1    |
+| macOS       | 13 or later     | PKG     | 1    |
+| Debian      | Stable or later | DEB     | 1    |
+| Ubuntu      | 24.04 or later  | DEB     | 1    |
+| Fedora      | The latest      | RPM     | 1    |
+| Linux Mint  | 22 or later     | DEB     | 2    |
+| Pop!_OS     | 24.04 or later  | DEB     | 2    |
+| Arch Linux  | Rolling         | AUR     | -    |
+| EndeavourOS | Rolling         | AUR     | -    |
+| Manjaro     | Rolling         | AUR     | -    |
+| CachyOS     | Rolling         | AUR     | -    |
+
+**Binary packages for Windows, macOS, Ubuntu, Debian, and Fedora:**
+
+See the [latest release](https://github.com/royshil/obs-backgroundremoval/releases/latest).
+
+**AUR packages for Arch Linux:**
+
+- [obs-backgroundremoval](https://aur.archlinux.org/packages/obs-backgroundremoval)
+- [obs-backgroundremoval-git](https://aur.archlinux.org/packages/obs-backgroundremoval-git)
+
+**Flathub:**
+
+- [com.obsproject.Studio.Plugin.BackgroundRemoval](https://flathub.org/apps/com.obsproject.Studio.Plugin.BackgroundRemoval)
+
+```sh
+flatpak install flathub com.obsproject.Studio.Plugin.BackgroundRemoval
+```
+
+**Build from source on Linux:**
+
+```sh
+git clone https://github.com/royshil/obs-backgroundremoval.git
+cd obs-backgroundremoval
+cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build
+cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremoval --component UserPlugin
+```
 
 ## Usage
 
-<div style="text-align:center;">
-<video src="https://github.com/royshil/obs-backgroundremoval/assets/1067855/5ba5aae2-7ea2-4c90-ad45-fba5ccde1a4e" width="320"></video>
-</div>
+1. Select your camera, or another video source, and open its filters.
+2. Under Effect Filters, add Background Removal.
+3. In the settings of the filter, leave the background transparent, or turn on Blur Background to blur it.
 
-Check out the [usage guide page](https://royshil.github.io/obs-backgroundremoval/usage/) for usage walkthrough and recommendations.
+The [usage guide](https://royshil.github.io/obs-backgroundremoval/usage.html) explains the settings, and the
+[video guides on YouTube](https://www.youtube.com/playlist?list=PLfd4SnaQQz_DVr_18OQozucYmiC56rRhy) show them in use.
 
-Additional tutorial videos:
+## Support
 
-- [▶︎ Official guide to the Background Removal plugin for OBS Studio on YouTube](https://www.youtube.com/playlist?list=PLfd4SnaQQz_DVr_18OQozucYmiC56rRhy)
-- Depth of Field effect: https://youtu.be/jC3EKSpNjQk
-- Low-light enhancement: https://youtu.be/WSBLYWFrn2Q
-- Remove background from ANY object (not just human): https://youtu.be/N74VCDCToX8
+- Stuck on something? Just ask in [General](https://github.com/royshil/obs-backgroundremoval/discussions/new?category=general).
+- Feature requests go to [Ideas](https://github.com/royshil/obs-backgroundremoval/discussions/new?category=ideas).
+- If the plugin misbehaves, open a [bug report](https://github.com/royshil/obs-backgroundremoval/issues/new?template=bug_report.md)
+  with your OS and hardware, the exact version of OBS Studio, how you installed the plugin, the steps to reproduce the
+  problem, and your OBS Studio log.
+- If OBS Studio crashes, open a [crash report](https://github.com/royshil/obs-backgroundremoval/issues/new?template=crash_report.yml)
+  and upload the crash report that OBS Studio wrote.
+- To report a security vulnerability, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
 
-## How to build from source
+## How It Works
 
-**Windows**:
+Everything runs on your computer. Video frames and anything derived from them won't be sent anywhere outside your computer.
 
-```pwsh
-git clone https://github.com/royshil/obs-backgroundremoval.git
-cd obs-backgroundremoval
-git submodule update --init
+```mermaid
+flowchart LR
+  in["Raw frame"] --> scale["Downscale"]
+  scale --> model["Coarse mask"]
+  model --> draw["Compositing"]
+  in --> draw
+  draw --> out["Desired frame"]
 ```
 
-**Platforms we support building from source officially:**
+## Contributing
 
-```
-git clone https://github.com/royshil/obs-backgroundremoval.git
-cd obs-backgroundremoval
-sudo ./bin/bootstrap
-./bin/setup
-./bin/build
-sudo dpkg -i release/obs-backgroundremoval-*-linux-gnu.deb
-```
+Pull requests are always welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: every commit must be signed and
+signed off (`git commit -s -S`). Follow the [Code of Conduct](CODE_OF_CONDUCT.md) in every space of the project.
 
-The supported platforms are:
+## Maintainers
 
-- Debian Forky (x86_64 and arm64)
+- Roy Shilkrot ([@royshil](https://github.com/royshil))
+- Kaito Udagawa ([@umireon](https://github.com/umireon))
 
-We plan to add building scripts for popular platforms such as Windows, Mac, and various distributions of Linux.
+If you find the plugin useful, please consider sponsoring us on GitHub: [royshil](https://github.com/sponsors/royshil),
+[umireon](https://github.com/sponsors/umireon).
 
-## Introduction
+## License
 
-This plugin is meant to make it easy to replace the background in portrait images and video.
-It is using a neural network to predict the mask of the portrait and remove the background pixels.
-It's easily composable with other OBS plugins to replace the background with e.g. an image or
-a transparent color.
+The plugin is licensed under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`). Some files
+are under other licenses: each file states its own, and [LICENSES](LICENSES) holds their texts.
 
-If you like this work, which is given to you completely free of charge, please consider supporting it by sponsoring us on GitHub:
+## References
 
-- https://github.com/sponsors/royshil
-- https://github.com/sponsors/umireon
-
-### Support and Help
-
-Reach out to us on [GitHub Discussions](https://github.com/royshil/obs-backgroundremoval/discussions) or the [OBS Plugins forum](https://obsproject.com/forum/resources/background-removal-portrait-segmentation.1260/) for online / immediate help.
-
-If you found a bug or want to suggest a feature or improvement please open an [issue](https://github.com/royshil/obs-backgroundremoval/issues).
-
-If you are looking for hands-on help or private consultation please select a [sponsorship tier](https://github.com/sponsors/royshil?frequency=one-time).
-
-### Technical Details
-
-GPU support:
-
-- On Windows, macOS and Linux, the segmentation model runs on the GPU as OBS shaders, so no inference runtime is needed.
-- On macOS, this plugin does not support cross-architecture translation (Rosetta2). Intel binaries on Apple Silicon or Apple Silicon binaries on Intel will crash.
-- The goal of this plugin is to be available for everyone on every system, even if they don't own a GPU.
-
-The pretrained model weights used for portrait foreground segmentation are taken from:
-
-- https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape
-
-Some more information about how I built it: https://www.morethantechnical.com/2021/04/15/obs-plugin-for-portrait-background-removal-with-onnx-sinet-model/ and https://www.morethantechnical.com/2023/05/20/building-an-obs-background-removal-plugin-a-walkthrough/
-
-### Code Walkthrough
-
-This video on YouTube will take you through the major parts of the code and explain them.
-
-<div align="center">
-    <a href="https://youtu.be/iFQtcJg0Wsk" target="_blank">
-    <img width="50%" src="https://img.youtube.com/vi/iFQtcJg0Wsk/maxresdefault.jpg"/>
-    </a>
-</div>
+- [Background Removal / Virtual Green-screen & Low-Light Enhance on the OBS Forums](https://obsproject.com/forum/resources/background-removal-virtual-green-screen-low-light-enhance.1260/)
 
 ## Download Trends and Star History
 
-<div align="center">
-
 ![Download Trends](docs/download-trends.svg)
 ![GitHub Star History](docs/star-history.svg)
-
-</div>

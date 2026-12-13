@@ -3,3 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 blank_issues_enabled: false
+contact_links:
+  - name: General
+    url: https://github.com/royshil/obs-backgroundremoval/discussions/new?category=general
+    about: Stuck on something? Just ask here.
+  - name: Ideas
+    url: https://github.com/royshil/obs-backgroundremoval/discussions/new?category=ideas
+    about: Feature requests go here.
+  - name: Security vulnerability
+    url: https://github.com/royshil/obs-backgroundremoval/blob/main/SECURITY.md
+    about: Follow SECURITY.md, and do not open a public issue.

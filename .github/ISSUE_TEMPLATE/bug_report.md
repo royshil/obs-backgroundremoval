@@ -13,8 +13,14 @@ assignees: umireon
 <!--
 Thank you for reporting a bug.
 
-Feature requests and general questions belong in GitHub Discussions:
-https://github.com/royshil/obs-backgroundremoval/discussions
+Stuck on something? Just ask in General:
+https://github.com/royshil/obs-backgroundremoval/discussions/new?category=general
+
+Feature requests go to Ideas:
+https://github.com/royshil/obs-backgroundremoval/discussions/new?category=ideas
+
+To report a security vulnerability, follow SECURITY.md and do not open a public issue:
+https://github.com/royshil/obs-backgroundremoval/blob/main/SECURITY.md
 
 Please search existing issues before submitting a new report.
 -->
