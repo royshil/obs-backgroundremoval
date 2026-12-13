@@ -14,7 +14,7 @@ To keep the `obs-backgroundremoval` project safe and reliable for everyone inclu
 
 - **Existing Files**: Never change the license of an existing file. Your changes to a file are distributed under the license that its SPDX header states. Only the maintainers may change the license of a file, and only with the agreement of everyone who holds copyright in it.
 - **New Files**: Agree with the maintainers on the license of every new file before you submit it.
-- **File Contributors**: Whenever you change a file, add yourself to its SPDX header as `SPDX-FileContributor: Your Legal Name <you@example.com>`, unless you are already there. Use your legal name, not a nickname or a handle.
+- **File Contributors**: The maintainers will tell you in each pull request what to add to the SPDX headers of the files you change. Use your legal name there, not a nickname or a handle.
 - **Patent License**: You grant the patent license that the license of each file requires: [Section 3 of the Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and [Section 11 of GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html#section11). Do not contribute anything that you cannot license this way.
 
 ### 2. Code Integrity
