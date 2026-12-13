@@ -86,6 +86,19 @@ The [usage guide](https://royshil.github.io/obs-backgroundremoval/usage.html) ex
   and upload the crash report that OBS Studio wrote.
 - To report a security vulnerability, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
 
+## How It Works
+
+Everything runs on your computer. Video frames and anything derived from them won't be sent anywhere outside your computer.
+
+```mermaid
+flowchart LR
+  in["Raw frame"] --> scale["Downscale"]
+  scale --> model["Coarse mask"]
+  model --> draw["Compositing"]
+  in --> draw
+  draw --> out["Desired frame"]
+```
+
 ## Contributing
 
 Pull requests are always welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: every commit must be signed and
