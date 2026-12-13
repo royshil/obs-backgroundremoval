@@ -1,0 +1,153 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Build (RPM)
+
+on:
+  workflow_call:
+    inputs:
+      attest-artifacts:
+        description: Attests artifacts.
+        required: true
+        type: boolean
+      arm64:
+        description: Builds for arm64.
+        required: true
+        type: boolean
+      release-build:
+        description: Builds a release.
+        required: true
+        type: boolean
+
+jobs:
+  package-rpm:
+    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    container: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    environment: ${{ inputs.release-build && 'release-linux' || null }}
+    timeout-minutes: 60
+
+    steps:
+      - name: Prepare runner user (RPM)
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: useradd -m -U runner
+
+      - name: Install dependencies (RPM)
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: |
+          dnf -y --setopt=install_weak_deps=False install \
+            cmake \
+            file \
+            gcc-c++ \
+            git \
+            libcurl-devel \
+            obs-studio-devel \
+            qt6-qtbase-devel \
+            rpm-build
+
+      - name: Checkout without submodules
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Configure (RPM)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: |
+          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+            "-DBUILD_TESTING=OFF" \
+            "-DENABLE_UBSAN=OFF" \
+            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DCMAKE_INSTALL_PREFIX=/usr" \
+            "-DCPACK_GENERATOR=RPM"
+
+      - name: Build (RPM)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: cmake --build build --config RelWithDebInfo --parallel
+
+      - name: Check the stack of the binary (RPM)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-exec-stack" build/obs-backgroundremoval.so'
+
+      - name: Check the RELRO of the binary (RPM)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-full-relro" build/obs-backgroundremoval.so'
+
+      - name: Package (RPM)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: cmake --build build --config RelWithDebInfo --target package
+
+      - name: Attest rpm artifacts (RPM)
+        if: inputs.attest-artifacts
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: /home/runner/build/*.rpm
+
+      - name: Upload rpm artifact (RPM)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: /home/runner/build/obs-backgroundremoval-[0-9]*.rpm
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload debuginfo rpm artifact (RPM)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: /home/runner/build/obs-backgroundremoval-debuginfo-*.rpm
+          archive: false
+          if-no-files-found: error
+
+  install-rpm:
+    needs: package-rpm
+    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 30
+    container: fedora:45
+
+    steps:
+      - name: Prepare runner user
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: useradd -m -U runner
+
+      - name: Install dependencies
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: |
+          dnf -y --setopt=install_weak_deps=False install \
+            obs-studio \
+            xorg-x11-server-Xvfb \
+            xorg-x11-xauth
+
+      - name: Checkout without submodules
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Download rpm artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          path: /tmp/rpm
+          pattern: obs-backgroundremoval-[0-9]*.${{ inputs.arm64 && 'aarch64' || 'x86_64' }}.rpm
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Install the RPM package
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: dnf -y install /tmp/rpm/*.rpm
+
+      - name: Check that OBS Studio loads the plugin
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-obs-loads-plugin"'

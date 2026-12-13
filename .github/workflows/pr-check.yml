@@ -52,6 +52,24 @@ jobs:
       arm64: true
       release-build: false
 
+  build-rpm-amd64:
+    uses: ./.github/workflows/build-rpm.yml
+    permissions:
+      contents: read
+    with:
+      attest-artifacts: false
+      arm64: false
+      release-build: false
+
+  build-rpm-arm64:
+    uses: ./.github/workflows/build-rpm.yml
+    permissions:
+      contents: read
+    with:
+      attest-artifacts: false
+      arm64: true
+      release-build: false
+
   build-debian-amd64:
     uses: ./.github/workflows/build-debian.yml
     permissions:
@@ -108,6 +126,8 @@ jobs:
       - build-debian-amd64
       - build-debian-arm64
       - build-macos
+      - build-rpm-amd64
+      - build-rpm-arm64
       - build-ubuntu-amd64
       - build-ubuntu-arm64
       - build-windows-x64
