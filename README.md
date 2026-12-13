@@ -40,6 +40,7 @@ Your video never leaves your computer. The plugin goes online only to check the 
 | EndeavourOS | Rolling         | AUR     | -    |
 | Manjaro     | Rolling         | AUR     | -    |
 | CachyOS     | Rolling         | AUR     | -    |
+| openSUSE    | Tumbleweed      | Source  | -    |
 
 **Binary packages for Windows, macOS, Ubuntu, Debian, and Fedora:**
 
@@ -59,6 +60,12 @@ flatpak install flathub com.obsproject.Studio.Plugin.BackgroundRemoval
 ```
 
 **Build from source on Linux:**
+
+On openSUSE Tumbleweed, install the packages for the build first:
+
+```sh
+sudo zypper install cmake gcc-c++ git libcurl-devel obs-studio-devel qt6-base-devel simde-devel
+```
 
 ```sh
 git clone https://github.com/royshil/obs-backgroundremoval.git
