@@ -7,7 +7,6 @@ cmake_minimum_required(VERSION 3.28...3.30)
 option(BUILD_TESTING "Whether to build testing" OFF)
 option(ENABLE_UBSAN "Whether to use UBSan" OFF)
 option(ENABLE_UPDATE_CHECKER "Enable update checker" OFF)
-set(PACKAGE_VERSION_SUFFIX "" CACHE STRING "Version suffix for plugin package")
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
 
@@ -283,7 +282,7 @@ endif()
 set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
 # A pre-release follows a tilde, so that Debian orders 2.0.0~beta.0 before 2.0.0.
 string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
-set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}${PACKAGE_VERSION_SUFFIX}")
+set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
 
 set(CPACK_ARCHIVE_THREADS 0)
@@ -295,8 +294,30 @@ set(CPACK_VERBATIM_VARIABLES TRUE)
 
 set(CPACK_DEBIAN_COMPRESSION_LEVEL 19)
 set(CPACK_DEBIAN_COMPRESSION_TYPE zstd)
+# The Debian revision. The package is rebuilt only for a new version of the plugin, so the revision stays 1.
+set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
-set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS TRUE)
+# The dependencies of the DEB package, written out rather than found by dpkg-shlibdeps, so that one package installs on
+# Ubuntu 24.04 and later and on Debian Stable. The lower bounds are the versions in Ubuntu 24.04, the oldest release
+# supported, on which the package is built: OBS Studio 30.0.2 and Qt 6.4. Ubuntu 24.04 names the Qt GUI and Widgets
+# packages with t64, and later releases without it. The C and C++ runtimes take the versions of Ubuntu 24.04 too, which
+# every supported release has or newer.
+set(PLUGIN_DEBIAN_DEPENDS
+    "libc6 (>= 2.39)"
+    "libgcc-s1 (>= 14)"
+    "libstdc++6 (>= 14)"
+    "libobs0t64 (>= 30.0.2)"
+    "libqt6core6t64 (>= 6.4.0)"
+    "libqt6gui6t64 (>= 6.4.0) | libqt6gui6 (>= 6.4.0)"
+    "libqt6widgets6t64 (>= 6.4.0) | libqt6widgets6 (>= 6.4.0)"
+)
+if(ENABLE_UPDATE_CHECKER)
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.16.2)")
+endif()
+if(ENABLE_UBSAN)
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libubsan1")
+endif()
+list(JOIN PLUGIN_DEBIAN_DEPENDS ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
 
 if(APPLE)
@@ -308,7 +329,7 @@ elseif(WIN32)
     set(CPACK_WIX_BUILD_EXTRA_FLAGS -acceptEula wix7)
     set(CPACK_PACKAGE_NAME "${PLUGIN_DISPLAY_NAME}")
     set(CPACK_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
-    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}${PACKAGE_VERSION_SUFFIX}-windows-x64")
+    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}-windows-x64")
     # An MSI version has only three numbers, so every pre-release of a version is that version. The same version may
     # replace itself, so a later pre-release, or the release, still upgrades an earlier pre-release.
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")

@@ -29,22 +29,6 @@ on:
         value: ${{ jobs.build-macos.outputs.dsym-artifact }}
       MACOS_PKG_ARTIFACT:
         value: ${{ jobs.build-macos.outputs.pkg-artifact }}
-      DEBIAN_FORKY_AMD64_DEB_ARTIFACT:
-        value: ${{ jobs.build-debian-amd64.outputs.forky-deb-artifact }}
-      DEBIAN_FORKY_AMD64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-debian-amd64.outputs.forky-ddeb-artifact }}
-      DEBIAN_FORKY_ARM64_DEB_ARTIFACT:
-        value: ${{ jobs.build-debian-arm64.outputs.forky-deb-artifact }}
-      DEBIAN_FORKY_ARM64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-debian-arm64.outputs.forky-ddeb-artifact }}
-      UBUNTU_RESOLUTE_AMD64_DEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-amd64.outputs.resolute-deb-artifact }}
-      UBUNTU_RESOLUTE_AMD64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-amd64.outputs.resolute-ddeb-artifact }}
-      UBUNTU_RESOLUTE_ARM64_DEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-arm64.outputs.resolute-deb-artifact }}
-      UBUNTU_RESOLUTE_ARM64_DDEB_ARTIFACT:
-        value: ${{ jobs.build-ubuntu-arm64.outputs.resolute-ddeb-artifact }}
 
 permissions: {}
 
@@ -74,8 +58,8 @@ jobs:
       attest-artifacts: true
       release-build: ${{ inputs.release-build || false }}
 
-  build-debian-amd64:
-    uses: ./.github/workflows/build-debian.yml
+  build-deb-amd64:
+    uses: ./.github/workflows/build-deb.yml
     permissions:
       artifact-metadata: write
       attestations: write
@@ -84,47 +68,51 @@ jobs:
     with:
       attest-artifacts: true
       arm64: false
-      prod: true
       release-build: ${{ inputs.release-build || false }}
+
+  build-deb-arm64:
+    uses: ./.github/workflows/build-deb.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      attest-artifacts: true
+      arm64: true
+      release-build: ${{ inputs.release-build || false }}
+
+  build-debian-amd64:
+    uses: ./.github/workflows/build-debian.yml
+    permissions:
+      contents: read
+    with:
+      arm64: false
+      prod: true
 
   build-debian-arm64:
     uses: ./.github/workflows/build-debian.yml
     permissions:
-      artifact-metadata: write
-      attestations: write
       contents: read
-      id-token: write
     with:
-      attest-artifacts: true
       arm64: true
       prod: true
-      release-build: ${{ inputs.release-build || false }}
 
   build-ubuntu-amd64:
     uses: ./.github/workflows/build-ubuntu.yml
     permissions:
-      artifact-metadata: write
-      attestations: write
       contents: read
-      id-token: write
     with:
-      attest-artifacts: true
       arm64: false
       prod: true
-      release-build: ${{ inputs.release-build || false }}
 
   build-ubuntu-arm64:
     uses: ./.github/workflows/build-ubuntu.yml
     permissions:
-      artifact-metadata: write
-      attestations: write
       contents: read
-      id-token: write
     with:
-      attest-artifacts: true
       arm64: true
       prod: true
-      release-build: ${{ inputs.release-build || false }}
 
   build-arch:
     uses: ./.github/workflows/build-arch.yml
