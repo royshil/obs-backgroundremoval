@@ -1,13 +1,6 @@
 obs-backgroundremoval
-Copyright (C) 2021-2026 Roy Shilkrot
-Copyright (C) 2023-2026 Kaito Udagawa
+Copyright 2021-2026 Roy Shilkrot
+Copyright 2023-2026 Kaito Udagawa
 
-This product includes software developed by the curl project
-(https://curl.se/), Copyright (C) Daniel Stenberg and contributors, licensed
-under the curl license.
-
-This product includes a pretrained model provided under the following notice.
-
-MediaPipe Selfie Segmentation (landscape)
-Copyright (C) 2021 Google LLC
-License: Apache-2.0
+This product includes the SelfieSegmenter (landscape) model of Google MediaPipe,
+Copyright 2021 Google LLC, licensed under the Apache License, Version 2.0.
