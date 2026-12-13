@@ -1,0 +1,14 @@
+obs-backgroundremoval
+
+Source: https://github.com/royshil/obs-backgroundremoval
+
+Copyright 2026 Kaito Udagawa <umireon@kaito.tokyo>
+Copyright 2021 Google LLC (the weights of MediaPipe Selfie Segmentation)
+
+The plugin is distributed under the GNU General Public License, version 3 or
+later. Each of its source files is under GPL-3.0-or-later, Apache-2.0 or
+CC0-1.0, as the SPDX header of the file states.
+
+On Debian systems, the complete texts of these licenses can be found in
+/usr/share/common-licenses/GPL-3, /usr/share/common-licenses/Apache-2.0 and
+/usr/share/common-licenses/CC0-1.0.

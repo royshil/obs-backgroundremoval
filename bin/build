@@ -10,7 +10,7 @@ debian_forky() {
 }
 
 ubuntu_resolute() {
-    cmake -G Ninja -S "$ROOT_DIR" -B "${PLUGIN_BUILD_DIR:-${PWD:?}}/build"
+    cmake -G Ninja -S "$ROOT_DIR" -B "${PLUGIN_BUILD_DIR:-${PWD:?}}/build" -DCPACK_GENERATOR=DEB
 
     cmake --build "${PLUGIN_BUILD_DIR:-${PWD:?}}/build"
 

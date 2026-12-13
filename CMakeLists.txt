@@ -271,7 +271,13 @@ else()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr && cmake --build build && sudo cmake --install build
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins")
-    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}" RENAME copyright)
+    # The DEB package alone takes the copyright and changelog files that Debian asks for.
+    if(CPACK_GENERATOR STREQUAL "DEB")
+        install(
+            FILES packaging/debian/copyright "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
+            DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}"
+        )
+    endif()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build && cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremoval --component UserPlugin
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "bin/64bit" COMPONENT UserPlugin EXCLUDE_FROM_ALL)
@@ -284,6 +290,12 @@ set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
 string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
 set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal and low-light enhancement for OBS Studio")
+# Debian wants the lines of a description to fit in 80 columns.
+set(CPACK_PACKAGE_DESCRIPTION
+    "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video, as well as enhance low-light scenes."
+)
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/royshil/obs-backgroundremoval")
 
 set(CPACK_ARCHIVE_THREADS 0)
 if(NOT WIN32)
@@ -292,8 +304,8 @@ if(NOT WIN32)
 endif()
 set(CPACK_VERBATIM_VARIABLES TRUE)
 
-set(CPACK_DEBIAN_COMPRESSION_LEVEL 19)
-set(CPACK_DEBIAN_COMPRESSION_TYPE zstd)
+set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
+set(CPACK_DEBIAN_PACKAGE_SECTION video)
 # The Debian revision. The package is rebuilt only for a new version of the plugin, so the revision stays 1.
 set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
 set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
@@ -319,6 +331,16 @@ if(ENABLE_UBSAN)
 endif()
 list(JOIN PLUGIN_DEBIAN_DEPENDS ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
+if(CPACK_GENERATOR STREQUAL "DEB")
+    # Debian requires changelog.Debian.gz, compressed with gzip -9n.
+    string(TIMESTAMP PLUGIN_DEBIAN_CHANGELOG_DATE "%a, %d %b %Y %H:%M:%S +0000" UTC)
+    configure_file(packaging/debian/changelog.in "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian" @ONLY)
+    execute_process(
+        COMMAND gzip -9nc "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian"
+        OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+endif()
 
 if(APPLE)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/packaging/pkg/Distribution.xml.in" "${CMAKE_CURRENT_BINARY_DIR}/Distribution" @ONLY)
