@@ -12,8 +12,10 @@ To keep the `obs-backgroundremoval` project safe and reliable for everyone inclu
 
 ### 1. Licensing and Patent Grant
 
-- **GPL-3.0-or-later**: You agree to distribute your contribution of C and C++ code under the GNU General Public License v3.0 or later.
-- **Patent License**: Refer to the [terms of GNU GPLv3 (Section 11)](https://www.gnu.org/licenses/gpl-3.0.html#section11) about patents.
+- **Existing Files**: Never change the license of an existing file. Your changes to a file are distributed under the license that its SPDX header states. Only the maintainers may change the license of a file, and only with the agreement of everyone who holds copyright in it.
+- **New Files**: Agree with the maintainers on the license of every new file before you submit it.
+- **File Contributors**: Whenever you change a file, add yourself to its SPDX header as `SPDX-FileContributor: Your Legal Name <you@example.com>`, unless you are already there. Use your legal name, not a nickname or a handle.
+- **Patent License**: You grant the patent license that the license of each file requires: [Section 3 of the Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) and [Section 11 of GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html#section11). Do not contribute anything that you cannot license this way.
 
 ### 2. Code Integrity
 
@@ -24,7 +26,7 @@ We always welcome every contribution! To deliver the value of your work to our u
 
 ### 3. Developer Certificate of Origin (DCO) and Commit Signing
 
-Please sign off (-s) all your commits (DCO), and sign all your commits (-S) with your GPG or SSH key:
+Please sign off (-s) all your commits, and sign all your commits (-S) with your GPG or SSH key. By signing off a commit, you certify the Developer Certificate of Origin: https://developercertificate.org/
 
 ```
 git commit -s -S
