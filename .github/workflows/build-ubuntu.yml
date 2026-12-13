@@ -108,6 +108,14 @@ jobs:
         shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      - name: Check the stack of the binary (Ubuntu)
+        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        run: ci_scripts/check-exec-stack build/obs-backgroundremoval.so
+
+      - name: Check the RELRO of the binary (Ubuntu)
+        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        run: ci_scripts/check-full-relro build/obs-backgroundremoval.so
+
       - name: Test (Ubuntu)
         shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"

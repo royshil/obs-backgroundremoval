@@ -209,6 +209,9 @@ target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_PROJECT_NAME}_plugin
 if(NOT WIN32 AND NOT APPLE)
     # Hides STL symbols with libstdc++. See SP-00013.
     target_link_options(${CMAKE_PROJECT_NAME} PRIVATE LINKER:--exclude-libs,ALL)
+    # Full RELRO: the dynamic linker binds every symbol when it loads the plugin, as OBS Studio asks with RTLD_NOW, and
+    # then makes the whole GOT read-only.
+    target_link_options(${CMAKE_PROJECT_NAME} PRIVATE LINKER:-z,relro LINKER:-z,now)
 endif()
 
 set_target_properties(
