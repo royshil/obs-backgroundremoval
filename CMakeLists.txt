@@ -346,33 +346,45 @@ if(CPACK_GENERATOR STREQUAL "DEB")
 endif()
 
 # The RPM package is built on the latest Fedora, for it alone. rpmbuild finds its dependencies from the libraries the
-# plugin links, as it does for the packages of Fedora, and the plugin provides no library to other packages.
-set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later AND Apache-2.0 AND CC0-1.0")
-set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
-set(CPACK_RPM_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
-# The package is rebuilt only for a new version of the plugin, so the release stays 1, followed by the Fedora version.
-set(CPACK_RPM_PACKAGE_RELEASE 1)
-set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
-set(CPACK_RPM_PACKAGE_AUTOREQ yes)
-set(CPACK_RPM_PACKAGE_AUTOPROV no)
-set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
-# debugedit rewrites the source paths in the debug info in place, so the prefix must be shorter than the path of the
-# source directory, as it is in the workspace of GitHub Actions. The build directory holds no source to keep.
-set(CPACK_RPM_BUILD_SOURCE_DIRS_PREFIX "/usr/src/debug/${CMAKE_PROJECT_NAME}")
-set(CPACK_BUILD_SOURCE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}")
-set(CPACK_RPM_FILE_NAME "RPM-DEFAULT")
-# obs-studio-libs owns the directory of the plugins, and filesystem that of the licenses.
-set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "${CMAKE_INSTALL_FULL_LIBDIR}/obs-plugins" "${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses")
-set(PLUGIN_RPM_LICENSE_DIR "${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
-set(CPACK_RPM_USER_FILELIST
-    "%license ${PLUGIN_RPM_LICENSE_DIR}/LICENSE"
-    "%license ${PLUGIN_RPM_LICENSE_DIR}/NOTICE"
-    "%license ${PLUGIN_RPM_LICENSE_DIR}/Apache-2.0.txt"
-    "%license ${PLUGIN_RPM_LICENSE_DIR}/CC0-1.0.txt"
-)
+# plugin links, as it does for the packages of Fedora, and the plugin provides no library to other packages. Like the
+# files that only the RPM package installs, these settings apply when the build is configured for the RPM generator.
 if(CPACK_GENERATOR STREQUAL "RPM")
+    set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later AND Apache-2.0 AND CC0-1.0")
+    set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
+    set(CPACK_RPM_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
+    # The package is rebuilt only for a new version of the plugin, so the release stays 1, followed by the Fedora
+    # version.
+    set(CPACK_RPM_PACKAGE_RELEASE 1)
+    set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+    set(CPACK_RPM_PACKAGE_AUTOREQ yes)
+    set(CPACK_RPM_PACKAGE_AUTOPROV no)
+    set(CPACK_RPM_FILE_NAME "RPM-DEFAULT")
     # The package installs to the paths it was built for, as CPACK_SET_DESTDIR makes it.
     set(CPACK_PACKAGE_RELOCATABLE OFF)
+
+    # debugedit rewrites the source paths in the debug info in place, so the path of the sources in the debuginfo
+    # package must be no longer than the path of the source directory. The workspace of GitHub Actions is long enough;
+    # a shorter checkout gets no debuginfo package rather than a failure. The build directory holds no source to keep.
+    set(CPACK_RPM_BUILD_SOURCE_DIRS_PREFIX "/usr/src/debug/${CMAKE_PROJECT_NAME}")
+    set(CPACK_BUILD_SOURCE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}")
+    string(LENGTH "${CMAKE_CURRENT_SOURCE_DIR}" PLUGIN_RPM_SOURCE_DIR_LENGTH)
+    string(LENGTH "${CPACK_RPM_BUILD_SOURCE_DIRS_PREFIX}/src_0" PLUGIN_RPM_DEBUG_SOURCE_DIR_LENGTH)
+    if(PLUGIN_RPM_SOURCE_DIR_LENGTH LESS PLUGIN_RPM_DEBUG_SOURCE_DIR_LENGTH)
+        message(STATUS "No debuginfo RPM: the source directory needs a path of ${PLUGIN_RPM_DEBUG_SOURCE_DIR_LENGTH} characters or more")
+    else()
+        set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
+    endif()
+
+    # obs-studio-libs owns the directory of the plugins, and filesystem that of the licenses.
+    set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "${CMAKE_INSTALL_FULL_LIBDIR}/obs-plugins" "${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses")
+    set(PLUGIN_RPM_LICENSE_DIR "${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
+    set(CPACK_RPM_USER_FILELIST
+        "%license ${PLUGIN_RPM_LICENSE_DIR}/LICENSE"
+        "%license ${PLUGIN_RPM_LICENSE_DIR}/NOTICE"
+        "%license ${PLUGIN_RPM_LICENSE_DIR}/Apache-2.0.txt"
+        "%license ${PLUGIN_RPM_LICENSE_DIR}/CC0-1.0.txt"
+    )
+
     string(TIMESTAMP PLUGIN_RPM_CHANGELOG_DATE "%a %b %d %Y" UTC)
     configure_file(packaging/rpm/changelog.in "${CMAKE_CURRENT_BINARY_DIR}/rpm-changelog" @ONLY)
     set(CPACK_RPM_CHANGELOG_FILE "${CMAKE_CURRENT_BINARY_DIR}/rpm-changelog")
