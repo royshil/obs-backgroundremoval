@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Fails when a Linux plugin binary asks for an executable stack, which glibc 2.41 and later refuse to give a library
+# that dlopen loads. Without PT_GNU_STACK, the loader gives the library an executable stack.
+#
+#   ci_scripts/check-exec-stack <file>...
+
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+    printf 'Usage: %s <file>...\n' "$0" >&2
+    exit 2
+fi
+
+command -v readelf >/dev/null || {
+    printf 'ERROR: readelf was not found.\n' >&2
+    exit 1
+}
+
+status=0
+for file in "$@"; do
+    if ! readelf -hW "$file" >/dev/null 2>&1; then
+        printf 'FAIL  %s: not an ELF file\n' "$file"
+        status=1
+        continue
+    fi
+    stack="$(readelf -lW "$file" | awk '$1 == "GNU_STACK" { print $(NF - 1) }')"
+    if [[ -z "$stack" ]]; then
+        printf 'FAIL  %s: no PT_GNU_STACK, so the stack is executable\n' "$file"
+        status=1
+    elif [[ "$stack" == *E* ]]; then
+        printf 'FAIL  %s: PT_GNU_STACK is %s, so the stack is executable\n' "$file" "$stack"
+        status=1
+    else
+        printf 'OK    %s: the stack is not executable\n' "$file"
+    fi
+done
+exit "$status"

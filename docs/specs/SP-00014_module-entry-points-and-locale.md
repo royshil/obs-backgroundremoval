@@ -84,11 +84,12 @@ C4503. The strings are under CC0-1.0.
 6. `src/plugin-main.c` does not include `obs-module.h`. It declares the few libobs items it needs
    itself: the incomplete type `obs_module_t` and `blog`.
 7. `obs_module_ver` returns a fixed version, rather than the `LIBOBS_API_VER` of whichever headers
-   the build uses: `(32 << 24) | (2 << 16) | 2` for 32.2.2 on macOS, and `(30 << 24) | (2 << 16) | 3`
-   for 30.2.3 on Windows and Linux. libobs 33 compares only the major and minor versions, and
-   refuses a module that targets a newer libobs than itself, so the value states the oldest libobs
-   that the plugin supports on that platform. On macOS the plugin is built against the Qt and the
-   libobs stubs of OBS Studio 32.2.2.
+   the build uses: `(32 << 24) | (2 << 16) | 2` for 32.2.2 on macOS, `(30 << 24) | (2 << 16) | 3`
+   for 30.2.3 on Windows, and `(30 << 24) | (0 << 16) | 2` for 30.0.2 on Linux. libobs 33 compares
+   only the major and minor versions, and refuses a module that targets a newer libobs than
+   itself, so the value states the oldest libobs that the plugin supports on that platform. libobs
+   30.0.2 does not compare it. On macOS the plugin is built against the Qt and the libobs stubs of
+   OBS Studio 32.2.2.
 
 ### Lifecycle and module information
 

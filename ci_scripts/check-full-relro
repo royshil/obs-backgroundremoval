@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Fails when a Linux plugin binary lacks full RELRO: BIND_NOW, so that the dynamic linker binds every symbol when it
+# loads the binary, and PT_GNU_RELRO, so that it then makes the whole GOT read-only.
+#
+#   ci_scripts/check-full-relro <file>...
+
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+    printf 'Usage: %s <file>...\n' "$0" >&2
+    exit 2
+fi
+
+command -v readelf >/dev/null || {
+    printf 'ERROR: readelf was not found.\n' >&2
+    exit 1
+}
+
+status=0
+for file in "$@"; do
+    if ! readelf -hW "$file" >/dev/null 2>&1; then
+        printf 'FAIL  %s: not an ELF file\n' "$file"
+        status=1
+        continue
+    fi
+    missing=()
+    readelf -dW "$file" | grep -qE '\(BIND_NOW\)|\(FLAGS(_1)?\).*\bNOW\b' || missing+=(BIND_NOW)
+    readelf -lW "$file" | grep -q 'GNU_RELRO' || missing+=(PT_GNU_RELRO)
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        printf 'FAIL  %s: no %s\n' "$file" "${missing[*]}"
+        status=1
+    else
+        printf 'OK    %s: full RELRO\n' "$file"
+    fi
+done
+exit "$status"

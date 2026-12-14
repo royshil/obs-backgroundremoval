@@ -68,6 +68,16 @@ jobs:
         working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --parallel
 
+      - name: Check the stack of the binary (Arch)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-exec-stack" build/obs-backgroundremoval.so'
+
+      - name: Check the RELRO of the binary (Arch)
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+        working-directory: /home/runner
+        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-full-relro" build/obs-backgroundremoval.so'
+
       - name: Run unit tests (Arch)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
