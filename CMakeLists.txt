@@ -345,9 +345,11 @@ if(CPACK_GENERATOR STREQUAL "DEB")
     )
 endif()
 
-# The RPM package is built on the latest Fedora, for it alone. rpmbuild finds its dependencies from the libraries the
-# plugin links, as it does for the packages of Fedora, and the plugin provides no library to other packages. Like the
-# files that only the RPM package installs, these settings apply when the build is configured for the RPM generator.
+# The RPM package is built on the oldest Fedora still supported, Fedora 44, so that one package installs on it and on the
+# later releases: Qt marks a binary with the version of Qt it was built with, and rpmbuild makes that the lower bound.
+# rpmbuild finds the dependencies from the libraries the plugin links, as it does for the packages of Fedora, and the
+# plugin provides no library to other packages. Like the files that only the RPM package installs, these settings apply
+# when the build is configured for the RPM generator.
 if(CPACK_GENERATOR STREQUAL "RPM")
     set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later AND Apache-2.0 AND CC0-1.0")
     set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")

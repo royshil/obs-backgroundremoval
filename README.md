@@ -33,7 +33,7 @@ Your video never leaves your computer. The plugin goes online only to check the 
 | macOS       | 13 or later     | PKG     | 1    |
 | Debian      | Stable or later | DEB     | 1    |
 | Ubuntu      | 24.04 or later  | DEB     | 1    |
-| Fedora      | The latest      | RPM     | 1    |
+| Fedora      | 44 or later     | RPM     | 1    |
 | Linux Mint  | 22 or later     | DEB     | 2    |
 | Pop!_OS     | 24.04 or later  | DEB     | 2    |
 | Arch Linux  | Rolling         | AUR     | -    |
