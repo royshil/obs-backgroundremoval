@@ -82,6 +82,30 @@ jobs:
       arm64: true
       release-build: ${{ inputs.release-build || false }}
 
+  build-rpm-amd64:
+    uses: ./.github/workflows/build-rpm.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      attest-artifacts: true
+      arm64: false
+      release-build: ${{ inputs.release-build || false }}
+
+  build-rpm-arm64:
+    uses: ./.github/workflows/build-rpm.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      attest-artifacts: true
+      arm64: true
+      release-build: ${{ inputs.release-build || false }}
+
   build-debian-amd64:
     uses: ./.github/workflows/build-debian.yml
     permissions:

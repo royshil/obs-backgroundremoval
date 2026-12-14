@@ -97,6 +97,15 @@ jobs:
             $assetsWithTitles[$deb.Name] = $null
           }
 
+          # build-rpm.yml leaves the names of the RPM packages to CPack.
+          $rpms = @(Get-ChildItem -Path $env:ARTIFACTS_DIR -File -Filter '*.rpm')
+          if ($rpms.Count -ne 4) {
+            throw "Expected an rpm and a debuginfo rpm for x86_64 and for aarch64, and found $($rpms.Name -join ', ')."
+          }
+          foreach ($rpm in $rpms) {
+            $assetsWithTitles[$rpm.Name] = $null
+          }
+
           $assets = $assetsWithTitles.GetEnumerator() | ForEach-Object {
             $artifactPath = Join-Path $env:ARTIFACTS_DIR $_.Key
 
