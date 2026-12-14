@@ -26,18 +26,12 @@ on:
         required: true
         type: string
     outputs:
-      zip-artifact:
-        description: ZIP artifact for Windows.
-        value: ${{ jobs.build.outputs.ZIP_ARTIFACT_NAME }}
-      portable-zip-artifact:
-        description: ZIP artifact for a portable OBS Studio on Windows.
-        value: ${{ jobs.build.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
       msi-artifact:
         description: MSI artifact for Windows.
         value: ${{ jobs.build.outputs.MSI_ARTIFACT_NAME }}
-      pdb-artifact:
-        description: PDB artifact for Windows.
-        value: ${{ jobs.build.outputs.PDB_ARTIFACT_NAME }}
+      debug-artifact:
+        description: Plugin DLL and its PDB for Windows.
+        value: ${{ jobs.build.outputs.DEBUG_ARTIFACT_NAME }}
 
 jobs:
   build:
@@ -47,10 +41,8 @@ jobs:
     environment: ${{ inputs.release-build && 'release-windows' || null }}
 
     outputs:
-      ZIP_ARTIFACT_NAME: ${{ steps.package-zip.outputs.ZIP_ARTIFACT_NAME }}
-      PORTABLE_ZIP_ARTIFACT_NAME: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
       MSI_ARTIFACT_NAME: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
-      PDB_ARTIFACT_NAME: ${{ steps.package-pdb.outputs.PDB_ARTIFACT_NAME }}
+      DEBUG_ARTIFACT_NAME: ${{ steps.package-debug.outputs.DEBUG_ARTIFACT_NAME }}
 
     steps:
       - name: Enable Windows long paths
@@ -106,81 +98,37 @@ jobs:
         with:
           files: build/RelWithDebInfo/obs-backgroundremoval.dll
 
-      - name: Package ZIP artifact (Windows)
-        id: package-zip
+      - name: Package debug artifact (Windows)
+        id: package-debug
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         env:
           PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
         run: |
-          $ZIP_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64.zip"
-
-          cmake --install build --config RelWithDebInfo --prefix build_package/obs-studio/plugins
-          Copy-Item -Path 'docs\windows\INSTALL.html' -Destination build_package -Force
-
-          if (-not (Test-Path 'build_package\INSTALL.html')) {
-            throw 'INSTALL.html is missing from the Windows package.'
-          }
-          # OBS Studio 33 and later load the first DLL; OBS Studio 32 and earlier load the second.
-          foreach ($DLL_PATH in @(
-              'build_package\obs-studio\plugins\obs-backgroundremoval\obs-backgroundremoval.dll',
-              'build_package\obs-studio\plugins\obs-backgroundremoval\bin\64bit\obs-backgroundremoval.dll')) {
-            if (-not (Test-Path -LiteralPath $DLL_PATH -PathType Leaf)) {
-              throw "$DLL_PATH is missing from the Windows package."
-            }
-          }
-
-          Set-Location 'build_package'
-          Compress-Archive -Path '*' -DestinationPath (Join-Path $env:GITHUB_WORKSPACE $ZIP_ARTIFACT_NAME)
-          Add-Content -Value "ZIP_ARTIFACT_NAME=$ZIP_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
-
-      - name: Package portable ZIP artifact (Windows)
-        id: package-portable-zip
-        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
-        env:
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
-        run: |
-          $PORTABLE_ZIP_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64-portable.zip"
-
-          # Extracted into the directory of a portable OBS Studio.
-          cmake --install build --config RelWithDebInfo --prefix build_portable --component Portable
-
-          # OBS Studio 33 and later load the first DLL; OBS Studio 32 and earlier load the second.
-          foreach ($PORTABLE_PATH in @(
-              'build_portable\plugins\obs-backgroundremoval\obs-backgroundremoval.dll',
-              'build_portable\obs-plugins\64bit\obs-backgroundremoval.dll')) {
-            if (-not (Test-Path -LiteralPath $PORTABLE_PATH -PathType Leaf)) {
-              throw "$PORTABLE_PATH is missing from the portable Windows package."
-            }
-          }
-
-          Set-Location 'build_portable'
-          Compress-Archive -Path '*' -DestinationPath (Join-Path $env:GITHUB_WORKSPACE $PORTABLE_ZIP_ARTIFACT_NAME)
-          Add-Content -Value "PORTABLE_ZIP_ARTIFACT_NAME=$PORTABLE_ZIP_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
-
-      - name: Package PDB artifact (Windows)
-        id: package-pdb
-        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
-        env:
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
-        run: |
-          $PDB_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64-pdb.7z"
+          # The plugin DLL and its PDB, side by side at the top of the archive, for anyone who wants them.
+          $DEBUG_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64-debug.7z"
           $DLL_FILES = @(Get-ChildItem -LiteralPath build -Filter 'obs-backgroundremoval.dll' -File -Recurse)
           if ($DLL_FILES.Count -ne 1) {
             throw "Expected exactly one obs-backgroundremoval.dll, found $($DLL_FILES.Count)."
           }
-          $PDB_PATH = [System.IO.Path]::ChangeExtension($DLL_FILES[0].FullName, '.pdb')
+          $DLL_PATH = $DLL_FILES[0].FullName
+          $PDB_PATH = [System.IO.Path]::ChangeExtension($DLL_PATH, '.pdb')
           if (-not (Test-Path -LiteralPath $PDB_PATH -PathType Leaf)) {
             throw "The linker PDB was not found next to the plugin DLL: $PDB_PATH"
           }
 
           $SEVEN_ZIP = (Get-Command 7z.exe -ErrorAction Stop).Source
-          $PDB_ARCHIVE = Join-Path $env:GITHUB_WORKSPACE $PDB_ARTIFACT_NAME
-          & $SEVEN_ZIP a -t7z -mx=9 $PDB_ARCHIVE $PDB_PATH
-          if ($LASTEXITCODE -ne 0) { throw 'PDB compression failed.' }
+          $DEBUG_ARCHIVE = Join-Path $env:GITHUB_WORKSPACE $DEBUG_ARTIFACT_NAME
+          & $SEVEN_ZIP a -t7z -mx=9 $DEBUG_ARCHIVE $DLL_PATH $PDB_PATH
+          if ($LASTEXITCODE -ne 0) { throw 'Debug archive compression failed.' }
 
-          & $SEVEN_ZIP t $PDB_ARCHIVE
-          if ($LASTEXITCODE -ne 0) { throw 'PDB archive validation failed.' }
-          Add-Content -Value "PDB_ARTIFACT_NAME=$PDB_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          & $SEVEN_ZIP t $DEBUG_ARCHIVE
+          if ($LASTEXITCODE -ne 0) { throw 'Debug archive validation failed.' }
+
+          $ENTRIES = @(& $SEVEN_ZIP l -ba -slt $DEBUG_ARCHIVE | Where-Object { $_ -like 'Path = *' } | ForEach-Object { $_.Substring(7) } | Sort-Object)
+          if (($ENTRIES -join ',') -cne 'obs-backgroundremoval.dll,obs-backgroundremoval.pdb') {
+            throw "Unexpected entries in the debug archive: $($ENTRIES -join ', ')"
+          }
+          Add-Content -Value "DEBUG_ARTIFACT_NAME=$DEBUG_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
       - name: Install WiX Toolset (Windows)
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
@@ -240,43 +188,17 @@ jobs:
             }
           }
 
-      - name: Attest ZIP artifact
-        if: inputs.attest-artifacts
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: ${{ steps.package-zip.outputs.ZIP_ARTIFACT_NAME }}
-
-      - name: Attest portable ZIP artifact
-        if: inputs.attest-artifacts
-        uses: actions/attest@v4.2.2
-        with:
-          subject-path: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
-
       - name: Attest MSI artifact
         if: inputs.attest-artifacts
         uses: actions/attest@v4.2.2
         with:
           subject-path: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
 
-      - name: Attest PDB artifact
+      - name: Attest debug artifact
         if: inputs.attest-artifacts
         uses: actions/attest@v4.2.2
         with:
-          subject-path: ${{ steps.package-pdb.outputs.PDB_ARTIFACT_NAME }}
-
-      - name: Upload ZIP artifact
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          path: ${{ steps.package-zip.outputs.ZIP_ARTIFACT_NAME }}
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload portable ZIP artifact
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          path: ${{ steps.package-portable-zip.outputs.PORTABLE_ZIP_ARTIFACT_NAME }}
-          archive: false
-          if-no-files-found: error
+          subject-path: ${{ steps.package-debug.outputs.DEBUG_ARTIFACT_NAME }}
 
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v7.0.2
@@ -285,9 +207,9 @@ jobs:
           archive: false
           if-no-files-found: error
 
-      - name: Upload PDB artifact
+      - name: Upload debug artifact
         uses: actions/upload-artifact@v7.0.2
         with:
-          path: ${{ steps.package-pdb.outputs.PDB_ARTIFACT_NAME }}
+          path: ${{ steps.package-debug.outputs.DEBUG_ARTIFACT_NAME }}
           archive: false
           if-no-files-found: error

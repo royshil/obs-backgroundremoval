@@ -80,10 +80,8 @@ jobs:
           $artifacts = ConvertFrom-Json -InputObject $env:ARTIFACTS
 
           $assetsWithTitles = @{
-            $artifacts.WINDOWS_X64_ZIP_ARTIFACT = $null
-            $artifacts.WINDOWS_X64_PORTABLE_ZIP_ARTIFACT = $null
             $artifacts.WINDOWS_X64_MSI_ARTIFACT = $null
-            $artifacts.WINDOWS_X64_PDB_ARTIFACT = $null
+            $artifacts.WINDOWS_X64_DEBUG_ARTIFACT = $null
             $artifacts.MACOS_DSYM_ARTIFACT = $null
             $artifacts.MACOS_PKG_ARTIFACT = $null
           }
@@ -116,6 +114,17 @@ jobs:
               --signer-digest $env:GITHUB_SHA `
               --deny-self-hosted-runners | Out-Host
 
+            # A DEB or RPM of a pre-release has a tilde in its version, as in 2.0.0~beta.1, and so in its file name.
+            # GitHub Releases would turn the tilde into a period; a hyphen instead keeps the version as in VERSION.
+            if ($_.Key.Contains('~')) {
+              $assetPath = Join-Path $env:ARTIFACTS_DIR $_.Key.Replace('~', '-')
+              if (Test-Path -LiteralPath $assetPath) {
+                throw "$assetPath already exists."
+              }
+              Move-Item -LiteralPath $artifactPath -Destination $assetPath
+              $artifactPath = $assetPath
+            }
+
             if ($_.Value)
             {
               "$artifactPath#$($_.Value)"
@@ -125,6 +134,28 @@ jobs:
               "$artifactPath"
             }
           }
+
+          # The buttons of the release notes link to the packages by their names as attached.
+          $assetNames = @($assets | ForEach-Object { Split-Path -Leaf ($_ -replace '#.*$', '') })
+          function Select-AssetName([string] $Pattern) {
+            $found = @($assetNames | Where-Object { $_ -like $Pattern })
+            if ($found.Count -ne 1) {
+              throw "Expected one asset like $Pattern, and found $($found -join ', ')."
+            }
+            $found[0]
+          }
+          $downloadUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME"
+          $buttons = [ordered]@{
+            '**Windows** x64' = $artifacts.WINDOWS_X64_MSI_ARTIFACT
+            '**macOS** universal' = $artifacts.MACOS_PKG_ARTIFACT
+            '**Debian** amd64' = Select-AssetName 'obs-backgroundremoval_*_amd64.deb'
+            '**Debian** arm64' = Select-AssetName 'obs-backgroundremoval_*_arm64.deb'
+            '**Ubuntu** amd64' = Select-AssetName 'obs-backgroundremoval_*_amd64.deb'
+            '**Ubuntu** arm64' = Select-AssetName 'obs-backgroundremoval_*_arm64.deb'
+            '**Fedora** x86_64' = Select-AssetName 'obs-backgroundremoval-[0-9]*.x86_64.rpm'
+            '**Fedora** aarch64' = Select-AssetName 'obs-backgroundremoval-[0-9]*.aarch64.rpm'
+          }
+          $notes = ($buttons.GetEnumerator() | ForEach-Object { "[<kbd>$($_.Key)</kbd>]($downloadUrl/$($_.Value))" }) -join ' '
 
           $release = gh release list `
             --repo $env:GITHUB_REPOSITORY `
@@ -138,7 +169,7 @@ jobs:
             gh release create $env:GITHUB_REF_NAME @assets `
               --repo $env:GITHUB_REPOSITORY `
               --draft `
-              --generate-notes `
+              --notes $notes `
               --title $env:GITHUB_REF_NAME `
               --verify-tag
           } elseif ($release.isDraft) {
