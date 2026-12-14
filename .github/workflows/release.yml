@@ -80,10 +80,8 @@ jobs:
           $artifacts = ConvertFrom-Json -InputObject $env:ARTIFACTS
 
           $assetsWithTitles = @{
-            $artifacts.WINDOWS_X64_ZIP_ARTIFACT = $null
-            $artifacts.WINDOWS_X64_PORTABLE_ZIP_ARTIFACT = $null
             $artifacts.WINDOWS_X64_MSI_ARTIFACT = $null
-            $artifacts.WINDOWS_X64_PDB_ARTIFACT = $null
+            $artifacts.WINDOWS_X64_DEBUG_ARTIFACT = $null
             $artifacts.MACOS_DSYM_ARTIFACT = $null
             $artifacts.MACOS_PKG_ARTIFACT = $null
           }
@@ -115,6 +113,17 @@ jobs:
               --source-digest $env:GITHUB_SHA `
               --signer-digest $env:GITHUB_SHA `
               --deny-self-hosted-runners | Out-Host
+
+            # A DEB or RPM of a pre-release has a tilde in its version, as in 2.0.0~beta.1, and so in its file name.
+            # GitHub Releases would turn the tilde into a period; a hyphen instead keeps the version as in VERSION.
+            if ($_.Key.Contains('~')) {
+              $assetPath = Join-Path $env:ARTIFACTS_DIR $_.Key.Replace('~', '-')
+              if (Test-Path -LiteralPath $assetPath) {
+                throw "$assetPath already exists."
+              }
+              Move-Item -LiteralPath $artifactPath -Destination $assetPath
+              $artifactPath = $assetPath
+            }
 
             if ($_.Value)
             {
