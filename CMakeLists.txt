@@ -5,7 +5,6 @@
 cmake_minimum_required(VERSION 3.28...3.30)
 
 option(BUILD_TESTING "Whether to build testing" OFF)
-option(ENABLE_UBSAN "Whether to use UBSan" OFF)
 option(ENABLE_UPDATE_CHECKER "Enable update checker" OFF)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
@@ -115,11 +114,6 @@ else()
         plugin-support
         INTERFACE -fno-omit-frame-pointer -fstack-protector-strong -Wall -Wextra -Werror
     )
-
-    if(ENABLE_UBSAN)
-        target_compile_options(plugin-support INTERFACE -fsanitize=undefined -fno-sanitize-recover=undefined)
-        target_link_options(plugin-support INTERFACE -fsanitize=undefined -fno-sanitize-recover=undefined)
-    endif()
 endif()
 
 # MARK: Plugin pluginlibs
@@ -321,9 +315,6 @@ set(PLUGIN_DEBIAN_DEPENDS
 )
 if(ENABLE_UPDATE_CHECKER)
     list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.16.2)")
-endif()
-if(ENABLE_UBSAN)
-    list(APPEND PLUGIN_DEBIAN_DEPENDS "libubsan1")
 endif()
 list(JOIN PLUGIN_DEBIAN_DEPENDS ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")

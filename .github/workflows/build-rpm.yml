@@ -62,7 +62,6 @@ jobs:
           cmake -S "${GITHUB_WORKSPACE:?}" -B build \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DBUILD_TESTING=OFF" \
-            "-DENABLE_UBSAN=OFF" \
             "-DENABLE_UPDATE_CHECKER=ON" \
             "-DCMAKE_INSTALL_PREFIX=/usr" \
             "-DCPACK_GENERATOR=RPM"

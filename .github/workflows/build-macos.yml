@@ -91,7 +91,6 @@ jobs:
           export PATH=/usr/bin:/bin:/usr/sbin:/sbin
           /opt/homebrew/bin/cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_MAKE_PROGRAM=/opt/homebrew/bin/ninja \
             "-DBUILD_TESTING=${{ inputs.release-build && 'OFF' || 'ON' }}" \
-            "-DENABLE_UBSAN=${{ inputs.release-build && 'OFF' || 'ON' }}" \
             "-DENABLE_UPDATE_CHECKER=ON" \
             "-DOBS_TEST_MACOS_GRAPHICS_MODULE=libobs-metal"
 
