@@ -24,6 +24,7 @@ class AboutDialog : public QDialog
   private:
     void setupUi(const QString &version, bool updateNotificationsEnabled);
 
+    QLabel *const logoLabel;
     QLabel *const productNameLabel;
     QLabel *const authorLabel;
     QLabel *const versionLabel;
