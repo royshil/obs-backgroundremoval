@@ -26,7 +26,8 @@ copy of each text to maintain.
 1. The binary carries `LICENSE`, `NOTICE` and every license text in `LICENSES` that the plugin is
    distributed under, as NUL-terminated strings with the bytes of the files.
 2. The texts are embedded at compile time, with `#embed` where the compiler supports it, and
-   otherwise through a raw string literal that the build generates from the file.
+   otherwise through a raw string literal that the build generates from the file. A change to a
+   file makes the next build embed its new bytes, without a manual reconfigure.
 3. The About dialog shows the texts in one list, each under a heading with its file or license
    name, in the order of `kLegalAll`.
 4. `LICENSE`, `NOTICE` and the texts in `LICENSES` are checked out with LF line ends on every

@@ -196,6 +196,7 @@ set(LICENSE_FILES
 
 block()
     foreach(license_file IN LISTS LICENSE_FILES)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${license_file}")
         file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${license_file}" license_content)
         file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/include/${license_file}.inc" CONTENT "R\"AZBYCX(@license_content@)AZBYCX\"" @ONLY)
     endforeach()
@@ -206,6 +207,7 @@ endblock()
 # The About dialog shows docs/logo.svg from these bytes, embedded as the license texts are, so that the plugin installs no
 # data file for it.
 block()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS docs/logo.svg)
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/docs/logo.svg" logo_content)
     file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/include/docs/logo.svg.inc" CONTENT "R\"AZBYCX(@logo_content@)AZBYCX\"" @ONLY)
 endblock()
