@@ -38,7 +38,6 @@ jobs:
       id-token: write
     with:
       attest-artifacts: true
-      prod: true
       release-build: ${{ inputs.release-build || false }}
       runs-on: windows-2025-vs2026
 
@@ -108,7 +107,6 @@ jobs:
       contents: read
     with:
       arm64: false
-      prod: true
 
   build-debian-arm64:
     uses: ./.github/workflows/build-debian.yml
@@ -116,7 +114,6 @@ jobs:
       contents: read
     with:
       arm64: true
-      prod: true
 
   build-ubuntu-amd64:
     uses: ./.github/workflows/build-ubuntu.yml
@@ -124,7 +121,6 @@ jobs:
       contents: read
     with:
       arm64: false
-      prod: true
 
   build-ubuntu-arm64:
     uses: ./.github/workflows/build-ubuntu.yml
@@ -132,19 +128,15 @@ jobs:
       contents: read
     with:
       arm64: true
-      prod: true
 
   build-arch:
     uses: ./.github/workflows/build-arch.yml
     permissions:
       contents: read
     with:
-      prod: true
       release-build: ${{ inputs.release-build || false }}
 
   test-quality:
     uses: ./.github/workflows/test-quality.yml
     permissions:
       contents: read
-    with:
-      prod: true

@@ -8,11 +8,6 @@ name: Test quality (Ubuntu)
 
 on:
   workflow_call:
-    inputs:
-      prod:
-        description: Builds with the defaults of a production build.
-        required: true
-        type: boolean
 
 env:
   DEBIAN_FRONTEND: noninteractive
@@ -48,13 +43,10 @@ jobs:
 
       - name: Configure (Ubuntu)
         shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        env:
-          ENABLE_UBSAN: ${{ inputs.prod && 'OFF' || 'ON' }}
         run: |
           cmake -S "${GITHUB_WORKSPACE:?}" -B build \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DBUILD_TESTING=ON" \
-            "-DENABLE_UBSAN=${ENABLE_UBSAN:?}" \
             "-DENABLE_UPDATE_CHECKER=ON"
 
       - name: Build (Ubuntu)

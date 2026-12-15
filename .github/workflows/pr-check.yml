@@ -22,7 +22,6 @@ jobs:
       contents: read
     with:
       attest-artifacts: false
-      prod: false
       release-build: false
       runs-on: windows-2025-vs2026
 
@@ -76,7 +75,6 @@ jobs:
       contents: read
     with:
       arm64: false
-      prod: false
 
   build-debian-arm64:
     uses: ./.github/workflows/build-debian.yml
@@ -84,7 +82,6 @@ jobs:
       contents: read
     with:
       arm64: true
-      prod: false
 
   build-ubuntu-amd64:
     uses: ./.github/workflows/build-ubuntu.yml
@@ -92,7 +89,6 @@ jobs:
       contents: read
     with:
       arm64: false
-      prod: false
 
   build-ubuntu-arm64:
     uses: ./.github/workflows/build-ubuntu.yml
@@ -100,22 +96,18 @@ jobs:
       contents: read
     with:
       arm64: true
-      prod: false
 
   build-arch:
     uses: ./.github/workflows/build-arch.yml
     permissions:
       contents: read
     with:
-      prod: false
       release-build: false
 
   test-quality:
     uses: ./.github/workflows/test-quality.yml
     permissions:
       contents: read
-    with:
-      prod: false
 
   accept-pr-check:
     if: always()
