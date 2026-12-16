@@ -6,10 +6,24 @@
 
 #include <string>
 
-#include <BackgroundRemoval/D3D11/D3D11Support.hpp>
+#if defined(_WIN32)
+#include <d3d11.h>
+#include <wrl/client.h>
+#else
+#error "The Direct3D 11 applet is built only on Windows."
+#endif
 
 namespace BackgroundRemoval
 {
+
+/// Throws std::runtime_error naming what and the result when it failed.
+void throwIfFailed(HRESULT result, const char *what);
+
+/// Compiles HLSL as libobs-d3d11 compiles the shaders of an effect: D3DCompile() at D3DCOMPILE_OPTIMIZATION_LEVEL3, for
+/// target such as "vs_4_0" or "ps_4_0", from the function entry.
+/// @throws std::runtime_error with the messages of the compiler when it fails.
+auto compileShader(const std::string &source, const char *name, const char *entry, const char *target)
+    -> Microsoft::WRL::ComPtr<ID3DBlob>;
 
 /// A Direct3D 11 device on the default adapter, of the feature levels libobs-d3d11 asks for, 11.0 down to 10.0, for the
 /// Direct3D 11 backends of MPLSApplet: the checks, which draw into textures of their own, and the app, which draws into

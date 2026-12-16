@@ -14,8 +14,8 @@ an inference gate. The plugin does not build or ship them.
 
 The backends are in the sources of the plugin, beside `MPLSOpsEffect` and `MaskCompositorOpsEffect`, whose passes they
 port, so that a change to those passes meets them, but the plugin does not build them either. What they need of OpenGL
-besides a context is in `src/BackgroundRemoval/OpenGL`, and of Direct3D 11 besides a device in
-`src/BackgroundRemoval/D3D11`; the context, `OpenGLContext`, and the device, `D3D11Device`, are the tools'.
+besides a context is in `src/BackgroundRemoval/OpenGL`. Each Direct3D 11 backend carries its own copy of what it needs
+of Direct3D 11 besides a device. The context, `OpenGLContext`, and the device, `D3D11Device`, are the tools'.
 
 The backends draw the passes as the renderers of OBS Studio draw those of `MPLSOpsEffect` and
 `MaskCompositorOpsEffect`, without the rest of libobs, whose own work would blur what the passes cost, so that the

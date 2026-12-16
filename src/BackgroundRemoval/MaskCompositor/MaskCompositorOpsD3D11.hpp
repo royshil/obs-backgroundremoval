@@ -8,7 +8,13 @@
 #include <cstdint>
 #include <memory>
 
-#include <BackgroundRemoval/D3D11/D3D11Support.hpp>
+#if defined(_WIN32)
+#include <d3d11.h>
+#include <wrl/client.h>
+#else
+#error "The Direct3D 11 backends are built only on Windows."
+#endif
+
 #include <BackgroundRemoval/MaskCompositor/MaskCompositorOps.hpp>
 
 namespace BackgroundRemoval

@@ -30,14 +30,7 @@ set(TARGETS MPLSModel MPLSCheckSupport)
 if(WIN32)
     # The Direct3D 11 backends of the network and the compositor, kept in the sources of the plugin beside the backends
     # they port, and the device that runs them without libobs.
-    add_library(
-        MPLSD3D11
-        STATIC
-        D3D11Device.cpp
-        "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/D3D11/D3D11Support.cpp"
-        "${MPLS_SOURCE_DIR}/MPLSOpsD3D11.cpp"
-        "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsD3D11.cpp"
-    )
+    add_library(MPLSD3D11 STATIC D3D11Device.cpp "${MPLS_SOURCE_DIR}/MPLSOpsD3D11.cpp" "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsD3D11.cpp")
     target_link_libraries(MPLSD3D11 PUBLIC MPLSModel d3d11 dxgi d3dcompiler)
 
     # MPLSD3D11Check: evaluates the network on an image and compares the probability with a reference.

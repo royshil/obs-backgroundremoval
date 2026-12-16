@@ -16,7 +16,6 @@
 
 #include <dxgi1_2.h>
 
-#include <BackgroundRemoval/D3D11/D3D11Support.hpp>
 #include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsD3D11.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsD3D11.hpp>
 

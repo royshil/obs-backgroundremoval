@@ -8,9 +8,12 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <stdexcept>
 #include <string>
+
+#include <d3dcompiler.h>
 
 using Microsoft::WRL::ComPtr;
 
@@ -19,6 +22,61 @@ namespace BackgroundRemoval
 
 namespace
 {
+
+/// The HLSL of a vertex shader that draws as gs_draw_sprite() under the projection of the target, from a strip of four
+/// vertices without a vertex buffer (Draw(4, 0) as D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP): the vertices and their uv
+/// as build_sprite_norm() of libobs makes them, uv 0 at the first texel of the target, row 0, at the top, and 1 past
+/// its last, so that the rows of the targets are in the order the CPU writes and reads them. It writes VertData, with
+/// pos at SV_Position and uv at TEXCOORD0, as the VSDefault of the effects writes it.
+constexpr char kSpriteVertexShader[] = R"HLSL(
+struct VertData {
+	float4 pos : SV_Position;
+	float2 uv : TEXCOORD0;
+};
+
+VertData main(uint id : SV_VertexID)
+{
+	VertData vert_out;
+	float2 uv = float2(float(id & 1), float(id >> 1));
+	vert_out.pos = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
+	vert_out.uv = uv;
+	return vert_out;
+}
+)HLSL";
+
+/// Throws std::runtime_error naming what and the result when it failed.
+void throwIfFailed(HRESULT result, const char *what)
+{
+    if (FAILED(result))
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%08lX", static_cast<unsigned long>(result));
+        throw std::runtime_error(std::string(what) + ": HRESULT " + code);
+    }
+}
+
+/// Compiles HLSL as libobs-d3d11 compiles the shaders of an effect: D3DCompile() at D3DCOMPILE_OPTIMIZATION_LEVEL3, for
+/// target such as "vs_4_0" or "ps_4_0", from the function entry.
+/// @throws std::runtime_error with the messages of the compiler when it fails.
+auto compileShader(const std::string &source, const char *name, const char *entry, const char *target)
+    -> ComPtr<ID3DBlob>
+{
+    ComPtr<ID3DBlob> shader;
+    ComPtr<ID3DBlob> errors;
+    const HRESULT result = D3DCompile(source.data(), source.size(), name, nullptr, nullptr, entry, target,
+                                      D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &shader, &errors);
+    if (FAILED(result))
+    {
+        std::string message = std::string("Failed to compile the Direct3D 11 shader ") + name;
+        if (errors && errors->GetBufferSize() > 0)
+        {
+            message += ": ";
+            message.append(static_cast<const char *>(errors->GetBufferPointer()), errors->GetBufferSize());
+        }
+        throw std::runtime_error(message);
+    }
+    return shader;
+}
 
 // The uniforms of MaskCompositorOpsEffect.cpp at the registers MaskCompositorOpsD3D11 binds them to, the parameters in
 // a constant buffer as libobs-d3d11 gathers them into one, and TARGET as libobs-d3d11 translates it. The pixel shaders

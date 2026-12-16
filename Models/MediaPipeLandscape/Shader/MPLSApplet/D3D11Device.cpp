@@ -6,14 +6,46 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include <d3d11sdklayers.h>
+#include <d3dcompiler.h>
 #include <dxgi.h>
 
 namespace BackgroundRemoval
 {
+
+void throwIfFailed(HRESULT result, const char *what)
+{
+    if (FAILED(result))
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%08lX", static_cast<unsigned long>(result));
+        throw std::runtime_error(std::string(what) + ": HRESULT " + code);
+    }
+}
+
+auto compileShader(const std::string &source, const char *name, const char *entry, const char *target)
+    -> Microsoft::WRL::ComPtr<ID3DBlob>
+{
+    Microsoft::WRL::ComPtr<ID3DBlob> shader;
+    Microsoft::WRL::ComPtr<ID3DBlob> errors;
+    const HRESULT result = D3DCompile(source.data(), source.size(), name, nullptr, nullptr, entry, target,
+                                      D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &shader, &errors);
+    if (FAILED(result))
+    {
+        std::string message = std::string("Failed to compile the Direct3D 11 shader ") + name;
+        if (errors && errors->GetBufferSize() > 0)
+        {
+            message += ": ";
+            message.append(static_cast<const char *>(errors->GetBufferPointer()), errors->GetBufferSize());
+        }
+        throw std::runtime_error(message);
+    }
+    return shader;
+}
 
 D3D11Device::D3D11Device()
 {
