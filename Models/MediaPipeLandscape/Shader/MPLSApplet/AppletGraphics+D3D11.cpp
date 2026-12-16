@@ -147,6 +147,11 @@ class AppletGraphicsD3D11 final : public AppletGraphics
         throwIfFailed(device()->GetDeviceRemovedReason(), "The Direct3D 11 device was removed");
     }
 
+    void setSettings(const Settings &settings) override
+    {
+        pipeline_.apply(settings);
+    }
+
     void setOverlay(const SDL_Surface &overlay) override
     {
         if (!overlayTexture_ || overlayWidth_ != overlay.w || overlayHeight_ != overlay.h)

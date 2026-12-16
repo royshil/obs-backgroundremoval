@@ -84,7 +84,25 @@ if(SDL3_FOUND)
     else()
         target_sources(MPLSApplet PRIVATE AppletGraphics+OpenGL.cpp)
         target_link_libraries(MPLSApplet PRIVATE MPLSOpenGL)
-        if(NOT APPLE)
+        if(APPLE)
+            # An app of its own, so that macOS asks for the camera on its behalf and it can be driven as an app.
+            set_target_properties(
+                MPLSApplet
+                PROPERTIES
+                    MACOSX_BUNDLE TRUE
+                    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/MPLSApplet.Info.plist.in"
+                    MACOSX_BUNDLE_GUI_IDENTIFIER "com.royshilkrot.obs-backgroundremoval.MPLSApplet"
+                    MACOSX_BUNDLE_BUNDLE_NAME "MPLSApplet"
+            )
+            # The linker signs the executable alone; the bundle is signed with its Info.plist, ad hoc unless an identity
+            # is given. macOS keeps the permission of the camera across builds only for an identity.
+            set(MPLSAPPLET_CODESIGN_IDENTITY "-" CACHE STRING "The identity codesign signs MPLSApplet.app with")
+            add_custom_command(
+                TARGET MPLSApplet
+                POST_BUILD
+                COMMAND codesign --force --sign "${MPLSAPPLET_CODESIGN_IDENTITY}" $<TARGET_BUNDLE_DIR:MPLSApplet>
+            )
+        else()
             # SDL cannot decode the Motion JPEG of UVC cameras, which leave out the Huffman tables. Found by pkg-config,
             # for not every distribution ships the CMake package of libjpeg-turbo.
             find_package(PkgConfig REQUIRED)

@@ -234,6 +234,11 @@ class AppletGraphicsOpenGL final : public AppletGraphics
         throwIfOpenGLError("OpenGL failed to draw a frame");
     }
 
+    void setSettings(const Settings &settings) override
+    {
+        pipeline_.apply(settings);
+    }
+
     void setOverlay(const SDL_Surface &overlay) override
     {
         glBindTexture(GL_TEXTURE_2D, overlayTexture_);

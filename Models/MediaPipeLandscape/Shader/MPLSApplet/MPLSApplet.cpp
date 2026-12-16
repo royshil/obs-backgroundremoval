@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <fstream>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -37,6 +38,8 @@
 #include <string_view>
 #include <vector>
 
+#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
+#include <BackgroundRemoval/MaskCompositor/MaskCompositorOps.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOps.hpp>
@@ -50,6 +53,8 @@
 
 using BackgroundRemoval::AppletGraphics;
 using BackgroundRemoval::InferenceGate;
+using BackgroundRemoval::MaskCompositor;
+using BackgroundRemoval::MaskCompositorOps;
 using BackgroundRemoval::ModelInput;
 using BackgroundRemoval::MPLSLayerError;
 using BackgroundRemoval::MPLSOps;
@@ -341,13 +346,25 @@ struct Options
     bool help = false;
     /// An index of the cameras as --list shows them.
     std::size_t camera = 0;
+    /// A part of the name of the camera, which picks it instead of the index when not empty.
+    std::string cameraName;
     /// An index of the formats of the camera as --list shows them, or the default.
     std::optional<std::size_t> format;
+    bool refine = true;
+    bool guidedFilter = false;
+    /// The regularization eps of the guided filter.
+    float eps = MaskCompositor::kGuidedFilterEps;
+    /// The radius of the box filter of the guided filter.
+    int radius = MaskCompositorOps::kGuidedFilterRadius;
+    /// The mask threshold, from which a pixel is in the foreground.
+    float threshold = MaskCompositor::kForegroundThreshold;
     bool blur = false;
     float strength = 4.0F;
     float focus = 0.0F;
     bool mirror = true;
     bool gate = true;
+    /// A file whose lines, appended while the app runs, press the keys they name; empty for none.
+    std::string control;
     double tolerance = InferenceGate::Parameters{}.tolerance;
     /// W in whole milliseconds, so that M = floor(W F) is computed exactly.
     std::uint64_t windowMilliseconds = static_cast<std::uint64_t>(std::lround(kDefaultWindowSeconds * 1000.0));
@@ -356,8 +373,14 @@ struct Options
 constexpr char kUsage[] = R"(Usage: MPLSApplet [options]
 
   --list               List the cameras and their formats, and exit.
-  --camera N           Run camera N of --list (default 0).
+  --camera N           Run camera N of --list (default 0), or the first whose name contains N when N is not a number.
+                       A name holds while macOS asks for the camera, when the order of the cameras can differ.
   --format N           Run format N of the camera in --list (default: the one marked).
+  --guided-filter      Refine the mask with the guided filter instead of the 5 x 5 average.
+  --eps E              The regularization eps of the guided filter, above 0 and up to 1 (default 0.0001).
+  --radius N           The radius of the box filter of the guided filter, in texels of its means, 1 to 8 (default 4).
+  --no-refinement      Draw the probability as it is, with no refinement or mask threshold.
+  --threshold T        The mask threshold, from which a pixel is in the foreground, 0 to 1 (default 0.5).
   --blur               Blur the background instead of removing it.
   --strength S         The strength of the blur (default 4).
   --focus P            The focus point of the blur (default 0).
@@ -365,7 +388,16 @@ constexpr char kUsage[] = R"(Usage: MPLSApplet [options]
   --no-gate            Run the network on every frame.
   --tolerance T        T of the inference gate (default %.2f).
   --window W           W of the inference gate, in seconds (default %.1f).
+  --control FILE       Press the keys below whose names, G, R, Up, Down, ], [, Right or Left, are appended to FILE, one a
+                       line, as a program that cannot type into the window does. Lines already in FILE are skipped.
   --help               Show this help, and exit.
+
+Keys while it runs:
+  G                    Switch between the guided filter and the 5 x 5 average.
+  R                    Turn the refinement and the mask threshold off or on.
+  Up, Down             Multiply or divide the eps of the guided filter by 10.
+  ], [                 Widen or narrow the box filter of the guided filter by one texel.
+  Right, Left          Raise or lower the mask threshold by 0.05.
 )";
 
 template <typename Number> auto parseNumber(std::string_view option, std::string_view text) -> Number
@@ -403,11 +435,51 @@ auto parseOptions(int argc, char **argv) -> Options
         }
         else if (option == "--camera")
         {
-            options.camera = parseNumber<std::size_t>(option, value());
+            const std::string_view text = value();
+            if (!text.empty() && std::ranges::all_of(text, [](char c) { return c >= '0' && c <= '9'; }))
+            {
+                options.camera = parseNumber<std::size_t>(option, text);
+            }
+            else
+            {
+                options.cameraName = text;
+            }
         }
         else if (option == "--format")
         {
             options.format = parseNumber<std::size_t>(option, value());
+        }
+        else if (option == "--guided-filter")
+        {
+            options.guidedFilter = true;
+        }
+        else if (option == "--eps")
+        {
+            options.eps = parseNumber<float>(option, value());
+            if (!(options.eps > 0.0F && options.eps <= MaskCompositor::kMaxGuidedFilterEps))
+            {
+                throw std::invalid_argument("--eps must be above 0 and up to 1");
+            }
+        }
+        else if (option == "--radius")
+        {
+            options.radius = parseNumber<int>(option, value());
+            if (options.radius < 1 || options.radius > MaskCompositorOps::kMaxGuidedFilterRadius)
+            {
+                throw std::invalid_argument("--radius must be from 1 to 8");
+            }
+        }
+        else if (option == "--no-refinement")
+        {
+            options.refine = false;
+        }
+        else if (option == "--threshold")
+        {
+            options.threshold = parseNumber<float>(option, value());
+            if (!(options.threshold >= 0.0F && options.threshold <= 1.0F))
+            {
+                throw std::invalid_argument("--threshold must be from 0 to 1");
+            }
         }
         else if (option == "--blur")
         {
@@ -420,6 +492,10 @@ auto parseOptions(int argc, char **argv) -> Options
         else if (option == "--focus")
         {
             options.focus = parseNumber<float>(option, value());
+        }
+        else if (option == "--control")
+        {
+            options.control = value();
         }
         else if (option == "--no-mirror")
         {
@@ -668,10 +744,16 @@ class Applet final
     Applet(const Options &options, const Camera &camera, const SDL_CameraSpec &requested)
         : options_(options), cameraName_(camera.name)
     {
-        graphics_ = AppletGraphics::create("MPLSApplet", {.blur = options.blur,
-                                                          .strength = options.strength,
-                                                          .focus = options.focus,
-                                                          .backgroundColor = kBackgroundColor});
+        graphicsSettings_ = {.refine = options.refine,
+                             .guidedFilter = options.guidedFilter,
+                             .eps = options.eps,
+                             .radius = options.radius,
+                             .threshold = options.threshold,
+                             .blur = options.blur,
+                             .strength = options.strength,
+                             .focus = options.focus,
+                             .backgroundColor = kBackgroundColor};
+        graphics_ = AppletGraphics::create("MPLSApplet", graphicsSettings_);
         std::printf("Graphics: %s\n", graphics_->description().c_str());
 
         gateLog_ = std::make_unique<GateLog>(logDirectory());
@@ -687,11 +769,7 @@ class Applet final
         }
         cameraId_ = camera.id;
         std::printf("Camera: %s, requested %s\n", cameraName_.c_str(), describe(requested).c_str());
-        settings_ = format("%s, mirror %s, gate %s, tolerance %.2f, window %.3f s",
-                           options.blur ? format("blur %.2f at %.2f", options.strength, options.focus).c_str()
-                                        : "remove background",
-                           options.mirror ? "on" : "off", options.gate ? "on" : "off", options.tolerance,
-                           static_cast<double>(options.windowMilliseconds) / 1000.0);
+        describeSettings();
         std::printf("Settings: %s\n", settings_.c_str());
         // macOS asks the user, on behalf of the app that launched this one, such as a terminal; until they answer, or
         // when they denied it before, no frame arrives.
@@ -737,6 +815,7 @@ class Applet final
             {
                 break;
             }
+            readControl();
             if (approved_ && !failed_)
             {
                 try
@@ -757,6 +836,130 @@ class Applet final
     }
 
   private:
+    /// Sets settings_ from the options and graphicsSettings_.
+    void describeSettings()
+    {
+        const AppletGraphics::Settings &s = graphicsSettings_;
+        settings_ = format("%s%s, threshold %.2f, %s, mirror %s, gate %s, tolerance %.2f, window %.3f s",
+                           !s.refine        ? "no refinement"
+                           : s.guidedFilter ? "guided filter"
+                                            : "5 x 5 average",
+                           s.refine && s.guidedFilter ? format(" eps %g radius %d", s.eps, s.radius).c_str() : "",
+                           static_cast<double>(s.refine ? s.threshold : MaskCompositor::kForegroundThreshold),
+                           s.blur ? format("blur %.2f at %.2f", s.strength, s.focus).c_str() : "remove background",
+                           options_.mirror ? "on" : "off", options_.gate ? "on" : "off", options_.tolerance,
+                           static_cast<double>(options_.windowMilliseconds) / 1000.0);
+    }
+
+    /// Changes a setting of the mask by a key, as kUsage lists them, and applies it from the next composition on.
+    void keyPressed(SDL_Keycode key)
+    {
+        AppletGraphics::Settings &s = graphicsSettings_;
+        switch (key)
+        {
+        case SDLK_G:
+            s.guidedFilter = !s.guidedFilter;
+            break;
+        case SDLK_R:
+            s.refine = !s.refine;
+            break;
+        case SDLK_UP:
+            s.eps = std::min(s.eps * 10.0F, MaskCompositor::kMaxGuidedFilterEps);
+            break;
+        case SDLK_DOWN:
+            s.eps = std::max(s.eps / 10.0F, kMinKeyEps);
+            break;
+        case SDLK_RIGHTBRACKET:
+            s.radius = std::min(s.radius + 1, MaskCompositorOps::kMaxGuidedFilterRadius);
+            break;
+        case SDLK_LEFTBRACKET:
+            s.radius = std::max(s.radius - 1, 1);
+            break;
+        case SDLK_RIGHT:
+            s.threshold = std::min(std::round(s.threshold * 20.0F + 1.0F) / 20.0F, 1.0F);
+            break;
+        case SDLK_LEFT:
+            s.threshold = std::max(std::round(s.threshold * 20.0F - 1.0F) / 20.0F, 0.0F);
+            break;
+        default:
+            return;
+        }
+        graphics_->setSettings(s);
+        describeSettings();
+        statusLines_.back() = settings_;
+        updateOverlay();
+        std::printf("Settings: %s\n", settings_.c_str());
+        std::fflush(stdout);
+    }
+
+    /// Presses the keys named by the whole lines appended to options_.control since it was last read.
+    void readControl()
+    {
+        if (options_.control.empty())
+        {
+            return;
+        }
+        std::ifstream file(options_.control, std::ios::binary);
+        if (!file)
+        {
+            return;
+        }
+        file.seekg(0, std::ios::end);
+        const auto size = static_cast<std::uint64_t>(std::max<std::streamoff>(file.tellg(), 0));
+        if (!controlOffset_)
+        {
+            // Skips what the file held when the app started.
+            controlOffset_ = size;
+            return;
+        }
+        if (size < *controlOffset_)
+        {
+            controlOffset_ = size;
+            return;
+        }
+        file.seekg(static_cast<std::streamoff>(*controlOffset_));
+        std::string text(static_cast<std::size_t>(size - *controlOffset_), '\0');
+        file.read(text.data(), static_cast<std::streamsize>(text.size()));
+        const std::size_t end = text.rfind('\n');
+        if (end == std::string::npos)
+        {
+            return;
+        }
+        *controlOffset_ += end + 1;
+        std::size_t start = 0;
+        while (start <= end)
+        {
+            const std::size_t newline = text.find('\n', start);
+            std::string_view name(text.data() + start, newline - start);
+            while (!name.empty() && (name.back() == '\r' || name.back() == ' '))
+            {
+                name.remove_suffix(1);
+            }
+            start = newline + 1;
+            if (name.empty())
+            {
+                continue;
+            }
+            const SDL_Keycode key = name == "G"       ? SDLK_G
+                                    : name == "R"     ? SDLK_R
+                                    : name == "Up"    ? SDLK_UP
+                                    : name == "Down"  ? SDLK_DOWN
+                                    : name == "]"     ? SDLK_RIGHTBRACKET
+                                    : name == "["     ? SDLK_LEFTBRACKET
+                                    : name == "Right" ? SDLK_RIGHT
+                                    : name == "Left"  ? SDLK_LEFT
+                                                      : SDLK_UNKNOWN;
+            if (key == SDLK_UNKNOWN)
+            {
+                std::printf("Unknown key in %s: %.*s\n", options_.control.c_str(), static_cast<int>(name.size()),
+                            name.data());
+                std::fflush(stdout);
+                continue;
+            }
+            keyPressed(key);
+        }
+    }
+
     /// @returns false to quit.
     auto handle(const SDL_Event &event) -> bool
     {
@@ -769,6 +972,12 @@ class Applet final
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
             needsPresent_ = true;
+            return true;
+        case SDL_EVENT_KEY_DOWN:
+            if (!event.key.repeat)
+            {
+                keyPressed(event.key.key);
+            }
             return true;
         case SDL_EVENT_CAMERA_DEVICE_APPROVED:
             if (event.cdevice.which == cameraId_)
@@ -1117,7 +1326,13 @@ class Applet final
         needsPresent_ = false;
     }
 
+    /// The smallest eps the key Down reaches.
+    static constexpr float kMinKeyEps = 1.0e-6F;
+
     const Options &options_;
+    AppletGraphics::Settings graphicsSettings_;
+    /// How much of options_.control has been read; empty until it is first read.
+    std::optional<std::uint64_t> controlOffset_;
     std::string cameraName_;
     std::string settings_;
     Overlay overlay_;
@@ -1175,16 +1390,28 @@ auto runApplet(const Options &options) -> int
         listCameras(cameras);
         return 0;
     }
-    if (options.camera >= cameras.size())
+    std::size_t index = options.camera;
+    if (!options.cameraName.empty())
     {
-        std::fprintf(stderr, "No camera %zu; --list shows the cameras.\n", options.camera);
+        const auto found = std::ranges::find_if(
+            cameras, [&](const Camera &c) { return c.name.find(options.cameraName) != std::string::npos; });
+        if (found == cameras.end())
+        {
+            std::fprintf(stderr, "No camera named %s; --list shows the cameras.\n", options.cameraName.c_str());
+            return 2;
+        }
+        index = static_cast<std::size_t>(found - cameras.begin());
+    }
+    if (index >= cameras.size())
+    {
+        std::fprintf(stderr, "No camera %zu; --list shows the cameras.\n", index);
         return 2;
     }
-    const Camera &camera = cameras[options.camera];
+    const Camera &camera = cameras[index];
     const int chosen = options.format ? static_cast<int>(*options.format) : defaultSpec(camera.specs);
     if (chosen < 0 || static_cast<std::size_t>(chosen) >= camera.specs.size())
     {
-        std::fprintf(stderr, "No format %d of camera %zu; --list shows the formats.\n", chosen, options.camera);
+        std::fprintf(stderr, "No format %d of camera %zu; --list shows the formats.\n", chosen, index);
         return 2;
     }
     Applet applet(options, camera, camera.specs[static_cast<std::size_t>(chosen)]);

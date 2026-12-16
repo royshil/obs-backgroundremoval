@@ -78,7 +78,9 @@ all three.
 CMake 3.28 or later, Ninja and a C++20 compiler:
 
 - **macOS.** macOS 14 or later and Xcode. The app needs SDL 3.4 or later, the package `sdl3` of Homebrew; without it,
-  only the commands are built.
+  only the commands are built. The app is built as `MPLSApplet.app` and signed ad hoc, which macOS asks for the camera
+  again after each build; `-DMPLSAPPLET_CODESIGN_IDENTITY=` names an identity of `security find-identity -p codesigning`
+  to sign it with instead, whose permission lasts.
 - **Linux.** Mesa and libglvnd and their headers, and pkg-config. On Arch Linux they are the packages `mesa`,
   `libglvnd`, `pkgconf`, `cmake`, `ninja` and `gcc`, and on Fedora `mesa-dri-drivers`, `libglvnd-devel`, `cmake`,
   `ninja-build` and `gcc-c++`. The app needs SDL 3.4 or later and
@@ -101,14 +103,23 @@ build_mplsapplet/MPLSApplet --list
 build_mplsapplet/MPLSApplet --camera 0 --blur
 ```
 
-Every setting is given on the command line, and nothing is adjusted once the app runs; `--help` lists the options.
-`--list` lists the cameras and the formats each offers, with their numbers, which `--camera` and `--format` take, and
-marks the format the app runs by default. macOS asks for the camera the first time; launched from a terminal, it asks
-for the terminal. On Linux the camera is opened from `/dev/video*`, which needs the user to have access to it, as the
-session of a seat grants or the group `video` does. On Windows the app needs the desktop of a signed-in user to draw on,
-which a session of SSH has not. The removed background shows as grey. `--blur` blurs it instead, and `--strength` and
-`--focus` set the strength and the focus point of the blur, as the settings of the filter do. `--no-mirror` shows the
-frames as the camera gives them.
+On macOS the app is `build_mplsapplet/MPLSApplet.app`, opened with `open build_mplsapplet/MPLSApplet.app --args` and the
+options, and `--stdout` and `--stderr` of `open` keep what it prints.
+
+The settings are given on the command line, and `--help` lists the options. `--list` lists the cameras and the formats
+each offers, with their numbers, which `--camera` and `--format` take, and marks the format the app runs by default;
+`--camera` takes a part of the name of a camera as well, which holds while macOS asks for the camera, when the order of
+the cameras can differ. macOS asks for the camera the first time, for the app when it is opened as an app, and for the
+terminal when it is launched from one. On Linux the camera is opened from `/dev/video*`, which needs the user to have
+access to it, as the session of a seat grants or the group `video` does. On Windows the app needs the desktop of a
+signed-in user to draw on, which a session of SSH has not. The removed background shows as grey. `--blur` blurs it
+instead, and `--strength` and `--focus` set the strength and the focus point of the blur, as the settings of the filter
+do. `--guided-filter` refines the mask with the guided filter, as the method Guided Filter under Refine Mask of the
+filter does, `--eps` and `--radius` set its regularization eps and the radius of its box filter, `--threshold` sets the
+mask threshold as Mask Threshold does, and `--no-refinement` draws the probability as it is, as Refine Mask turned off
+does. While it runs, the keys `--help` lists change these, so that they can be compared on the same scene, and so do
+their names appended to the file `--control` gives, for a program that drives the app without typing into its window.
+`--no-mirror` shows the frames as the camera gives them.
 
 By default the camera is run at its highest frame rate up to 60 fps, at the largest frame of that rate; of formats of
 the same rate and size, one that is not MJPEG. The camera is read with the camera API of SDL in the format it gives, and
