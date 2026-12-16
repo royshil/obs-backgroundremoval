@@ -377,7 +377,7 @@ constexpr char kUsage[] = R"(Usage: MPLSApplet [options]
                        A name holds while macOS asks for the camera, when the order of the cameras can differ.
   --format N           Run format N of the camera in --list (default: the one marked).
   --guided-filter      Refine the mask with the guided filter instead of the 5 x 5 average.
-  --eps E              The regularization eps of the guided filter, above 0 and up to 1 (default 0.0001).
+  --eps E              The regularization eps of the guided filter, from 0.000001 to 1 (default 0.0001).
   --radius N           The radius of the box filter of the guided filter, in texels of its means, 1 to 8 (default 4).
   --no-refinement      Draw the probability as it is, with no refinement or mask threshold.
   --threshold T        The mask threshold, from which a pixel is in the foreground, 0 to 1 (default 0.5).
@@ -456,9 +456,10 @@ auto parseOptions(int argc, char **argv) -> Options
         else if (option == "--eps")
         {
             options.eps = parseNumber<float>(option, value());
-            if (!(options.eps > 0.0F && options.eps <= MaskCompositor::kMaxGuidedFilterEps))
+            if (!(options.eps >= MaskCompositor::kMinGuidedFilterEps &&
+                  options.eps <= MaskCompositor::kMaxGuidedFilterEps))
             {
-                throw std::invalid_argument("--eps must be above 0 and up to 1");
+                throw std::invalid_argument("--eps must be from 0.000001 to 1");
             }
         }
         else if (option == "--radius")
@@ -867,7 +868,7 @@ class Applet final
             s.eps = std::min(s.eps * 10.0F, MaskCompositor::kMaxGuidedFilterEps);
             break;
         case SDLK_DOWN:
-            s.eps = std::max(s.eps / 10.0F, kMinKeyEps);
+            s.eps = std::max(s.eps / 10.0F, MaskCompositor::kMinGuidedFilterEps);
             break;
         case SDLK_RIGHTBRACKET:
             s.radius = std::min(s.radius + 1, MaskCompositorOps::kMaxGuidedFilterRadius);
@@ -1325,9 +1326,6 @@ class Applet final
         graphics_->present(options_.mirror, scale);
         needsPresent_ = false;
     }
-
-    /// The smallest eps the key Down reaches.
-    static constexpr float kMinKeyEps = 1.0e-6F;
 
     const Options &options_;
     AppletGraphics::Settings graphicsSettings_;

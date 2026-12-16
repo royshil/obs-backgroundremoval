@@ -86,3 +86,14 @@ Feature: Mask refinement
     Given a probability mask whose texels take every value from 0 to 255
     When the mask is not refined
     Then the mask is the probability, texel for texel
+
+  @SP-03002.11
+  Scenario Outline: Blur follows the mask threshold
+    Given a frame of black and white squares and a mask that is <probability> everywhere, not refined
+    When the background is blurred with the person in focus at the mask threshold <threshold>
+    Then the frame is blurred as with a mask of <mapped> at the mask threshold 0.5
+
+    Examples:
+      | probability | threshold | mapped |
+      | 0.6         | 0.2       | 0.75   |
+      | 0.6         | 0.9       | 1/3    |

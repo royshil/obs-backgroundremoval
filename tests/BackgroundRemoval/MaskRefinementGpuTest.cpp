@@ -166,25 +166,14 @@ auto refineGuided(const std::vector<std::uint8_t> &frame, std::uint32_t width, s
     return readR8(MaskCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
 }
 
-/// Refines a probability of probabilityWidth x probabilityHeight by the 5 x 5 average, draws a white frame of width x
-/// height with the background removed at the mask threshold threshold, and returns whether each pixel is kept: its
-/// alpha is at least 128.
-auto keptAtThreshold(const std::vector<std::uint8_t> &probability, std::uint32_t probabilityWidth,
-                     std::uint32_t probabilityHeight, std::uint32_t width, std::uint32_t height, float threshold)
-    -> std::vector<bool>
+/// Draws what compositor prepared for image, RGBA of width x height, into a cleared render target with blending off,
+/// and returns its RGBA texels.
+auto drawComposite(BackgroundRemoval::MaskCompositor &compositor, gs_texture_t *image, std::uint32_t width,
+                   std::uint32_t height) -> std::vector<std::uint8_t>
 {
-    const std::vector<std::uint8_t> image(static_cast<std::size_t>(width) * height * 4, 255);
-    UniqueTexture imageTexture = makeTexture(width, height, GS_RGBA, image.data());
-    UniqueTexture probabilityTexture = makeTexture(probabilityWidth, probabilityHeight, GS_R8, probability.data());
+    using BackgroundRemoval::MaskCompositorOpsEffect;
     UniqueTexture target(gs_texture_create(width, height, GS_RGBA, 1, nullptr, GS_RENDER_TARGET), gs_texture_destroy);
     REQUIRE(target);
-    using BackgroundRemoval::MaskCompositor;
-    using BackgroundRemoval::MaskCompositorOpsEffect;
-    MaskCompositorOpsEffect ops;
-    MaskCompositor compositor{ops};
-    compositor.setMaskThreshold(threshold);
-    compositor.prepare(MaskCompositorOpsEffect::wrap(imageTexture.get()),
-                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
     gs_set_render_target(target.get(), nullptr);
     gs_set_viewport(0, 0, static_cast<int>(width), static_cast<int>(height));
     gs_ortho(0.0F, static_cast<float>(width), 0.0F, static_cast<float>(height), -100.0F, 100.0F);
@@ -194,7 +183,7 @@ auto keptAtThreshold(const std::vector<std::uint8_t> &probability, std::uint32_t
     vec4_zero(&transparent);
     gs_clear(GS_CLEAR_COLOR, &transparent, 0.0F, 0);
     gs_enable_blending(false);
-    compositor.draw(MaskCompositorOpsEffect::wrap(imageTexture.get()));
+    compositor.draw(MaskCompositorOpsEffect::wrap(image));
     gs_enable_blending(true);
     gs_matrix_pop();
     gs_set_render_target(nullptr, nullptr);
@@ -206,16 +195,85 @@ auto keptAtThreshold(const std::vector<std::uint8_t> &probability, std::uint32_t
     std::uint8_t *data = nullptr;
     std::uint32_t linesize = 0;
     REQUIRE(gs_stagesurface_map(stage.get(), &data, &linesize));
+    std::vector<std::uint8_t> texels(static_cast<std::size_t>(width) * height * 4);
+    for (std::uint32_t y = 0; y < height; ++y)
+    {
+        std::copy_n(data + static_cast<std::size_t>(y) * linesize, static_cast<std::size_t>(width) * 4,
+                    texels.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(y) * width * 4));
+    }
+    gs_stagesurface_unmap(stage.get());
+    return texels;
+}
+
+/// Refines a probability of probabilityWidth x probabilityHeight by the 5 x 5 average, draws a white frame of width x
+/// height with the background removed at the mask threshold threshold, and returns whether each pixel is kept: its
+/// alpha is at least 128.
+auto keptAtThreshold(const std::vector<std::uint8_t> &probability, std::uint32_t probabilityWidth,
+                     std::uint32_t probabilityHeight, std::uint32_t width, std::uint32_t height, float threshold)
+    -> std::vector<bool>
+{
+    const std::vector<std::uint8_t> image(static_cast<std::size_t>(width) * height * 4, 255);
+    UniqueTexture imageTexture = makeTexture(width, height, GS_RGBA, image.data());
+    UniqueTexture probabilityTexture = makeTexture(probabilityWidth, probabilityHeight, GS_R8, probability.data());
+    using BackgroundRemoval::MaskCompositor;
+    using BackgroundRemoval::MaskCompositorOpsEffect;
+    MaskCompositorOpsEffect ops;
+    MaskCompositor compositor{ops};
+    compositor.setMaskThreshold(threshold);
+    compositor.prepare(MaskCompositorOpsEffect::wrap(imageTexture.get()),
+                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
+    const std::vector<std::uint8_t> texels = drawComposite(compositor, imageTexture.get(), width, height);
     std::vector<bool> kept(static_cast<std::size_t>(width) * height);
+    for (std::size_t i = 0; i < kept.size(); ++i)
+    {
+        kept[i] = texels[i * 4 + 3] >= 128;
+    }
+    return kept;
+}
+
+/// Draws a frame of width x height in black and white squares of 8 pixels, blurred with the person in focus where the
+/// mask, without refinement, is probability everywhere and the mask threshold is threshold, and returns its RGBA
+/// texels.
+auto blurredAtThreshold(std::uint8_t probability, float threshold, std::uint32_t width, std::uint32_t height)
+    -> std::vector<std::uint8_t>
+{
+    std::vector<std::uint8_t> image(static_cast<std::size_t>(width) * height * 4);
     for (std::uint32_t y = 0; y < height; ++y)
     {
         for (std::uint32_t x = 0; x < width; ++x)
         {
-            kept[static_cast<std::size_t>(y) * width + x] = data[y * linesize + x * 4 + 3] >= 128;
+            std::uint8_t *pixel = &image[(static_cast<std::size_t>(y) * width + x) * 4];
+            pixel[0] = pixel[1] = pixel[2] = ((x / 8 + y / 8) % 2 == 0) ? 255 : 0;
+            pixel[3] = 255;
         }
     }
-    gs_stagesurface_unmap(stage.get());
-    return kept;
+    UniqueTexture imageTexture = makeTexture(width, height, GS_RGBA, image.data());
+    const std::vector<std::uint8_t> probabilities(static_cast<std::size_t>(kMaskSize) * kMaskSize, probability);
+    UniqueTexture probabilityTexture = makeTexture(kMaskSize, kMaskSize, GS_R8, probabilities.data());
+    using BackgroundRemoval::MaskCompositor;
+    using BackgroundRemoval::MaskCompositorOpsEffect;
+    MaskCompositorOpsEffect ops;
+    MaskCompositor compositor{ops};
+    compositor.setMaskRefinement(MaskCompositor::MaskRefinement::kNone);
+    compositor.setMaskThreshold(threshold);
+    compositor.setBlurEnabled(true);
+    compositor.setBlurStrength(8.0F);
+    compositor.setBlurFocusPoint(0.0F);
+    compositor.prepare(MaskCompositorOpsEffect::wrap(imageTexture.get()),
+                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
+    return drawComposite(compositor, imageTexture.get(), width, height);
+}
+
+/// The largest difference between two images of the same size, channel by channel.
+auto largestDifference(const std::vector<std::uint8_t> &a, const std::vector<std::uint8_t> &b) -> int
+{
+    REQUIRE(a.size() == b.size());
+    int largest = 0;
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        largest = std::max(largest, std::abs(static_cast<int>(a[i]) - static_cast<int>(b[i])));
+    }
+    return largest;
 }
 
 /// An RGBA frame of width x height whose pixel at x has the gray level of gray(x).
@@ -598,6 +656,21 @@ TEST_CASE("SP-03002.10 Without refinement the mask is the probability")
     const std::vector<std::uint8_t> mask =
         refine(probability, kMaskSize, kMaskSize, BackgroundRemoval::MaskCompositor::MaskRefinement::kNone);
     CHECK(mask == probability);
+}
+
+TEST_CASE("SP-03002.11 Blur follows the mask threshold")
+{
+    enterGraphics();
+    constexpr std::uint32_t size = 128;
+    // 153 / 255 = 0.6. At threshold 0.2 it counts as 0.5 + 0.5 (0.6 - 0.2) / 0.8 = 0.75, 191 / 255 at 0.5; at threshold
+    // 0.9 as 0.5 x 0.6 / 0.9 = 1 / 3, 85 / 255 at 0.5.
+    const std::vector<std::uint8_t> atHalf = blurredAtThreshold(153, 0.5F, size, size);
+    const std::vector<std::uint8_t> atLow = blurredAtThreshold(153, 0.2F, size, size);
+    const std::vector<std::uint8_t> atHigh = blurredAtThreshold(153, 0.9F, size, size);
+    CHECK(largestDifference(atLow, blurredAtThreshold(191, 0.5F, size, size)) <= 2);
+    CHECK(largestDifference(atHigh, blurredAtThreshold(85, 0.5F, size, size)) <= 2);
+    CHECK(largestDifference(atLow, atHalf) > 8);
+    CHECK(largestDifference(atHigh, atHalf) > 8);
 }
 
 int main(int argc, char **argv)

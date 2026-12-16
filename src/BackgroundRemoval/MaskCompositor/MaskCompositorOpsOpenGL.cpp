@@ -193,7 +193,8 @@ void main()
 	int x = int(v_uv.x * float(maskWidth));
 	int y = int(v_uv.y * float(maskHeight));
 	vec4 means = texelFetch(guide, ivec2(x, y), 0);
-	float variance = means.w - means.x * means.x;
+	// Rounding can make the variance of a flat window slightly negative, so it is held at 0.
+	float variance = max(means.w - means.x * means.x, 0.0);
 	float covariance = means.z - means.x * means.y;
 	float a = covariance / (variance + eps);
 	float b = means.y - a * means.x;
@@ -210,9 +211,7 @@ void main()
 #elif defined(PASS_REMOVE_BACKGROUND)
 void main()
 {
-	vec4 color = straightAlpha(texture(image, v_uv));
-	color.a *= foregroundAt(v_uv);
-	o_color = color;
+	o_color = straightAlpha(texture(image, v_uv)) * foregroundAt(v_uv);
 }
 #elif defined(PASS_DOWNSAMPLE)
 void main()

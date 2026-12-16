@@ -128,7 +128,8 @@ float4 PS_GuidedCoefficients(VertData v_in) : TARGET
 	int y = int(v_in.uv.y * float(maskHeight));
 	int3 coords = int3(x, y, 0);
 	float4 means = guide.Load(coords);
-	float variance = means.w - means.x * means.x;
+	// Rounding can make the variance of a flat window slightly negative, so it is held at 0.
+	float variance = max(means.w - means.x * means.x, 0.0);
 	float covariance = means.z - means.x * means.y;
 	float a = covariance / (variance + eps);
 	float b = means.y - a * means.x;
@@ -189,15 +190,13 @@ float4 straightAlpha(float4 premultiplied)
 }
 
 /*
- * The image with the background removed, in straight alpha: its opacity scaled by that of the
- * foreground, which leaves the color of a straight-alpha texel as it is.
+ * The image with the background removed, in straight alpha: all four channels scaled by the
+ * foreground, so that a removed texel is 0 also in its color, whatever blend draws it.
  * Uniforms: image, mask, threshold.
  */
 float4 PS_RemoveBackground(VertData v_in) : TARGET
 {
-	float4 color = straightAlpha(image.Sample(linearSampler, v_in.uv));
-	color.a *= foregroundAt(v_in.uv);
-	return color;
+	return straightAlpha(image.Sample(linearSampler, v_in.uv)) * foregroundAt(v_in.uv);
 }
 
 /*

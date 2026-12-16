@@ -48,6 +48,10 @@ class MaskCompositor final
     /// The default regularization eps of the guided filter, for a guide in [0, 1].
     static constexpr float kGuidedFilterEps = 1.0e-4F;
 
+    /// The smallest regularization eps of the guided filter. With a guide and an input in [0, 1], the coefficient a is
+    /// at most 0.25 / sqrt(eps), 250 here, which the 16-bit floats of its means hold.
+    static constexpr float kMinGuidedFilterEps = 1.0e-6F;
+
     /// The largest regularization eps of the guided filter.
     static constexpr float kMaxGuidedFilterEps = 1.0F;
 
@@ -78,12 +82,13 @@ class MaskCompositor final
     void setMaskRefinement(MaskRefinement value) noexcept;
 
     /// Sets the threshold of the refined mask from which a pixel is in the foreground, in [0, 1], default
-    /// kForegroundThreshold. The blur follows it too: the mask is mapped linearly on each side of it, so that it counts
-    /// as 0.5.
+    /// kForegroundThreshold, which a value that is not finite sets. The blur follows it too: the mask is mapped
+    /// linearly on each side of it, so that it counts as 0.5.
     void setMaskThreshold(float value) noexcept;
 
-    /// Sets the regularization eps of the guided filter in (0, kMaxGuidedFilterEps], default kGuidedFilterEps: a larger
-    /// one follows the edges of the frame less.
+    /// Sets the regularization eps of the guided filter in [kMinGuidedFilterEps, kMaxGuidedFilterEps], default
+    /// kGuidedFilterEps, which a value that is not above 0 or not finite sets: a larger one follows the edges of the
+    /// frame less.
     void setGuidedFilterEps(float value) noexcept;
 
     /// Sets the radius of the box filter of the guided filter in [1, MaskCompositorOps::kMaxGuidedFilterRadius] texels

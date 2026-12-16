@@ -73,6 +73,7 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND 
         SP-03002.8
         SP-03002.9
         SP-03002.10
+        SP-03002.11
     )
     # Tests that render on the GPU share the lock gpu, so that ctest -j never runs two of them at once.
     set_tests_properties(
@@ -85,6 +86,7 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND 
         SP-03002.8
         SP-03002.9
         SP-03002.10
+        SP-03002.11
         PROPERTIES TIMEOUT 120 LABELS quality RESOURCE_LOCK gpu
     )
     if(WIN32)
@@ -99,7 +101,7 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND 
             SP-03002.8
             SP-03002.9
             SP-03002.10
-            SP-03002.10
+            SP-03002.11
             PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}"
         )
     elseif(APPLE)

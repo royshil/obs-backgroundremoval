@@ -32,7 +32,8 @@ constexpr char kMaskCompositorEffectBegin[] = R"EFFECT(
  *   foreground in the 5x5 window around each texel, of the size of the probability, or the output
  *   of the guided filter, of the size of the frame.
  * Foreground
- *   Where the mask is at least 0.5.
+ *   Where the mask is at least the mask threshold. The test is binary, so scaling all four
+ *   channels by it is correct for both premultiplied and straight alpha.
  * Guide
  *   An image of the guided filter in 32-bit floats, read texel by texel, of maskWidth x maskHeight
  *   texels, or its coefficients in 16-bit floats, sampled bilinearly.

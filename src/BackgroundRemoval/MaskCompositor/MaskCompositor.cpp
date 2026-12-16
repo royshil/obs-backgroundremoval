@@ -43,13 +43,13 @@ void MaskCompositor::setMaskRefinement(MaskRefinement value) noexcept
 
 void MaskCompositor::setMaskThreshold(float value) noexcept
 {
-    maskThreshold_ = std::clamp(value, 0.0F, 1.0F);
+    maskThreshold_ = finiteClamp(value, 0.0F, 1.0F, kForegroundThreshold);
 }
 
 void MaskCompositor::setGuidedFilterEps(float value) noexcept
 {
-    guidedFilterEps_ =
-        value > 0.0F ? finiteClamp(value, 0.0F, kMaxGuidedFilterEps, kGuidedFilterEps) : kGuidedFilterEps;
+    guidedFilterEps_ = value > 0.0F ? finiteClamp(value, kMinGuidedFilterEps, kMaxGuidedFilterEps, kGuidedFilterEps)
+                                    : kGuidedFilterEps;
 }
 
 void MaskCompositor::setGuidedFilterRadius(int value) noexcept
