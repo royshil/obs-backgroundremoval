@@ -6,6 +6,8 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -15,6 +17,35 @@ namespace BackgroundRemoval
 
 namespace
 {
+
+/// Whether the current context has the extension.
+auto hasOpenGLExtension(const char *name) noexcept -> bool
+{
+    GLint count = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    for (GLint index = 0; index < count; ++index)
+    {
+        const auto *const extension =
+            reinterpret_cast<const char *>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(index)));
+        if (extension && std::strcmp(extension, name) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Throws std::runtime_error naming what when OpenGL has recorded an error.
+void throwIfOpenGLError(const char *what)
+{
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR)
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%04X", error);
+        throw std::runtime_error(std::string(what) + ": OpenGL error " + code);
+    }
+}
 
 /// One triangle that covers the target, with uv 0 at its first texel, row 0, and 1 past its last, as gs_draw_sprite()
 /// under the projection of the target, so that the rows of the images are in the order the CPU writes and reads them.

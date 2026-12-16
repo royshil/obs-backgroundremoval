@@ -13,9 +13,9 @@ on Windows, `MPLSOpsD3D11` and `MaskCompositorOpsD3D11`. They study the plugin o
 an inference gate. The plugin does not build or ship them.
 
 The backends are in the sources of the plugin, beside `MPLSOpsEffect` and `MaskCompositorOpsEffect`, whose passes they
-port, so that a change to those passes meets them, but the plugin does not build them either. What they need of OpenGL
-besides a context is in `src/BackgroundRemoval/OpenGL`. Each Direct3D 11 backend carries its own copy of what it needs
-of Direct3D 11 besides a device. The context, `OpenGLContext`, and the device, `D3D11Device`, are the tools'.
+port, so that a change to those passes meets them, but the plugin does not build them either. Each backend carries its
+own copy of what it needs of OpenGL besides a context, or of Direct3D 11 besides a device. The context,
+`OpenGLContext`, and the device, `D3D11Device`, are the tools'.
 
 The backends draw the passes as the renderers of OBS Studio draw those of `MPLSOpsEffect` and
 `MaskCompositorOpsEffect`, without the rest of libobs, whose own work would blur what the passes cost, so that the
@@ -48,8 +48,8 @@ What each system needs of its own:
 - **Context.** `OpenGLContext` is made with CGL on macOS (`OpenGLContext+CGL.cpp`) and with EGL on Linux
   (`OpenGLContext+EGL.cpp`), on the surfaceless platform of Mesa, which renders on the GPU of the render node with no
   window system. The backends ask for 4.1 core on both, for the GLSL 4.10 of `MPLSCodeGLSL.hpp`; Mesa gives the
-  highest version it has. `OpenGLSupport.hpp` declares the functions of OpenGL core from `GL/glcorearb.h` on Linux,
-  which libOpenGL of libglvnd exports, so the tools need no loader.
+  highest version it has. The backends and `OpenGLContext.hpp` declare the functions of OpenGL core from
+  `GL/glcorearb.h` on Linux, which libOpenGL of libglvnd exports, so the tools need no loader.
 - **Window.** The app draws into its window with the renderer of its backends, as `AppletGraphics` declares it: on the
   OpenGL 4.1 core context of the window on macOS and Linux (`AppletGraphics+OpenGL.cpp`), and on a flip-model swap
   chain of the window on the device of `D3D11Device` on Windows (`AppletGraphics+D3D11.cpp`).

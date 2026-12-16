@@ -10,19 +10,31 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <stdexcept>
 #include <string>
 
 #include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsOpenGL.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsOpenGL.hpp>
-#include <BackgroundRemoval/OpenGL/OpenGLSupport.hpp>
 
 namespace BackgroundRemoval
 {
 
 namespace
 {
+
+/// Throws std::runtime_error naming what when OpenGL has recorded an error.
+void throwIfOpenGLError(const char *what)
+{
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR)
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%04X", error);
+        throw std::runtime_error(std::string(what) + ": OpenGL error " + code);
+    }
+}
 
 /// A strip of four vertices over the viewport, made from gl_VertexID without a vertex buffer, with the uv of the image:
 /// its top row, row 0 of the texture, at the top.

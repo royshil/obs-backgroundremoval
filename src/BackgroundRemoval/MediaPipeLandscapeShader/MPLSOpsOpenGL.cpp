@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <iterator>
 #include <stdexcept>
@@ -29,6 +30,18 @@ namespace BackgroundRemoval
 
 namespace
 {
+
+/// Throws std::runtime_error naming what when OpenGL has recorded an error.
+void throwIfOpenGLError(const char *what)
+{
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR)
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%04X", error);
+        throw std::runtime_error(std::string(what) + ": OpenGL error " + code);
+    }
+}
 
 using MPLSDetail::MPLSLayers::kGateMlps;
 using MPLSDetail::MPLSLayers::kLayers;

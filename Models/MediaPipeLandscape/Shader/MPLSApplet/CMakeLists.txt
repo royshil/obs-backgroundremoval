@@ -41,13 +41,7 @@ if(WIN32)
 else()
     # The OpenGL backends of the network and the compositor, kept in the sources of the plugin beside the backends they
     # port, and the offscreen OpenGL 4.1 core context that runs them without libobs: CGL on macOS, EGL on Linux.
-    add_library(
-        MPLSOpenGL
-        STATIC
-        "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/OpenGL/OpenGLSupport.cpp"
-        "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp"
-        "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsOpenGL.cpp"
-    )
+    add_library(MPLSOpenGL STATIC "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp" "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsOpenGL.cpp")
 
     if(APPLE)
         target_sources(MPLSOpenGL PRIVATE OpenGLContext+CGL.cpp)
