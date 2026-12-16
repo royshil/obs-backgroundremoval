@@ -4,10 +4,10 @@
 
 #pragma once
 
-// The pixel shaders of MPLSCompositor shared by the backends that run them as HLSL: MPLSCompositorOpsEffect, through
-// the effect parser of libobs, and MPLSCompositorOpsD3D11, through D3DCompile. Each backend declares the textures, the
+// The pixel shaders of MPLSCompositor shared by the backends that run them as HLSL: MPLSOpsEffect, through the effect
+// parser of libobs, and MPLSOpsD3D11, through D3DCompile. Each backend declares the textures, the
 // parameters, linearSampler and VertData itself, then appends MPLSCompositorCodeHLSL::kPixelShaders. The pixel shaders
-// return TARGET, which libobs translates and MPLSCompositorOpsD3D11 defines as SV_Target. They keep to the HLSL that
+// return TARGET, which libobs translates and MPLSOpsD3D11 defines as SV_Target. They keep to the HLSL that
 // libobs also turns into GLSL, since the plugin runs the effect on OpenGL as well.
 
 namespace BackgroundRemoval::MPLSCompositorCodeHLSL

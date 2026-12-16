@@ -33,7 +33,7 @@ namespace BackgroundRemoval
 /// distance of the pixel from the focus point in mask space, up to the strength.
 ///
 /// It decides which passes to run and with what parameters, and depends on no graphics API. Use it
-/// as its backend requires, such as inside the OBS graphics context for MPLSCompositorOpsEffect.
+/// as its backend requires, such as inside the OBS graphics context for MPLSOpsEffect.
 class MPLSCompositor final
 {
   public:
@@ -108,7 +108,7 @@ class MPLSCompositor final
 
     /// Refines the probability mask (an image of any size, the probability in red), and blurs
     /// frame when blur is enabled, into images of the compositor. Call it every frame before
-    /// draw(). With MPLSCompositorOpsEffect, call it while the caller's render state is saved: it
+    /// draw(). With MPLSOpsEffect, call it while the caller's render state is saved: it
     /// changes the render target, projection, viewport and blend state.
     /// @throws std::runtime_error when an image cannot be created.
     void prepare(const Image &frame, const Image &probability);

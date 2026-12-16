@@ -13,14 +13,15 @@
 
 #include <graphics/graphics.h>
 
+#include "MPLSCompositorOps.hpp"
 #include "MPLSOps.hpp"
 
 namespace BackgroundRemoval
 {
 
-/// The effect that evaluates the network lacks a parameter or a technique, which only a broken build causes. The
-/// message is fixed and the name of what is missing is kept apart (SP-00021). The name is a string literal: the name of
-/// a parameter, of a layer, or of a technique, all of static storage.
+/// The effect of MPLSOpsEffect lacks a parameter or a technique, which only a broken build causes. The message is fixed
+/// and the name of what is missing is kept apart (SP-00021). The name is a string literal: the name of a parameter, of
+/// a layer, or of a technique, all of static storage.
 class MPLSEffectError final : public std::exception
 {
   public:
@@ -55,10 +56,10 @@ class MPLSEffectError final : public std::exception
     const char *name_;
 };
 
-/// The effect that evaluates the network, and its texture parameters.
+/// The effect that evaluates the network and composites the frame with its output, and its parameters.
 struct MPLSEffect final
 {
-    /// @throws MPLSEffectError when the effect lacks a parameter or the Draw technique.
+    /// @throws MPLSEffectError when the effect lacks a parameter, the Draw technique or a technique of the compositor.
     explicit MPLSEffect(gs_effect_t *effect);
 
     MPLSEffect(const MPLSEffect &) = delete;
@@ -77,24 +78,70 @@ struct MPLSEffect final
     /// The weights and bias of a second layer, expand of a gate drawn in one pass.
     gs_eparam_t *const epWeightsE;
     gs_eparam_t *const epBiasE;
+    /// The frame, read by both the network and the compositor.
     gs_eparam_t *const epImage;
+
+    // The parameters of the compositor.
+    gs_eparam_t *const epBlurred;
+    gs_eparam_t *const epMask;
+    gs_eparam_t *const epProbability;
+    gs_eparam_t *const epThreshold;
+    gs_eparam_t *const epMaskWidth;
+    gs_eparam_t *const epMaskHeight;
+    gs_eparam_t *const epHalfPixel;
+    gs_eparam_t *const epStrength;
+    gs_eparam_t *const epFocusPoint;
+    gs_eparam_t *const epLevelOffset;
+    gs_eparam_t *const epLevelScale;
+    gs_eparam_t *const epGuide;
+    gs_eparam_t *const epEps;
+    gs_eparam_t *const epBoxRadius;
 };
 
-/// The effect that evaluates the network, compiled on the first call inside the graphics context
-/// and shared by every pipeline; libobs keeps it until the graphics subsystem is destroyed.
+/// The effect of MPLSOpsEffect, compiled on the first call inside the graphics context and shared by every pipeline;
+/// libobs keeps it until the graphics subsystem is destroyed.
 /// @throws std::runtime_error with the compiler's messages when the effect cannot be created.
-/// @throws MPLSEffectError when it lacks a parameter or the Draw technique.
+/// @throws MPLSEffectError when it lacks a parameter, the Draw technique or a technique of the compositor.
 const MPLSEffect &makeMPLSEffect();
 
-/// The backend of MPLSNetwork on OBS pixel shaders: each layer is drawn by a technique of its own in the effect of
-/// makeMPLSEffect(), and tensors, weights and the output are textures (SP-00009).
+/// The backend of MPLSNetwork and MPLSCompositor on OBS pixel shaders, in the effect of makeMPLSEffect().
 ///
-/// Passes draw with the render state that the caller sets up and saves: blending off, and framebuffer sRGB off, so
-/// that the passes store values as they compute them. Construct, use and destroy instances only inside the OBS
-/// graphics context.
-class MPLSOpsEffect final : public MPLSOps
+/// For the network, each layer is drawn by a technique of its own, and tensors, weights and the output are textures
+/// (SP-00009). Its passes draw with the render state that the caller sets up and saves: blending off, and framebuffer
+/// sRGB off, so that the passes store values as they compute them.
+///
+/// For the compositor, the passes of prepare() draw without blending into their targets, and the draws use the
+/// current render target, projection and blend state of the caller.
+///
+/// Construct, use and destroy instances only inside the OBS graphics context.
+class MPLSOpsEffect final : public MPLSOps, public MPLSCompositorOps
 {
   public:
+    struct TextureDeleter
+    {
+        void operator()(gs_texture_t *texture) const noexcept
+        {
+            gs_texture_destroy(texture);
+        }
+    };
+
+    using Texture = std::unique_ptr<gs_texture_t, TextureDeleter>;
+
+    /// A texture as an image of the compositor: owned when the backend created it, borrowed when it wraps one of the
+    /// caller.
+    struct EffectImage final : Image
+    {
+        gs_texture_t *texture = nullptr;
+        Texture owned;
+    };
+
+    /// An image of a texture the caller owns and keeps alive while the image is used, such as the frame or the
+    /// probability.
+    static auto wrap(gs_texture_t *texture) noexcept -> EffectImage;
+
+    /// The texture of an image of this backend.
+    static auto textureOf(const Image &image) noexcept -> gs_texture_t *;
+
     /// Creates the weight and bias textures of every layer, the input and the output, with the effect shared by all
     /// pipelines (makeMPLSEffect()).
     /// @throws std::runtime_error when the effect or a texture cannot be created.
@@ -131,17 +178,20 @@ class MPLSOpsEffect final : public MPLSOps
     auto run(const GateOp &op) -> const Tensor & override;
     void run(const DeconvOp &op) override;
 
+    auto createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image> override;
+    void run(const RefineMaskOp &op) noexcept override;
+    void run(const CopyMaskOp &op) noexcept override;
+    void run(const GuideOp &op) noexcept override;
+    void run(const BoxFilterOp &op) noexcept override;
+    void run(const GuidedCoefficientsOp &op) noexcept override;
+    void run(const GuidedFinalizeOp &op) noexcept override;
+    void run(const DownsampleOp &op) noexcept override;
+    void run(const UpsampleOp &op) noexcept override;
+    void run(const RemoveBackgroundOp &op) noexcept override;
+    void run(const DrawFrameOp &op) noexcept override;
+    void run(const DrawBlurredOp &op) noexcept override;
+
   private:
-    struct TextureDeleter
-    {
-        void operator()(gs_texture_t *texture) const noexcept
-        {
-            gs_texture_destroy(texture);
-        }
-    };
-
-    using Texture = std::unique_ptr<gs_texture_t, TextureDeleter>;
-
     /// A packed tensor in an RGBA32F texture, its slices side by side; see MPLSOpsEffect.cpp for the layout.
     struct EffectTensor final : Tensor
     {

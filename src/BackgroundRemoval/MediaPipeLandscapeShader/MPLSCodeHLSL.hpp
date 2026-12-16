@@ -480,11 +480,15 @@ float convTranspose2x2(VertData v_in, int outWidth, int outHeight, int width, in
 /*
  * convTranspose2x2, then Sigmoid, as a probability in every channel but alpha.
  * Uniforms: tensor, weights, bias.
+ *
+ * Its variable is not named after the texture of the probability of the compositor, in the same
+ * effect: libobs declares every uniform whose name a shader mentions, and Direct3D 11 then binds
+ * the textures of the pass one register off (SP-00007).
  */
 float4 convTranspose2x2Sigmoid(VertData v_in, int outWidth, int outHeight, int width, int slices)
 {
-	float probability = 1.0 / (1.0 + exp(-convTranspose2x2(v_in, outWidth, outHeight, width, slices)));
-	return float4(probability, probability, probability, 1.0);
+	float foreground = 1.0 / (1.0 + exp(-convTranspose2x2(v_in, outWidth, outHeight, width, slices)));
+	return float4(foreground, foreground, foreground, 1.0);
 }
 
 /* MARK: Decoder inputs: resize by 2x, then pointwise convolution */

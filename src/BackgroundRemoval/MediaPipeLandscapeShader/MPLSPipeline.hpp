@@ -15,7 +15,6 @@
 
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOpsEffect.hpp>
 
 #include "InferenceGate.hpp"
 #include "MPLSNetwork.hpp"
@@ -40,11 +39,10 @@ class MPLSPipeline final : public IRenderingPipeline
   public:
     /// Processes and draws frames of sourceWidth x sourceHeight, the size of the filter's target,
     /// with the blur settings in settings, which it borrows (IRenderingPipeline). Evaluates the
-    /// network and draws with effects shared by all pipelines (makeMPLSEffect() and
-    /// makeMPLSCompositorEffect()).
+    /// network and draws with the effect shared by all pipelines (makeMPLSEffect()).
     /// @throws std::runtime_error when an effect cannot be created or a texture cannot be created.
-    /// @throws MPLSEffectError or MPLSCompositorEffectError when an effect lacks a technique or a
-    /// parameter, and MPLSLayerError when the weight textures of a layer cannot be created.
+    /// @throws MPLSEffectError when the effect lacks a technique or a parameter, and MPLSLayerError when the weight
+    /// textures of a layer cannot be created.
     MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth, std::uint32_t sourceHeight);
     ~MPLSPipeline() noexcept override;
 
@@ -163,7 +161,6 @@ class MPLSPipeline final : public IRenderingPipeline
     obs_source_t *const source_;
     MPLSOpsEffect ops_;
     MPLSNetwork network_;
-    MPLSCompositorOpsEffect compositorOps_;
     MPLSCompositor compositor_;
     const std::uint32_t sourceWidth_;
     const std::uint32_t sourceHeight_;

@@ -29,7 +29,7 @@ set(TARGETS MPLSModel MPLSCheckSupport)
 if(WIN32)
     # The Direct3D 11 backends of the network and the compositor, kept in the sources of the plugin beside the backends
     # they port, and the device that runs them without libobs.
-    add_library(MPLSD3D11 STATIC D3D11Device.cpp "${MPLS_SOURCE_DIR}/MPLSOpsD3D11.cpp" "${MPLS_SOURCE_DIR}/MPLSCompositorOpsD3D11.cpp")
+    add_library(MPLSD3D11 STATIC D3D11Device.cpp "${MPLS_SOURCE_DIR}/MPLSOpsD3D11.cpp")
     target_link_libraries(MPLSD3D11 PUBLIC MPLSModel d3d11 dxgi d3dcompiler)
 
     # MPLSD3D11Check: evaluates the network on an image and compares the probability with a reference.
@@ -40,7 +40,7 @@ if(WIN32)
 else()
     # The OpenGL backends of the network and the compositor, kept in the sources of the plugin beside the backends they
     # port, and the offscreen OpenGL 4.1 core context that runs them without libobs: CGL on macOS, EGL on Linux.
-    add_library(MPLSOpenGL STATIC "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp" "${MPLS_SOURCE_DIR}/MPLSCompositorOpsOpenGL.cpp")
+    add_library(MPLSOpenGL STATIC "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp")
 
     if(APPLE)
         target_sources(MPLSOpenGL PRIVATE OpenGLContext+CGL.cpp)

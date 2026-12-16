@@ -12,9 +12,11 @@
 #include <string>
 #include <utility>
 
+#include <graphics/vec2.h>
 #include <util/bmem.h>
 
 #include "MPLSCodeHLSL.hpp"
+#include "MPLSCompositorCodeHLSL.hpp"
 #include "MPLSLayers.hpp"
 
 // A pass: the pixel shader PS_<name> with the given body, and the technique <name> that draws with it. The name is a
@@ -32,13 +34,34 @@ namespace BackgroundRemoval
 namespace
 {
 
-// The effect source of MediaPipe Selfie Segmenter (landscape) is kDeclarations, the HLSL functions of
-// MPLSCodeHLSL::kFunctions, then kPasses: a pixel shader and a technique per pass. The passes of the layers come from
-// MPLS_LAYERS (MPLSLayers.hpp), named after the ONNX initializers (conv2_1 for conv2_1.weight).
+// The effect source is kDeclarations, the HLSL functions of MPLSCodeHLSL::kFunctions, then kPasses: a pixel shader and
+// a technique per pass of MediaPipe Selfie Segmenter (landscape), and then the pixel shaders of the compositor,
+// MPLSCompositorCodeHLSL::kPixelShaders, and kCompositorTechniques. The passes of the layers come from MPLS_LAYERS
+// (MPLSLayers.hpp), named after the ONNX initializers (conv2_1 for conv2_1.weight).
 
 // The uniforms, the sampler and the vertex shader.
 // clang-format off
 constexpr char kDeclarations[] = R"EFFECT(
+/*
+ * Terms
+ *
+ * Probability
+ *   The foreground probability in [0, 1] in the red channel, of maskWidth x maskHeight texels.
+ * Mask
+ *   The refined probability, sampled bilinearly at the uv of the fragment: the share of the
+ *   foreground in the 5x5 window around each texel, of the size of the probability, or the output
+ *   of the guided filter, of the size of the frame.
+ * Foreground
+ *   Where the mask is at least the mask threshold. The test is binary, so scaling all four
+ *   channels by it is correct for both premultiplied and straight alpha.
+ * Guide
+ *   An image of the guided filter in 32-bit floats, read texel by texel, of maskWidth x maskHeight
+ *   texels, or its coefficients in 16-bit floats, sampled bilinearly.
+ * Level k
+ *   Level k of the blur pyramid: level 0 is the frame, and each level is half the size of the one
+ *   above it, rounded up.
+ */
+
 uniform float4x4 ViewProj;
 
 uniform texture2d tensor;
@@ -53,6 +76,22 @@ uniform texture2d bias;
 uniform texture2d weightsE;
 uniform texture2d biasE;
 uniform texture2d image;
+
+uniform texture2d blurred;
+uniform texture2d mask;
+uniform texture2d probability;
+uniform texture2d guide;
+
+uniform float threshold;
+uniform int maskWidth;
+uniform int maskHeight;
+uniform float2 halfPixel;
+uniform float strength;
+uniform float focusPoint;
+uniform float levelOffset;
+uniform float levelScale;
+uniform float eps;
+uniform float boxRadius;
 
 sampler_state linearSampler {
 	Filter = Linear;
@@ -97,12 +136,38 @@ float4 drawImage(VertData v_in)
 	MPLS_SIMPLE(Draw, drawImage(v_in));
 // clang-format on
 
+// clang-format off
+/// The techniques of the compositor, after MPLSCompositorCodeHLSL::kPixelShaders.
+constexpr char kCompositorTechniques[] = R"EFFECT(
+technique RefineMask { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_RefineMask(v_in); } }
+technique CopyMask { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_CopyMask(v_in); } }
+technique Guide { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Guide(v_in); } }
+technique BoxFilterHorizontal { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_BoxFilterHorizontal(v_in); } }
+technique BoxFilterVertical { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_BoxFilterVertical(v_in); } }
+technique GuidedCoefficients { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_GuidedCoefficients(v_in); } }
+technique GuidedFinalize { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_GuidedFinalize(v_in); } }
+technique RemoveBackground { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_RemoveBackground(v_in); } }
+technique Downsample { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Downsample(v_in); } }
+technique Upsample { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Upsample(v_in); } }
+technique DrawFrame { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_DrawFrame(v_in); } }
+technique DrawBlurred { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_DrawBlurred(v_in); } }
+)EFFECT";
+// clang-format on
+
+/// The techniques of the compositor, checked once.
+constexpr const char *kCompositorTechniqueNames[] = {
+    "RefineMask",        "CopyMask",           "Guide",          "BoxFilterHorizontal",
+    "BoxFilterVertical", "GuidedCoefficients", "GuidedFinalize", "RemoveBackground",
+    "Downsample",        "Upsample",           "DrawFrame",      "DrawBlurred"};
+
 // The effect source, joined once.
 auto makeEffectCode() -> std::string
 {
     std::string code(kDeclarations);
     code += MPLSDetail::MPLSCodeHLSL::kFunctions;
     code += kPasses;
+    code += MPLSCompositorCodeHLSL::kPixelShaders;
+    code += kCompositorTechniques;
     return code;
 }
 
@@ -123,13 +188,27 @@ MPLSEffect::MPLSEffect(gs_effect_t *effect)
       epTensorB(requireParam(effect, "tensorB")), epScaleB(requireParam(effect, "scaleB")),
       epTensorR(requireParam(effect, "tensorR")), epWeights(requireParam(effect, "weights")),
       epBias(requireParam(effect, "bias")), epWeightsE(requireParam(effect, "weightsE")),
-      epBiasE(requireParam(effect, "biasE")), epImage(requireParam(effect, "image"))
+      epBiasE(requireParam(effect, "biasE")), epImage(requireParam(effect, "image")),
+      epBlurred(requireParam(effect, "blurred")), epMask(requireParam(effect, "mask")),
+      epProbability(requireParam(effect, "probability")), epThreshold(requireParam(effect, "threshold")),
+      epMaskWidth(requireParam(effect, "maskWidth")), epMaskHeight(requireParam(effect, "maskHeight")),
+      epHalfPixel(requireParam(effect, "halfPixel")), epStrength(requireParam(effect, "strength")),
+      epFocusPoint(requireParam(effect, "focusPoint")), epLevelOffset(requireParam(effect, "levelOffset")),
+      epLevelScale(requireParam(effect, "levelScale")), epGuide(requireParam(effect, "guide")),
+      epEps(requireParam(effect, "eps")), epBoxRadius(requireParam(effect, "boxRadius"))
 {
     // gs_effect_loop() draws nothing when a technique is missing. The per-layer techniques are
     // checked by MPLSOpsEffect.
     if (!gs_effect_get_technique(effect, "Draw"))
     {
         throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, "Draw");
+    }
+    for (const char *technique : kCompositorTechniqueNames)
+    {
+        if (!gs_effect_get_technique(effect, technique))
+        {
+            throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, technique);
+        }
     }
 }
 
@@ -267,7 +346,7 @@ MPLSOpsEffect::MPLSOpsEffect() : effect_(makeMPLSEffect())
     input_.width = kModelWidth;
     input_.height = kModelHeight;
     input_.slices = 1;
-    // MPLSCompositor only compares the foreground probability with the threshold, so 8 bits are
+    // The compositor only compares the foreground probability with the threshold, so 8 bits are
     // enough.
     probability_.reset(gs_texture_create(kModelWidth, kModelHeight, GS_R8, 1, nullptr, GS_RENDER_TARGET));
     if (!input_.texture || !probability_)
@@ -445,6 +524,260 @@ void MPLSOpsEffect::run(const DeconvOp &op)
     const LayerTextures &layer = layerTextures_[op.layer.index];
     draw(op.layer.name, probability_.get(), op.layer.width, op.layer.height,
          PassTextures{.tensor = textureOf(&op.a), .weights = layer.weights.get(), .bias = layer.bias.get()});
+}
+
+auto MPLSOpsEffect::wrap(gs_texture_t *texture) noexcept -> EffectImage
+{
+    EffectImage image;
+    image.texture = texture;
+    image.width = texture ? gs_texture_get_width(texture) : 0;
+    image.height = texture ? gs_texture_get_height(texture) : 0;
+    return image;
+}
+
+auto MPLSOpsEffect::textureOf(const Image &image) noexcept -> gs_texture_t *
+{
+    return static_cast<const EffectImage &>(image).texture;
+}
+
+auto MPLSOpsEffect::createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image>
+{
+    auto image = std::make_unique<EffectImage>();
+    gs_color_format colorFormat = GS_BGRA;
+    switch (format)
+    {
+    case Format::kMask:
+        colorFormat = GS_R8;
+        break;
+    case Format::kColor:
+        colorFormat = GS_BGRA;
+        break;
+    case Format::kFloat:
+        colorFormat = GS_RGBA32F;
+        break;
+    case Format::kHalf:
+        colorFormat = GS_RGBA16F;
+        break;
+    }
+    image->owned.reset(gs_texture_create(width, height, colorFormat, 1, nullptr, GS_RENDER_TARGET));
+    if (!image->owned)
+    {
+        throw std::runtime_error("Failed to create a MPLSCompositor texture");
+    }
+    image->texture = image->owned.get();
+    image->width = width;
+    image->height = height;
+    return image;
+}
+
+// MARK: - Compositor
+
+namespace
+{
+
+void setTarget(gs_texture_t *target, std::uint32_t width, std::uint32_t height) noexcept
+{
+    gs_set_render_target_with_color_space(target, nullptr, GS_CS_SRGB);
+    gs_ortho(0.0F, static_cast<float>(width), 0.0F, static_cast<float>(height), -100.0F, 100.0F);
+    gs_set_viewport(0, 0, static_cast<int>(width), static_cast<int>(height));
+}
+
+} // namespace
+
+// Each draw sets its parameters in the gs_effect_loop() body, right before gs_draw_sprite(); the end of the loop clears
+// them all. The passes of prepare() draw without blending into their targets; the draws use the caller's target,
+// projection and blend state.
+
+void MPLSOpsEffect::run(const RefineMaskOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "RefineMask"))
+    {
+        gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
+        gs_effect_set_int(effect_.epMaskWidth, static_cast<int>(op.probability.width));
+        gs_effect_set_int(effect_.epMaskHeight, static_cast<int>(op.probability.height));
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MPLSOpsEffect::run(const CopyMaskOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "CopyMask"))
+    {
+        gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MPLSOpsEffect::run(const GuideOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "Guide"))
+    {
+        gs_effect_set_texture(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epGuide, nullptr);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MPLSOpsEffect::run(const BoxFilterOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, op.vertical ? "BoxFilterVertical" : "BoxFilterHorizontal"))
+    {
+        gs_effect_set_texture(effect_.epGuide, textureOf(op.source));
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_int(effect_.epMaskWidth, static_cast<int>(op.source.width));
+        gs_effect_set_int(effect_.epMaskHeight, static_cast<int>(op.source.height));
+        gs_effect_set_float(effect_.epBoxRadius, static_cast<float>(op.radius));
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MPLSOpsEffect::run(const GuidedCoefficientsOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "GuidedCoefficients"))
+    {
+        gs_effect_set_texture(effect_.epGuide, textureOf(op.means));
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_int(effect_.epMaskWidth, static_cast<int>(op.means.width));
+        gs_effect_set_int(effect_.epMaskHeight, static_cast<int>(op.means.height));
+        gs_effect_set_float(effect_.epEps, op.eps);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MPLSOpsEffect::run(const GuidedFinalizeOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "GuidedFinalize"))
+    {
+        gs_effect_set_texture(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture(effect_.epGuide, textureOf(op.coefficients));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MPLSOpsEffect::run(const DownsampleOp &op) noexcept
+{
+    gs_enable_blending(false);
+    vec2 halfPixel;
+    vec2_set(&halfPixel, op.halfPixel[0], op.halfPixel[1]);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "Downsample"))
+    {
+        gs_effect_set_texture(effect_.epImage, textureOf(op.source));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_vec2(effect_.epHalfPixel, &halfPixel);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MPLSOpsEffect::run(const UpsampleOp &op) noexcept
+{
+    gs_enable_blending(false);
+    vec2 halfPixel;
+    vec2_set(&halfPixel, op.halfPixel[0], op.halfPixel[1]);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "Upsample"))
+    {
+        gs_effect_set_texture(effect_.epBlurred, textureOf(op.lower));
+        gs_effect_set_texture(effect_.epImage, textureOf(op.unblurred));
+        gs_effect_set_texture(effect_.epMask, textureOf(op.mask));
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_float(effect_.epFocusPoint, op.focusPoint);
+        gs_effect_set_vec2(effect_.epHalfPixel, &halfPixel);
+        gs_effect_set_float(effect_.epStrength, op.strength);
+        gs_effect_set_float(effect_.epLevelOffset, op.levelOffset);
+        gs_effect_set_float(effect_.epLevelScale, op.levelScale);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+// As render_filter_tex() draws an sRGB-aware filter: the sources and filters before this one premultiplied the frame in
+// linear space, so it is decoded before straightAlpha() divides it, and the output is blended in linear space as theirs
+// is.
+void MPLSOpsEffect::run(const RemoveBackgroundOp &op) noexcept
+{
+    const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
+    gs_enable_framebuffer_srgb(true);
+    while (gs_effect_loop(effect_.effect, "RemoveBackground"))
+    {
+        gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture(effect_.epMask, textureOf(op.mask));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_texture(effect_.epGuide, nullptr);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
+        gs_draw_sprite(nullptr, 0, op.frame.width, op.frame.height);
+    }
+    gs_enable_framebuffer_srgb(previousFramebufferSrgb);
+}
+
+void MPLSOpsEffect::run(const DrawFrameOp &op) noexcept
+{
+    const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
+    gs_enable_framebuffer_srgb(true);
+    while (gs_effect_loop(effect_.effect, "DrawFrame"))
+    {
+        gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_draw_sprite(nullptr, 0, op.frame.width, op.frame.height);
+    }
+    gs_enable_framebuffer_srgb(previousFramebufferSrgb);
+}
+
+void MPLSOpsEffect::run(const DrawBlurredOp &op) noexcept
+{
+    const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
+    gs_enable_framebuffer_srgb(true);
+    while (gs_effect_loop(effect_.effect, "DrawBlurred"))
+    {
+        gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture_srgb(effect_.epBlurred, textureOf(op.blurred));
+        gs_effect_set_texture(effect_.epMask, textureOf(op.mask));
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_float(effect_.epFocusPoint, op.focusPoint);
+        gs_effect_set_float(effect_.epStrength, op.strength);
+        gs_effect_set_float(effect_.epLevelOffset, op.levelOffset);
+        gs_effect_set_float(effect_.epLevelScale, op.levelScale);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
+        gs_draw_sprite(nullptr, 0, op.frame.width, op.frame.height);
+    }
+    gs_enable_framebuffer_srgb(previousFramebufferSrgb);
 }
 
 } // namespace BackgroundRemoval

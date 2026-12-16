@@ -92,21 +92,20 @@ class AppletGraphics
     AppletGraphics() = default;
 };
 
-/// What the backends share: the network on the MPLSOps of the backend, the compositor on its MPLSCompositorOps, and
-/// the camera frame and the output, made again when the size of the frame changes.
-template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPipeline final
+/// What the backends share: the network and the compositor on the ops of the backend, and the camera frame and the
+/// output, made again when the size of the frame changes.
+template <typename OpsBackend> class AppletPipeline final
 {
   public:
-    /// Makes both ops of the backend from the device given, if any.
+    /// Makes the ops of the backend from the device given, if any.
     template <typename... Device>
     explicit AppletPipeline(const AppletGraphics::Settings &settings, Device... device)
-        : mplsOps(device...), compositorOps(device...), backgroundColor_(settings.backgroundColor)
+        : ops(device...), backgroundColor_(settings.backgroundColor)
     {
         apply(settings);
     }
 
-    MPLSOpsBackend mplsOps;
-    CompositorOpsBackend compositorOps;
+    OpsBackend ops;
 
     /// Applies the settings of the mask and the blur to the compositor.
     void apply(const AppletGraphics::Settings &settings) noexcept
@@ -126,9 +125,9 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     /// Runs the network, and waits until the GPU has run it.
     void infer(const std::uint8_t *rgba)
     {
-        mplsOps.setInput(rgba, MPLSOps::kModelWidth * 4);
+        ops.setInput(rgba, MPLSOps::kModelWidth * 4);
         network_.infer();
-        mplsOps.finish();
+        ops.finish();
     }
 
     /// The frame to upload a camera frame of width x height to, made again with the output when the size changes.
@@ -137,8 +136,8 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
         if (!frame_ || frame_->width != width || frame_->height != height)
         {
             const auto createColor = [&] {
-                return compositorOps.createImage(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
-                                                 MPLSCompositorOps::Format::kColor);
+                return ops.createImage(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
+                                       MPLSCompositorOps::Format::kColor);
             };
             frame_ = createColor();
             output_ = createColor();
@@ -150,7 +149,7 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     /// Draws the frame with the probability given into the output, without waiting for the GPU.
     void composite(const MPLSCompositorOps::Image &probability)
     {
-        compositorOps.begin(*output_, backgroundColor_);
+        ops.begin(*output_, backgroundColor_);
         compositor_.prepare(*frame_, probability);
         compositor_.draw(*frame_);
         composited_ = true;
@@ -163,8 +162,8 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     }
 
   private:
-    MPLSNetwork network_{mplsOps};
-    MPLSCompositor compositor_{compositorOps};
+    MPLSNetwork network_{ops};
+    MPLSCompositor compositor_{ops};
     std::array<float, 4> backgroundColor_;
     /// The camera frame, and what the compositor draws, in sRGB textures of the size of the frame.
     std::unique_ptr<MPLSCompositorOps::Image> frame_;

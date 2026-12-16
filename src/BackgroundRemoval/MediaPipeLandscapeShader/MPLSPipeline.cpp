@@ -96,7 +96,7 @@ class RenderStateGuard final
 
 MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth,
                            std::uint32_t sourceHeight)
-    : settings_(settings), source_(source), network_(ops_), compositor_(compositorOps_), sourceWidth_(sourceWidth),
+    : settings_(settings), source_(source), network_(ops_), compositor_(ops_), sourceWidth_(sourceWidth),
       sourceHeight_(sourceHeight)
 {
     if (!settings_ || !source_ || sourceWidth_ == 0 || sourceHeight_ == 0)
@@ -219,7 +219,7 @@ void MPLSPipeline::videoRender() noexcept
     // process it on the first, and draw the same composite again on the others.
     if (!frameRequested_)
     {
-        compositor_.draw(MPLSCompositorOpsEffect::wrap(sourceTexture_.get()));
+        compositor_.draw(MPLSOpsEffect::wrap(sourceTexture_.get()));
         return;
     }
 
@@ -261,8 +261,7 @@ void MPLSPipeline::videoRender() noexcept
             network_.infer();
             ++inferences_;
         }
-        compositor_.prepare(MPLSCompositorOpsEffect::wrap(sourceTexture_.get()),
-                            MPLSCompositorOpsEffect::wrap(ops_.probability()));
+        compositor_.prepare(MPLSOpsEffect::wrap(sourceTexture_.get()), MPLSOpsEffect::wrap(ops_.probability()));
         gs_stage_texture(inputStage_.get(), ops_.inputTexture());
         ++processedFrames_;
 
@@ -306,7 +305,7 @@ void MPLSPipeline::videoRender() noexcept
         return;
     }
 
-    compositor_.draw(MPLSCompositorOpsEffect::wrap(sourceTexture_.get()));
+    compositor_.draw(MPLSOpsEffect::wrap(sourceTexture_.get()));
 }
 
 } // namespace BackgroundRemoval

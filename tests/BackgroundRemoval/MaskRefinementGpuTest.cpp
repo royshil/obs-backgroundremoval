@@ -22,9 +22,10 @@
 #include <vector>
 
 #include <graphics/graphics.h>
+#include <graphics/vec4.h>
 
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOpsEffect.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.hpp>
 
 #if defined(_WIN32) && !defined(OBS_TEST_BIN_DIR)
 #error OBS_TEST_BIN_DIR must be defined by the build system
@@ -135,16 +136,15 @@ auto refine(const std::vector<std::uint8_t> &probability, std::uint32_t width = 
     const std::vector<std::uint8_t> image(static_cast<std::size_t>(width) * height * 4, 255);
     UniqueTexture imageTexture = makeTexture(width, height, GS_BGRA, image.data());
     UniqueTexture probabilityTexture = makeTexture(width, height, GS_R8, probability.data());
-    using BackgroundRemoval::MPLSCompositorOpsEffect;
-    MPLSCompositorOpsEffect ops;
+    using BackgroundRemoval::MPLSOpsEffect;
+    MPLSOpsEffect ops;
     BackgroundRemoval::MPLSCompositor compositor{ops};
     compositor.setMaskRefinement(refinement);
-    compositor.prepare(MPLSCompositorOpsEffect::wrap(imageTexture.get()),
-                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
+    compositor.prepare(MPLSOpsEffect::wrap(imageTexture.get()), MPLSOpsEffect::wrap(probabilityTexture.get()));
     // prepare() leaves its last target bound; unbind it, as the pipeline restores its own,
     // before the compositor destroys that texture.
     gs_set_render_target(nullptr, nullptr);
-    return readR8(MPLSCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
+    return readR8(MPLSOpsEffect::textureOf(*compositor.refinedMask()), width, height);
 }
 
 /// Refines a probability with the guided filter, guided by frame, RGBA of width x height, and returns its output at
@@ -156,14 +156,13 @@ auto refineGuided(const std::vector<std::uint8_t> &frame, std::uint32_t width, s
     UniqueTexture frameTexture = makeTexture(width, height, GS_RGBA, frame.data());
     UniqueTexture probabilityTexture = makeTexture(probabilityWidth, probabilityHeight, GS_R8, probability.data());
     using BackgroundRemoval::MPLSCompositor;
-    using BackgroundRemoval::MPLSCompositorOpsEffect;
-    MPLSCompositorOpsEffect ops;
+    using BackgroundRemoval::MPLSOpsEffect;
+    MPLSOpsEffect ops;
     MPLSCompositor compositor{ops};
     compositor.setMaskRefinement(MPLSCompositor::MaskRefinement::kGuidedFilter);
-    compositor.prepare(MPLSCompositorOpsEffect::wrap(frameTexture.get()),
-                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
+    compositor.prepare(MPLSOpsEffect::wrap(frameTexture.get()), MPLSOpsEffect::wrap(probabilityTexture.get()));
     gs_set_render_target(nullptr, nullptr);
-    return readR8(MPLSCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
+    return readR8(MPLSOpsEffect::textureOf(*compositor.refinedMask()), width, height);
 }
 
 /// Draws what compositor prepared for image, RGBA of width x height, into a cleared render target with blending off,
@@ -171,7 +170,7 @@ auto refineGuided(const std::vector<std::uint8_t> &frame, std::uint32_t width, s
 auto drawComposite(BackgroundRemoval::MPLSCompositor &compositor, gs_texture_t *image, std::uint32_t width,
                    std::uint32_t height) -> std::vector<std::uint8_t>
 {
-    using BackgroundRemoval::MPLSCompositorOpsEffect;
+    using BackgroundRemoval::MPLSOpsEffect;
     UniqueTexture target(gs_texture_create(width, height, GS_RGBA, 1, nullptr, GS_RENDER_TARGET), gs_texture_destroy);
     REQUIRE(target);
     gs_set_render_target(target.get(), nullptr);
@@ -183,7 +182,7 @@ auto drawComposite(BackgroundRemoval::MPLSCompositor &compositor, gs_texture_t *
     vec4_zero(&transparent);
     gs_clear(GS_CLEAR_COLOR, &transparent, 0.0F, 0);
     gs_enable_blending(false);
-    compositor.draw(MPLSCompositorOpsEffect::wrap(image));
+    compositor.draw(MPLSOpsEffect::wrap(image));
     gs_enable_blending(true);
     gs_matrix_pop();
     gs_set_render_target(nullptr, nullptr);
@@ -216,12 +215,11 @@ auto keptAtThreshold(const std::vector<std::uint8_t> &probability, std::uint32_t
     UniqueTexture imageTexture = makeTexture(width, height, GS_RGBA, image.data());
     UniqueTexture probabilityTexture = makeTexture(probabilityWidth, probabilityHeight, GS_R8, probability.data());
     using BackgroundRemoval::MPLSCompositor;
-    using BackgroundRemoval::MPLSCompositorOpsEffect;
-    MPLSCompositorOpsEffect ops;
+    using BackgroundRemoval::MPLSOpsEffect;
+    MPLSOpsEffect ops;
     MPLSCompositor compositor{ops};
     compositor.setMaskThreshold(threshold);
-    compositor.prepare(MPLSCompositorOpsEffect::wrap(imageTexture.get()),
-                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
+    compositor.prepare(MPLSOpsEffect::wrap(imageTexture.get()), MPLSOpsEffect::wrap(probabilityTexture.get()));
     const std::vector<std::uint8_t> texels = drawComposite(compositor, imageTexture.get(), width, height);
     std::vector<bool> kept(static_cast<std::size_t>(width) * height);
     for (std::size_t i = 0; i < kept.size(); ++i)
@@ -251,16 +249,15 @@ auto blurredAtThreshold(std::uint8_t probability, float threshold, std::uint32_t
     const std::vector<std::uint8_t> probabilities(static_cast<std::size_t>(kMaskSize) * kMaskSize, probability);
     UniqueTexture probabilityTexture = makeTexture(kMaskSize, kMaskSize, GS_R8, probabilities.data());
     using BackgroundRemoval::MPLSCompositor;
-    using BackgroundRemoval::MPLSCompositorOpsEffect;
-    MPLSCompositorOpsEffect ops;
+    using BackgroundRemoval::MPLSOpsEffect;
+    MPLSOpsEffect ops;
     MPLSCompositor compositor{ops};
     compositor.setMaskRefinement(MPLSCompositor::MaskRefinement::kNone);
     compositor.setMaskThreshold(threshold);
     compositor.setBlurEnabled(true);
     compositor.setBlurStrength(8.0F);
     compositor.setBlurFocusPoint(0.0F);
-    compositor.prepare(MPLSCompositorOpsEffect::wrap(imageTexture.get()),
-                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
+    compositor.prepare(MPLSOpsEffect::wrap(imageTexture.get()), MPLSOpsEffect::wrap(probabilityTexture.get()));
     return drawComposite(compositor, imageTexture.get(), width, height);
 }
 

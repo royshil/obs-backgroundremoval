@@ -4,8 +4,8 @@
 
 // An SDL3 app that evaluates MediaPipe Selfie Segmenter (landscape) on the frames of a camera and draws them with
 // MPLSCompositor, the background removed or blurred as the plugin draws it, on the renderer OBS Studio runs on by
-// default, as AppletGraphics runs them: MPLSOpsOpenGL and MPLSCompositorOpsOpenGL on macOS and Linux, and MPLSOpsD3D11
-// and MPLSCompositorOpsD3D11 on Windows.
+// default, as AppletGraphics runs them: MPLSOpsOpenGL on macOS and Linux, and MPLSOpsD3D11 on
+// Windows.
 // Each frame is shrunk to the model input as the plugin draws its target into it: one bilinear sample per model pixel,
 // at its centre, over the whole frame, rounded to 8 bits as the plugin's input render target stores it. The
 // experimental InferenceGate of SP-00022 decides from each frame whether the next one runs the network, in the closed

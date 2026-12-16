@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// AppletGraphics on OpenGL, for macOS and Linux: MPLSOpsOpenGL and MPLSCompositorOpsOpenGL on the OpenGL 4.1 core
+// AppletGraphics on OpenGL, for macOS and Linux: MPLSOpsOpenGL on the OpenGL 4.1 core
 // context of the window, which also draws the output into the window.
 
 #include "AppletGraphics.hpp"
@@ -15,7 +15,6 @@
 #include <stdexcept>
 #include <string>
 
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOpsOpenGL.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsOpenGL.hpp>
 
 namespace BackgroundRemoval
@@ -164,8 +163,8 @@ class AppletGraphicsOpenGL final : public AppletGraphics
   public:
     AppletGraphicsOpenGL(const char *title, const Settings &settings)
         : window_(title), pipeline_(settings),
-          probability_(MPLSCompositorOpsOpenGL::wrap(pipeline_.mplsOps.probabilityTexture(), MPLSOps::kModelWidth,
-                                                     MPLSOps::kModelHeight))
+          probability_(
+              MPLSOpsOpenGL::wrap(pipeline_.ops.probabilityTexture(), MPLSOps::kModelWidth, MPLSOps::kModelHeight))
     {
         videoProgram_ = linkProgram(kVideoShader);
         overlayProgram_ = linkProgram(kOverlayShader);
@@ -296,14 +295,14 @@ class AppletGraphicsOpenGL final : public AppletGraphics
   private:
     [[nodiscard]] static auto textureOf(const MPLSCompositorOps::Image &image) noexcept -> GLuint
     {
-        return static_cast<const MPLSCompositorOpsOpenGL::GLImage &>(image).texture;
+        return static_cast<const MPLSOpsOpenGL::GLImage &>(image).texture;
     }
 
     // The window and its context first, so that they go after every object of OpenGL.
     Window window_;
-    AppletPipeline<MPLSOpsOpenGL, MPLSCompositorOpsOpenGL> pipeline_;
+    AppletPipeline<MPLSOpsOpenGL> pipeline_;
     /// The probability of the network, the R8 texture of MPLSOpsOpenGL, as the plugin keeps it.
-    MPLSCompositorOpsOpenGL::GLImage probability_;
+    MPLSOpsOpenGL::GLImage probability_;
 
     GLuint videoProgram_ = 0;
     GLuint overlayProgram_ = 0;

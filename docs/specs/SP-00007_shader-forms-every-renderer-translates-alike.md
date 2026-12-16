@@ -38,8 +38,13 @@ its translator, and the plugin does not depend on which version fixes it.
    of the guided filter that read the probability itself and the frame through a function. An
    entry point that no such case covers reads every texture itself or every texture through
    functions.
-3. Each replacement has a comment that names the backend and what it gets wrong.
-4. CI runs the quality cases, which compare the output with reference values, on OpenGL and on
+3. No name in a shader of an effect, of a variable, a parameter or a function, is the name of a
+   uniform of the same effect. The effect parser of OBS Studio declares every uniform whose name a
+   shader mentions, so a texture that the shader does not read is declared in it as well, and
+   Direct3D 11, which binds the textures of a shader by their order, then binds the others one
+   register off.
+4. Each replacement has a comment that names the backend and what it gets wrong.
+5. CI runs the quality cases, which compare the output with reference values, on OpenGL and on
    Metal (SP-03000), so that a form that one of them translates wrongly fails there. Direct3D 11 is
    checked on Windows machines outside CI.
 

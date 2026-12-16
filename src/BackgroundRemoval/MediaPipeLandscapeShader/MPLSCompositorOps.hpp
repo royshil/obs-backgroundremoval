@@ -11,7 +11,7 @@
 namespace BackgroundRemoval
 {
 
-/// The passes MPLSCompositor draws with, on a backend: the effect of OBS in the plugin (MPLSCompositorOpsEffect), or
+/// The passes MPLSCompositor draws with, on a backend: the effect of OBS in the plugin (MPLSOpsEffect), or
 /// another one outside OBS. MPLSCompositor decides which passes to run and with what parameters; a backend only runs
 /// them.
 ///
