@@ -10,14 +10,14 @@
 
 #include <obs.h>
 
-#include "MaskCompositorOps.hpp"
+#include "MPLSCompositorOps.hpp"
 
 namespace BackgroundRemoval
 {
 
-/// The effect of MaskCompositor lacks a parameter or a technique, which only a broken build causes. The message is
+/// The effect of MPLSCompositor lacks a parameter or a technique, which only a broken build causes. The message is
 /// fixed and the name of what is missing, a string literal, is kept apart (SP-00021).
-class MaskCompositorEffectError final : public std::exception
+class MPLSCompositorEffectError final : public std::exception
 {
   public:
     enum class Missing
@@ -26,14 +26,14 @@ class MaskCompositorEffectError final : public std::exception
         kTechnique,
     };
 
-    MaskCompositorEffectError(const Missing missing, const char *const name) noexcept : missing_{missing}, name_{name}
+    MPLSCompositorEffectError(const Missing missing, const char *const name) noexcept : missing_{missing}, name_{name}
     {
     }
 
     [[nodiscard]] auto what() const noexcept -> const char * override
     {
-        return missing_ == Missing::kParameter ? "MaskCompositor effect parameter is missing"
-                                               : "MaskCompositor effect technique is missing";
+        return missing_ == Missing::kParameter ? "MPLSCompositor effect parameter is missing"
+                                               : "MPLSCompositor effect technique is missing";
     }
 
     [[nodiscard]] auto missing() const noexcept -> Missing
@@ -51,16 +51,16 @@ class MaskCompositorEffectError final : public std::exception
     const char *name_;
 };
 
-/// The effect MaskCompositor draws with, and its parameters.
-struct MaskCompositorEffect final
+/// The effect MPLSCompositor draws with, and its parameters.
+struct MPLSCompositorEffect final
 {
-    /// @throws MaskCompositorEffectError when the effect lacks a technique or a parameter.
-    explicit MaskCompositorEffect(gs_effect_t *effect);
+    /// @throws MPLSCompositorEffectError when the effect lacks a technique or a parameter.
+    explicit MPLSCompositorEffect(gs_effect_t *effect);
 
-    MaskCompositorEffect(const MaskCompositorEffect &) = delete;
-    auto operator=(const MaskCompositorEffect &) -> MaskCompositorEffect & = delete;
-    MaskCompositorEffect(MaskCompositorEffect &&) = delete;
-    auto operator=(MaskCompositorEffect &&) -> MaskCompositorEffect & = delete;
+    MPLSCompositorEffect(const MPLSCompositorEffect &) = delete;
+    auto operator=(const MPLSCompositorEffect &) -> MPLSCompositorEffect & = delete;
+    MPLSCompositorEffect(MPLSCompositorEffect &&) = delete;
+    auto operator=(MPLSCompositorEffect &&) -> MPLSCompositorEffect & = delete;
 
     gs_effect_t *const effect;
     gs_eparam_t *const epImage;
@@ -80,17 +80,17 @@ struct MaskCompositorEffect final
     gs_eparam_t *const epBoxRadius;
 };
 
-/// The effect MaskCompositor draws with, compiled on the first call inside the graphics context and
+/// The effect MPLSCompositor draws with, compiled on the first call inside the graphics context and
 /// shared by every compositor; libobs keeps it until the graphics subsystem is destroyed.
 /// @throws std::runtime_error with the compiler's messages when the effect cannot be created.
-/// @throws MaskCompositorEffectError when it lacks a technique or a parameter.
-const MaskCompositorEffect &makeMaskCompositorEffect();
+/// @throws MPLSCompositorEffectError when it lacks a technique or a parameter.
+const MPLSCompositorEffect &makeMPLSCompositorEffect();
 
-/// The passes of MaskCompositor on the shared effect of makeMaskCompositorEffect(). The draws use the current render
+/// The passes of MPLSCompositor on the shared effect of makeMPLSCompositorEffect(). The draws use the current render
 /// target, projection and blend state of the caller.
 ///
 /// Construct, run and destroy instances only inside the OBS graphics context.
-class MaskCompositorOpsEffect final : public MaskCompositorOps
+class MPLSCompositorOpsEffect final : public MPLSCompositorOps
 {
   public:
     /// A texture as an image: owned when the backend created it, borrowed when it wraps one of the caller.
@@ -116,8 +116,8 @@ class MaskCompositorOpsEffect final : public MaskCompositorOps
     static auto textureOf(const Image &image) noexcept -> gs_texture_t *;
 
     /// @throws std::runtime_error when the effect cannot be created.
-    /// @throws MaskCompositorEffectError when it lacks a technique or a parameter.
-    MaskCompositorOpsEffect();
+    /// @throws MPLSCompositorEffectError when it lacks a technique or a parameter.
+    MPLSCompositorOpsEffect();
 
     auto createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image> override;
     void run(const RefineMaskOp &op) noexcept override;
@@ -133,7 +133,7 @@ class MaskCompositorOpsEffect final : public MaskCompositorOps
     void run(const DrawBlurredOp &op) noexcept override;
 
   private:
-    const MaskCompositorEffect &effect_;
+    const MPLSCompositorEffect &effect_;
 };
 
 } // namespace BackgroundRemoval

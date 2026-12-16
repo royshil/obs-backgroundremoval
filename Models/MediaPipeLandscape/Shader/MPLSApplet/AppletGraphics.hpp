@@ -17,8 +17,8 @@
 #include <stdexcept>
 #include <string>
 
-#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOps.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOps.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOps.hpp>
 
@@ -38,11 +38,11 @@ class AppletGraphics
         bool refine = true;
         bool guidedFilter = false;
         /// The regularization eps of the guided filter.
-        float eps = BackgroundRemoval::MaskCompositor::kGuidedFilterEps;
+        float eps = BackgroundRemoval::MPLSCompositor::kGuidedFilterEps;
         /// The radius of the box filter of the guided filter, in texels of its images.
-        int radius = BackgroundRemoval::MaskCompositorOps::kGuidedFilterRadius;
+        int radius = BackgroundRemoval::MPLSCompositorOps::kGuidedFilterRadius;
         /// The mask threshold, from which a pixel is in the foreground.
-        float threshold = BackgroundRemoval::MaskCompositor::kForegroundThreshold;
+        float threshold = BackgroundRemoval::MPLSCompositor::kForegroundThreshold;
         bool blur = false;
         float strength = 4.0F;
         float focus = 0.0F;
@@ -92,7 +92,7 @@ class AppletGraphics
     AppletGraphics() = default;
 };
 
-/// What the backends share: the network on the MPLSOps of the backend, the compositor on its MaskCompositorOps, and
+/// What the backends share: the network on the MPLSOps of the backend, the compositor on its MPLSCompositorOps, and
 /// the camera frame and the output, made again when the size of the frame changes.
 template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPipeline final
 {
@@ -111,11 +111,11 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     /// Applies the settings of the mask and the blur to the compositor.
     void apply(const AppletGraphics::Settings &settings) noexcept
     {
-        compositor_.setMaskRefinement(!settings.refine        ? MaskCompositor::MaskRefinement::kNone
-                                      : settings.guidedFilter ? MaskCompositor::MaskRefinement::kGuidedFilter
-                                                              : MaskCompositor::MaskRefinement::kAverage);
+        compositor_.setMaskRefinement(!settings.refine        ? MPLSCompositor::MaskRefinement::kNone
+                                      : settings.guidedFilter ? MPLSCompositor::MaskRefinement::kGuidedFilter
+                                                              : MPLSCompositor::MaskRefinement::kAverage);
         compositor_.setMaskThreshold(settings.refine ? settings.threshold
-                                                     : BackgroundRemoval::MaskCompositor::kForegroundThreshold);
+                                                     : BackgroundRemoval::MPLSCompositor::kForegroundThreshold);
         compositor_.setGuidedFilterEps(settings.eps);
         compositor_.setGuidedFilterRadius(settings.radius);
         compositor_.setBlurEnabled(settings.blur);
@@ -132,13 +132,13 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     }
 
     /// The frame to upload a camera frame of width x height to, made again with the output when the size changes.
-    auto frame(std::size_t width, std::size_t height) -> const MaskCompositorOps::Image &
+    auto frame(std::size_t width, std::size_t height) -> const MPLSCompositorOps::Image &
     {
         if (!frame_ || frame_->width != width || frame_->height != height)
         {
             const auto createColor = [&] {
                 return compositorOps.createImage(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
-                                                 MaskCompositorOps::Format::kColor);
+                                                 MPLSCompositorOps::Format::kColor);
             };
             frame_ = createColor();
             output_ = createColor();
@@ -148,7 +148,7 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     }
 
     /// Draws the frame with the probability given into the output, without waiting for the GPU.
-    void composite(const MaskCompositorOps::Image &probability)
+    void composite(const MPLSCompositorOps::Image &probability)
     {
         compositorOps.begin(*output_, backgroundColor_);
         compositor_.prepare(*frame_, probability);
@@ -157,18 +157,18 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     }
 
     /// The output, or null until a frame of its size has been composited.
-    [[nodiscard]] auto output() const noexcept -> const MaskCompositorOps::Image *
+    [[nodiscard]] auto output() const noexcept -> const MPLSCompositorOps::Image *
     {
         return composited_ ? output_.get() : nullptr;
     }
 
   private:
     MPLSNetwork network_{mplsOps};
-    MaskCompositor compositor_{compositorOps};
+    MPLSCompositor compositor_{compositorOps};
     std::array<float, 4> backgroundColor_;
     /// The camera frame, and what the compositor draws, in sRGB textures of the size of the frame.
-    std::unique_ptr<MaskCompositorOps::Image> frame_;
-    std::unique_ptr<MaskCompositorOps::Image> output_;
+    std::unique_ptr<MPLSCompositorOps::Image> frame_;
+    std::unique_ptr<MPLSCompositorOps::Image> output_;
     bool composited_ = false;
 };
 

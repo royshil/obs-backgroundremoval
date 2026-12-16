@@ -126,8 +126,8 @@ target_sources(
     PRIVATE
         src/BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.cpp
         src/BackgroundRemoval/FilterContext.cpp
-        src/BackgroundRemoval/MaskCompositor/MaskCompositor.cpp
-        src/BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.cpp
+        src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.cpp
+        src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOpsEffect.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.cpp

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-#include "MaskCompositorOpsOpenGL.hpp"
+#include "MPLSCompositorOpsOpenGL.hpp"
 
 #include <array>
 #include <cstdint>
@@ -60,7 +60,7 @@ void main()
 }
 )GLSL";
 
-/// The pixel shaders of MaskCompositorCodeHLSL.hpp, ported one to one: the same taps, weights and order of the sums.
+/// The pixel shaders of MPLSCompositorCodeHLSL.hpp, ported one to one: the same taps, weights and order of the sums.
 /// Each program defines one of the PASS_ macros and takes main() from it.
 constexpr char kFragmentShader[] = R"GLSL(
 in vec2 v_uv;
@@ -293,14 +293,14 @@ auto compileShader(GLenum type, const std::string &source) -> GLuint
     return shader;
 }
 
-auto glImage(const MaskCompositorOps::Image &image) noexcept -> const MaskCompositorOpsOpenGL::GLImage &
+auto glImage(const MPLSCompositorOps::Image &image) noexcept -> const MPLSCompositorOpsOpenGL::GLImage &
 {
-    return static_cast<const MaskCompositorOpsOpenGL::GLImage &>(image);
+    return static_cast<const MPLSCompositorOpsOpenGL::GLImage &>(image);
 }
 
 } // namespace
 
-struct MaskCompositorOpsOpenGL::Impl
+struct MPLSCompositorOpsOpenGL::Impl
 {
     /// A program and the locations of its uniforms.
     struct Program
@@ -485,7 +485,7 @@ struct MaskCompositorOpsOpenGL::Impl
     }
 };
 
-MaskCompositorOpsOpenGL::GLImage::GLImage(GLuint texture, GLenum target, std::uint32_t width, std::uint32_t height,
+MPLSCompositorOpsOpenGL::GLImage::GLImage(GLuint texture, GLenum target, std::uint32_t width, std::uint32_t height,
                                           bool owned) noexcept
     : texture(texture), target(target), owned(owned)
 {
@@ -493,7 +493,7 @@ MaskCompositorOpsOpenGL::GLImage::GLImage(GLuint texture, GLenum target, std::ui
     this->height = height;
 }
 
-MaskCompositorOpsOpenGL::GLImage::~GLImage() noexcept
+MPLSCompositorOpsOpenGL::GLImage::~GLImage() noexcept
 {
     if (owned)
     {
@@ -501,13 +501,13 @@ MaskCompositorOpsOpenGL::GLImage::~GLImage() noexcept
     }
 }
 
-auto MaskCompositorOpsOpenGL::wrap(GLuint texture, std::uint32_t width, std::uint32_t height, GLenum target) noexcept
+auto MPLSCompositorOpsOpenGL::wrap(GLuint texture, std::uint32_t width, std::uint32_t height, GLenum target) noexcept
     -> GLImage
 {
     return GLImage(texture, target, width, height, false);
 }
 
-MaskCompositorOpsOpenGL::MaskCompositorOpsOpenGL() : impl_(std::make_unique<Impl>())
+MPLSCompositorOpsOpenGL::MPLSCompositorOpsOpenGL() : impl_(std::make_unique<Impl>())
 {
     if (!hasOpenGLExtension("GL_EXT_texture_sRGB_decode"))
     {
@@ -544,9 +544,9 @@ MaskCompositorOpsOpenGL::MaskCompositorOpsOpenGL() : impl_(std::make_unique<Impl
     throwIfOpenGLError("Failed to set up the mask compositor OpenGL passes");
 }
 
-MaskCompositorOpsOpenGL::~MaskCompositorOpsOpenGL() noexcept = default;
+MPLSCompositorOpsOpenGL::~MPLSCompositorOpsOpenGL() noexcept = default;
 
-void MaskCompositorOpsOpenGL::begin(const Image &output, std::array<float, 4> clearColor) noexcept
+void MPLSCompositorOpsOpenGL::begin(const Image &output, std::array<float, 4> clearColor) noexcept
 {
     impl_->output = glImage(output).texture;
     impl_->outputTarget = glImage(output).target;
@@ -554,7 +554,7 @@ void MaskCompositorOpsOpenGL::begin(const Image &output, std::array<float, 4> cl
     impl_->outputCleared = false;
 }
 
-auto MaskCompositorOpsOpenGL::createImage(std::uint32_t width, std::uint32_t height, Format format)
+auto MPLSCompositorOpsOpenGL::createImage(std::uint32_t width, std::uint32_t height, Format format)
     -> std::unique_ptr<Image>
 {
     GLint internalFormat = GL_SRGB8_ALPHA8;
@@ -591,7 +591,7 @@ auto MaskCompositorOpsOpenGL::createImage(std::uint32_t width, std::uint32_t hei
     return image;
 }
 
-void MaskCompositorOpsOpenGL::run(const RefineMaskOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const RefineMaskOp &op) noexcept
 {
     Params params;
     params.threshold = op.threshold;
@@ -601,13 +601,13 @@ void MaskCompositorOpsOpenGL::run(const RefineMaskOp &op) noexcept
                 params, 0, 0, 0, glImage(op.probability).texture);
 }
 
-void MaskCompositorOpsOpenGL::run(const CopyMaskOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const CopyMaskOp &op) noexcept
 {
     impl_->draw(impl_->copyMask, glImage(op.target).texture, op.target.width, op.target.height, Impl::Space::kRaw,
                 Params{}, 0, 0, 0, glImage(op.probability).texture);
 }
 
-void MaskCompositorOpsOpenGL::run(const GuideOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const GuideOp &op) noexcept
 {
     Params params;
     params.threshold = op.threshold;
@@ -615,7 +615,7 @@ void MaskCompositorOpsOpenGL::run(const GuideOp &op) noexcept
                 params, glImage(op.frame).texture, 0, 0, glImage(op.probability).texture);
 }
 
-void MaskCompositorOpsOpenGL::run(const BoxFilterOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const BoxFilterOp &op) noexcept
 {
     Params params;
     params.maskWidth = static_cast<std::int32_t>(op.source.width);
@@ -625,7 +625,7 @@ void MaskCompositorOpsOpenGL::run(const BoxFilterOp &op) noexcept
                 op.target.width, op.target.height, Impl::Space::kRaw, params, 0, 0, 0, 0, glImage(op.source).texture);
 }
 
-void MaskCompositorOpsOpenGL::run(const GuidedCoefficientsOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const GuidedCoefficientsOp &op) noexcept
 {
     Params params;
     params.maskWidth = static_cast<std::int32_t>(op.means.width);
@@ -635,13 +635,13 @@ void MaskCompositorOpsOpenGL::run(const GuidedCoefficientsOp &op) noexcept
                 Impl::Space::kRaw, params, 0, 0, 0, 0, glImage(op.means).texture);
 }
 
-void MaskCompositorOpsOpenGL::run(const GuidedFinalizeOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const GuidedFinalizeOp &op) noexcept
 {
     impl_->draw(impl_->guidedFinalize, glImage(op.target).texture, op.target.width, op.target.height, Impl::Space::kRaw,
                 Params{}, glImage(op.frame).texture, 0, 0, 0, glImage(op.coefficients).texture);
 }
 
-void MaskCompositorOpsOpenGL::run(const DownsampleOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const DownsampleOp &op) noexcept
 {
     Params params;
     params.halfPixel = op.halfPixel;
@@ -649,7 +649,7 @@ void MaskCompositorOpsOpenGL::run(const DownsampleOp &op) noexcept
                 params, glImage(op.source).texture, 0, 0, 0);
 }
 
-void MaskCompositorOpsOpenGL::run(const UpsampleOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const UpsampleOp &op) noexcept
 {
     Params params;
     params.halfPixel = op.halfPixel;
@@ -662,7 +662,7 @@ void MaskCompositorOpsOpenGL::run(const UpsampleOp &op) noexcept
                 params, glImage(op.unblurred).texture, glImage(op.lower).texture, glImage(op.mask).texture, 0);
 }
 
-void MaskCompositorOpsOpenGL::run(const RemoveBackgroundOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const RemoveBackgroundOp &op) noexcept
 {
     Params params;
     params.threshold = op.threshold;
@@ -670,13 +670,13 @@ void MaskCompositorOpsOpenGL::run(const RemoveBackgroundOp &op) noexcept
                 glImage(op.frame).texture, 0, glImage(op.mask).texture, 0);
 }
 
-void MaskCompositorOpsOpenGL::run(const DrawFrameOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const DrawFrameOp &op) noexcept
 {
     impl_->draw(impl_->drawFrame, impl_->output, op.frame.width, op.frame.height, Impl::Space::kLinear, Params{},
                 glImage(op.frame).texture, 0, 0, 0);
 }
 
-void MaskCompositorOpsOpenGL::run(const DrawBlurredOp &op) noexcept
+void MPLSCompositorOpsOpenGL::run(const DrawBlurredOp &op) noexcept
 {
     Params params;
     params.strength = op.strength;

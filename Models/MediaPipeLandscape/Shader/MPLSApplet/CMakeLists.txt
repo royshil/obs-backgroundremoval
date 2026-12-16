@@ -14,7 +14,6 @@ project(MPLSApplet LANGUAGES CXX)
 
 set(PLUGIN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../src")
 set(MPLS_SOURCE_DIR "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/MediaPipeLandscapeShader")
-set(COMPOSITOR_SOURCE_DIR "${PLUGIN_SOURCE_DIR}/BackgroundRemoval/MaskCompositor")
 
 # The network and the weights, compiled from the sources of the plugin.
 add_library(MPLSModel STATIC "${MPLS_SOURCE_DIR}/MPLSNetwork.cpp" "${MPLS_SOURCE_DIR}/generated/MPLSWeights.generated.cpp")
@@ -30,7 +29,7 @@ set(TARGETS MPLSModel MPLSCheckSupport)
 if(WIN32)
     # The Direct3D 11 backends of the network and the compositor, kept in the sources of the plugin beside the backends
     # they port, and the device that runs them without libobs.
-    add_library(MPLSD3D11 STATIC D3D11Device.cpp "${MPLS_SOURCE_DIR}/MPLSOpsD3D11.cpp" "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsD3D11.cpp")
+    add_library(MPLSD3D11 STATIC D3D11Device.cpp "${MPLS_SOURCE_DIR}/MPLSOpsD3D11.cpp" "${MPLS_SOURCE_DIR}/MPLSCompositorOpsD3D11.cpp")
     target_link_libraries(MPLSD3D11 PUBLIC MPLSModel d3d11 dxgi d3dcompiler)
 
     # MPLSD3D11Check: evaluates the network on an image and compares the probability with a reference.
@@ -41,7 +40,7 @@ if(WIN32)
 else()
     # The OpenGL backends of the network and the compositor, kept in the sources of the plugin beside the backends they
     # port, and the offscreen OpenGL 4.1 core context that runs them without libobs: CGL on macOS, EGL on Linux.
-    add_library(MPLSOpenGL STATIC "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp" "${COMPOSITOR_SOURCE_DIR}/MaskCompositorOpsOpenGL.cpp")
+    add_library(MPLSOpenGL STATIC "${MPLS_SOURCE_DIR}/MPLSOpsOpenGL.cpp" "${MPLS_SOURCE_DIR}/MPLSCompositorOpsOpenGL.cpp")
 
     if(APPLE)
         target_sources(MPLSOpenGL PRIVATE OpenGLContext+CGL.cpp)
@@ -69,7 +68,7 @@ list(APPEND TARGETS InferenceGateCheck)
 # MPLSApplet: an SDL3 app that evaluates the network on the frames of a camera and draws them with the compositor.
 find_package(SDL3 3.4 CONFIG)
 if(SDL3_FOUND)
-    add_executable(MPLSApplet MPLSApplet.cpp "${COMPOSITOR_SOURCE_DIR}/MaskCompositor.cpp")
+    add_executable(MPLSApplet MPLSApplet.cpp "${MPLS_SOURCE_DIR}/MPLSCompositor.cpp")
     target_link_libraries(MPLSApplet PRIVATE SDL3::SDL3)
     if(WIN32)
         target_sources(MPLSApplet PRIVATE AppletGraphics+D3D11.cpp)

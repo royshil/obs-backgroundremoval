@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // An SDL3 app that evaluates MediaPipe Selfie Segmenter (landscape) on the frames of a camera and draws them with
-// MaskCompositor, the background removed or blurred as the plugin draws it, on the renderer OBS Studio runs on by
-// default, as AppletGraphics runs them: MPLSOpsOpenGL and MaskCompositorOpsOpenGL on macOS and Linux, and MPLSOpsD3D11
-// and MaskCompositorOpsD3D11 on Windows.
+// MPLSCompositor, the background removed or blurred as the plugin draws it, on the renderer OBS Studio runs on by
+// default, as AppletGraphics runs them: MPLSOpsOpenGL and MPLSCompositorOpsOpenGL on macOS and Linux, and MPLSOpsD3D11
+// and MPLSCompositorOpsD3D11 on Windows.
 // Each frame is shrunk to the model input as the plugin draws its target into it: one bilinear sample per model pixel,
 // at its centre, over the whole frame, rounded to 8 bits as the plugin's input render target stores it. The
 // experimental InferenceGate of SP-00022 decides from each frame whether the next one runs the network, in the closed
@@ -38,9 +38,9 @@
 #include <string_view>
 #include <vector>
 
-#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOps.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/InferenceGate.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOps.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOps.hpp>
 
@@ -53,9 +53,9 @@
 
 using BackgroundRemoval::AppletGraphics;
 using BackgroundRemoval::InferenceGate;
-using BackgroundRemoval::MaskCompositor;
-using BackgroundRemoval::MaskCompositorOps;
 using BackgroundRemoval::ModelInput;
+using BackgroundRemoval::MPLSCompositor;
+using BackgroundRemoval::MPLSCompositorOps;
 using BackgroundRemoval::MPLSLayerError;
 using BackgroundRemoval::MPLSOps;
 using BackgroundRemoval::throwSDLError;
@@ -353,11 +353,11 @@ struct Options
     bool refine = true;
     bool guidedFilter = false;
     /// The regularization eps of the guided filter.
-    float eps = MaskCompositor::kGuidedFilterEps;
+    float eps = MPLSCompositor::kGuidedFilterEps;
     /// The radius of the box filter of the guided filter.
-    int radius = MaskCompositorOps::kGuidedFilterRadius;
+    int radius = MPLSCompositorOps::kGuidedFilterRadius;
     /// The mask threshold, from which a pixel is in the foreground.
-    float threshold = MaskCompositor::kForegroundThreshold;
+    float threshold = MPLSCompositor::kForegroundThreshold;
     bool blur = false;
     float strength = 4.0F;
     float focus = 0.0F;
@@ -456,8 +456,8 @@ auto parseOptions(int argc, char **argv) -> Options
         else if (option == "--eps")
         {
             options.eps = parseNumber<float>(option, value());
-            if (!(options.eps >= MaskCompositor::kMinGuidedFilterEps &&
-                  options.eps <= MaskCompositor::kMaxGuidedFilterEps))
+            if (!(options.eps >= MPLSCompositor::kMinGuidedFilterEps &&
+                  options.eps <= MPLSCompositor::kMaxGuidedFilterEps))
             {
                 throw std::invalid_argument("--eps must be from 0.000001 to 1");
             }
@@ -465,7 +465,7 @@ auto parseOptions(int argc, char **argv) -> Options
         else if (option == "--radius")
         {
             options.radius = parseNumber<int>(option, value());
-            if (options.radius < 1 || options.radius > MaskCompositorOps::kMaxGuidedFilterRadius)
+            if (options.radius < 1 || options.radius > MPLSCompositorOps::kMaxGuidedFilterRadius)
             {
                 throw std::invalid_argument("--radius must be from 1 to 8");
             }
@@ -846,7 +846,7 @@ class Applet final
                            : s.guidedFilter ? "guided filter"
                                             : "5 x 5 average",
                            s.refine && s.guidedFilter ? format(" eps %g radius %d", s.eps, s.radius).c_str() : "",
-                           static_cast<double>(s.refine ? s.threshold : MaskCompositor::kForegroundThreshold),
+                           static_cast<double>(s.refine ? s.threshold : MPLSCompositor::kForegroundThreshold),
                            s.blur ? format("blur %.2f at %.2f", s.strength, s.focus).c_str() : "remove background",
                            options_.mirror ? "on" : "off", options_.gate ? "on" : "off", options_.tolerance,
                            static_cast<double>(options_.windowMilliseconds) / 1000.0);
@@ -865,13 +865,13 @@ class Applet final
             s.refine = !s.refine;
             break;
         case SDLK_UP:
-            s.eps = std::min(s.eps * 10.0F, MaskCompositor::kMaxGuidedFilterEps);
+            s.eps = std::min(s.eps * 10.0F, MPLSCompositor::kMaxGuidedFilterEps);
             break;
         case SDLK_DOWN:
-            s.eps = std::max(s.eps / 10.0F, MaskCompositor::kMinGuidedFilterEps);
+            s.eps = std::max(s.eps / 10.0F, MPLSCompositor::kMinGuidedFilterEps);
             break;
         case SDLK_RIGHTBRACKET:
-            s.radius = std::min(s.radius + 1, MaskCompositorOps::kMaxGuidedFilterRadius);
+            s.radius = std::min(s.radius + 1, MPLSCompositorOps::kMaxGuidedFilterRadius);
             break;
         case SDLK_LEFTBRACKET:
             s.radius = std::max(s.radius - 1, 1);

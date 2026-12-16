@@ -2,9 +2,9 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-#include "MaskCompositorOpsD3D11.hpp"
+#include "MPLSCompositorOpsD3D11.hpp"
 
-#include "MaskCompositorCodeHLSL.hpp"
+#include "MPLSCompositorCodeHLSL.hpp"
 
 #include <array>
 #include <cstdint>
@@ -78,9 +78,9 @@ auto compileShader(const std::string &source, const char *name, const char *entr
     return shader;
 }
 
-// The uniforms of MaskCompositorOpsEffect.cpp at the registers MaskCompositorOpsD3D11 binds them to, the parameters in
+// The uniforms of MPLSCompositorOpsEffect.cpp at the registers MPLSCompositorOpsD3D11 binds them to, the parameters in
 // a constant buffer as libobs-d3d11 gathers them into one, and TARGET as libobs-d3d11 translates it. The pixel shaders
-// of MaskCompositorCodeHLSL.hpp follow them, and each is compiled from its own entry point.
+// of MPLSCompositorCodeHLSL.hpp follow them, and each is compiled from its own entry point.
 // clang-format off
 constexpr char kDeclarations[] = R"HLSL(
 #define TARGET SV_Target
@@ -143,14 +143,14 @@ enum TextureRegister : UINT
     kTextureRegisterCount,
 };
 
-auto d3d11Image(const MaskCompositorOps::Image &image) noexcept -> const MaskCompositorOpsD3D11::D3D11Image &
+auto d3d11Image(const MPLSCompositorOps::Image &image) noexcept -> const MPLSCompositorOpsD3D11::D3D11Image &
 {
-    return static_cast<const MaskCompositorOpsD3D11::D3D11Image &>(image);
+    return static_cast<const MPLSCompositorOpsD3D11::D3D11Image &>(image);
 }
 
 } // namespace
 
-struct MaskCompositorOpsD3D11::Impl
+struct MPLSCompositorOpsD3D11::Impl
 {
     /// Whether a pass reads colour as it is stored and writes it so, or reads it decoded from sRGB and writes it
     /// encoded with blending, as the draws do.
@@ -253,7 +253,7 @@ struct MaskCompositorOpsD3D11::Impl
     }
 };
 
-auto MaskCompositorOpsD3D11::wrap(ID3D11Texture2D *texture) -> std::unique_ptr<D3D11Image>
+auto MPLSCompositorOpsD3D11::wrap(ID3D11Texture2D *texture) -> std::unique_ptr<D3D11Image>
 {
     D3D11_TEXTURE2D_DESC desc{};
     texture->GetDesc(&desc);
@@ -319,7 +319,7 @@ auto MaskCompositorOpsD3D11::wrap(ID3D11Texture2D *texture) -> std::unique_ptr<D
     return image;
 }
 
-MaskCompositorOpsD3D11::MaskCompositorOpsD3D11(ID3D11Device *device) : impl_(std::make_unique<Impl>())
+MPLSCompositorOpsD3D11::MPLSCompositorOpsD3D11(ID3D11Device *device) : impl_(std::make_unique<Impl>())
 {
     Impl &impl = *impl_;
     impl.device = device;
@@ -329,7 +329,7 @@ MaskCompositorOpsD3D11::MaskCompositorOpsD3D11(ID3D11Device *device) : impl_(std
     throwIfFailed(device->CreateVertexShader(vertexBlob->GetBufferPointer(), vertexBlob->GetBufferSize(), nullptr,
                                              &impl.vertexShader),
                   "Failed to create the mask compositor Direct3D 11 vertex shader");
-    const std::string source = std::string(kDeclarations) + MaskCompositorCodeHLSL::kPixelShaders;
+    const std::string source = std::string(kDeclarations) + MPLSCompositorCodeHLSL::kPixelShaders;
     impl.refineMask = impl.makePixelShader(source, "PS_RefineMask");
     impl.copyMask = impl.makePixelShader(source, "PS_CopyMask");
     impl.guideInputs = impl.makePixelShader(source, "PS_Guide");
@@ -384,16 +384,16 @@ MaskCompositorOpsD3D11::MaskCompositorOpsD3D11(ID3D11Device *device) : impl_(std
                   "Failed to create the mask compositor Direct3D 11 constant buffer");
 }
 
-MaskCompositorOpsD3D11::~MaskCompositorOpsD3D11() noexcept = default;
+MPLSCompositorOpsD3D11::~MPLSCompositorOpsD3D11() noexcept = default;
 
-void MaskCompositorOpsD3D11::begin(const Image &output, std::array<float, 4> clearColor) noexcept
+void MPLSCompositorOpsD3D11::begin(const Image &output, std::array<float, 4> clearColor) noexcept
 {
     impl_->output = d3d11Image(output).encodingTarget;
     impl_->clearColor = clearColor;
     impl_->outputCleared = false;
 }
 
-auto MaskCompositorOpsD3D11::createImage(std::uint32_t width, std::uint32_t height, Format format)
+auto MPLSCompositorOpsD3D11::createImage(std::uint32_t width, std::uint32_t height, Format format)
     -> std::unique_ptr<Image>
 {
     D3D11_TEXTURE2D_DESC desc{};
@@ -425,7 +425,7 @@ auto MaskCompositorOpsD3D11::createImage(std::uint32_t width, std::uint32_t heig
     return wrap(texture.Get());
 }
 
-void MaskCompositorOpsD3D11::run(const RefineMaskOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const RefineMaskOp &op) noexcept
 {
     Params params;
     params.threshold = op.threshold;
@@ -435,13 +435,13 @@ void MaskCompositorOpsD3D11::run(const RefineMaskOp &op) noexcept
                 Impl::Space::kRaw, params, nullptr, nullptr, nullptr, d3d11Image(op.probability).view.Get());
 }
 
-void MaskCompositorOpsD3D11::run(const CopyMaskOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const CopyMaskOp &op) noexcept
 {
     impl_->draw(impl_->copyMask.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
                 Impl::Space::kRaw, Params{}, nullptr, nullptr, nullptr, d3d11Image(op.probability).view.Get());
 }
 
-void MaskCompositorOpsD3D11::run(const GuideOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const GuideOp &op) noexcept
 {
     Params params;
     params.threshold = op.threshold;
@@ -450,7 +450,7 @@ void MaskCompositorOpsD3D11::run(const GuideOp &op) noexcept
                 d3d11Image(op.probability).view.Get());
 }
 
-void MaskCompositorOpsD3D11::run(const BoxFilterOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const BoxFilterOp &op) noexcept
 {
     Params params;
     params.maskWidth = static_cast<std::int32_t>(op.source.width);
@@ -461,7 +461,7 @@ void MaskCompositorOpsD3D11::run(const BoxFilterOp &op) noexcept
                 nullptr, nullptr, nullptr, nullptr, d3d11Image(op.source).view.Get());
 }
 
-void MaskCompositorOpsD3D11::run(const GuidedCoefficientsOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const GuidedCoefficientsOp &op) noexcept
 {
     Params params;
     params.maskWidth = static_cast<std::int32_t>(op.means.width);
@@ -471,14 +471,14 @@ void MaskCompositorOpsD3D11::run(const GuidedCoefficientsOp &op) noexcept
                 Impl::Space::kRaw, params, nullptr, nullptr, nullptr, nullptr, d3d11Image(op.means).view.Get());
 }
 
-void MaskCompositorOpsD3D11::run(const GuidedFinalizeOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const GuidedFinalizeOp &op) noexcept
 {
     impl_->draw(impl_->guidedFinalize.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
                 Impl::Space::kRaw, Params{}, Impl::viewOf(op.frame, Impl::Space::kRaw), nullptr, nullptr, nullptr,
                 d3d11Image(op.coefficients).view.Get());
 }
 
-void MaskCompositorOpsD3D11::run(const DownsampleOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const DownsampleOp &op) noexcept
 {
     Params params;
     params.halfPixel = op.halfPixel;
@@ -486,7 +486,7 @@ void MaskCompositorOpsD3D11::run(const DownsampleOp &op) noexcept
                 Impl::Space::kRaw, params, Impl::viewOf(op.source, Impl::Space::kRaw), nullptr, nullptr, nullptr);
 }
 
-void MaskCompositorOpsD3D11::run(const UpsampleOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const UpsampleOp &op) noexcept
 {
     Params params;
     params.halfPixel = op.halfPixel;
@@ -502,7 +502,7 @@ void MaskCompositorOpsD3D11::run(const UpsampleOp &op) noexcept
 
 // As render_filter_tex() draws an sRGB-aware filter: the frame and the blur read decoded, the mask as it is, and the
 // output blended in linear space.
-void MaskCompositorOpsD3D11::run(const RemoveBackgroundOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const RemoveBackgroundOp &op) noexcept
 {
     Params params;
     params.threshold = op.threshold;
@@ -511,13 +511,13 @@ void MaskCompositorOpsD3D11::run(const RemoveBackgroundOp &op) noexcept
                 d3d11Image(op.mask).view.Get(), nullptr);
 }
 
-void MaskCompositorOpsD3D11::run(const DrawFrameOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const DrawFrameOp &op) noexcept
 {
     impl_->draw(impl_->drawFrame.Get(), impl_->output.Get(), op.frame.width, op.frame.height, Impl::Space::kLinear,
                 Params{}, Impl::viewOf(op.frame, Impl::Space::kLinear), nullptr, nullptr, nullptr);
 }
 
-void MaskCompositorOpsD3D11::run(const DrawBlurredOp &op) noexcept
+void MPLSCompositorOpsD3D11::run(const DrawBlurredOp &op) noexcept
 {
     Params params;
     params.strength = op.strength;

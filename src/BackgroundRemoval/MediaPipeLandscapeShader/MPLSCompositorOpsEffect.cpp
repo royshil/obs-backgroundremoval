@@ -2,9 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "MaskCompositorOpsEffect.hpp"
+#include "MPLSCompositorOpsEffect.hpp"
 
-#include "MaskCompositorCodeHLSL.hpp"
+#include "MPLSCompositorCodeHLSL.hpp"
 
 #include <memory>
 #include <stdexcept>
@@ -19,9 +19,9 @@ namespace BackgroundRemoval
 namespace
 {
 
-// The declarations and the vertex shader of the effect, before MaskCompositorCodeHLSL::kPixelShaders.
+// The declarations and the vertex shader of the effect, before MPLSCompositorCodeHLSL::kPixelShaders.
 // clang-format off
-constexpr char kMaskCompositorEffectBegin[] = R"EFFECT(
+constexpr char kMPLSCompositorEffectBegin[] = R"EFFECT(
 /*
  * Terms
  *
@@ -82,8 +82,8 @@ VertData VSDefault(VertData v_in)
 
 )EFFECT";
 
-/// The techniques of the passes, after MaskCompositorCodeHLSL::kPixelShaders.
-constexpr char kMaskCompositorEffectTechniques[] = R"EFFECT(
+/// The techniques of the passes, after MPLSCompositorCodeHLSL::kPixelShaders.
+constexpr char kMPLSCompositorEffectTechniques[] = R"EFFECT(
 technique RefineMask { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_RefineMask(v_in); } }
 technique CopyMask { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_CopyMask(v_in); } }
 technique Guide { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Guide(v_in); } }
@@ -104,7 +104,7 @@ auto requireParam(gs_effect_t *effect, const char *name) -> gs_eparam_t *
     gs_eparam_t *const param = gs_effect_get_param_by_name(effect, name);
     if (!param)
     {
-        throw MaskCompositorEffectError(MaskCompositorEffectError::Missing::kParameter, name);
+        throw MPLSCompositorEffectError(MPLSCompositorEffectError::Missing::kParameter, name);
     }
     return param;
 }
@@ -114,7 +114,7 @@ void requireTechnique(gs_effect_t *effect, const char *name)
 {
     if (!gs_effect_get_technique(effect, name))
     {
-        throw MaskCompositorEffectError(MaskCompositorEffectError::Missing::kTechnique, name);
+        throw MPLSCompositorEffectError(MPLSCompositorEffectError::Missing::kTechnique, name);
     }
 }
 
@@ -127,7 +127,7 @@ void setTarget(gs_texture_t *target, std::uint32_t width, std::uint32_t height) 
 
 } // namespace
 
-MaskCompositorEffect::MaskCompositorEffect(gs_effect_t *effect)
+MPLSCompositorEffect::MPLSCompositorEffect(gs_effect_t *effect)
     : effect(effect), epImage(requireParam(effect, "image")), epBlurred(requireParam(effect, "blurred")),
       epMask(requireParam(effect, "mask")), epProbability(requireParam(effect, "probability")),
       epThreshold(requireParam(effect, "threshold")), epMaskWidth(requireParam(effect, "maskWidth")),
@@ -145,22 +145,22 @@ MaskCompositorEffect::MaskCompositorEffect(gs_effect_t *effect)
     }
 }
 
-const MaskCompositorEffect &makeMaskCompositorEffect()
+const MPLSCompositorEffect &makeMPLSCompositorEffect()
 {
     static char *s_pErrorString = nullptr;
-    static const std::string s_code = std::string(kMaskCompositorEffectBegin) + MaskCompositorCodeHLSL::kPixelShaders +
-                                      kMaskCompositorEffectTechniques;
-    static gs_effect_t *s_effect = gs_effect_create(s_code.c_str(), "kMaskCompositorEffectCode", &s_pErrorString);
+    static const std::string s_code = std::string(kMPLSCompositorEffectBegin) + MPLSCompositorCodeHLSL::kPixelShaders +
+                                      kMPLSCompositorEffectTechniques;
+    static gs_effect_t *s_effect = gs_effect_create(s_code.c_str(), "kMPLSCompositorEffectCode", &s_pErrorString);
     static std::unique_ptr<char, void (*)(void *)> s_errorString(s_pErrorString, &bfree);
     if (!s_effect)
     {
         throw std::runtime_error(s_pErrorString ? s_pErrorString : "Unknown error");
     }
-    static const MaskCompositorEffect s_maskCompositorEffect(s_effect);
+    static const MPLSCompositorEffect s_maskCompositorEffect(s_effect);
     return s_maskCompositorEffect;
 }
 
-auto MaskCompositorOpsEffect::wrap(gs_texture_t *texture) noexcept -> EffectImage
+auto MPLSCompositorOpsEffect::wrap(gs_texture_t *texture) noexcept -> EffectImage
 {
     EffectImage image;
     image.texture = texture;
@@ -169,16 +169,16 @@ auto MaskCompositorOpsEffect::wrap(gs_texture_t *texture) noexcept -> EffectImag
     return image;
 }
 
-auto MaskCompositorOpsEffect::textureOf(const Image &image) noexcept -> gs_texture_t *
+auto MPLSCompositorOpsEffect::textureOf(const Image &image) noexcept -> gs_texture_t *
 {
     return static_cast<const EffectImage &>(image).texture;
 }
 
-MaskCompositorOpsEffect::MaskCompositorOpsEffect() : effect_(makeMaskCompositorEffect())
+MPLSCompositorOpsEffect::MPLSCompositorOpsEffect() : effect_(makeMPLSCompositorEffect())
 {
 }
 
-auto MaskCompositorOpsEffect::createImage(std::uint32_t width, std::uint32_t height, Format format)
+auto MPLSCompositorOpsEffect::createImage(std::uint32_t width, std::uint32_t height, Format format)
     -> std::unique_ptr<Image>
 {
     auto image = std::make_unique<EffectImage>();
@@ -201,7 +201,7 @@ auto MaskCompositorOpsEffect::createImage(std::uint32_t width, std::uint32_t hei
     image->owned.reset(gs_texture_create(width, height, colorFormat, 1, nullptr, GS_RENDER_TARGET));
     if (!image->owned)
     {
-        throw std::runtime_error("Failed to create a MaskCompositor texture");
+        throw std::runtime_error("Failed to create a MPLSCompositor texture");
     }
     image->texture = image->owned.get();
     image->width = width;
@@ -213,7 +213,7 @@ auto MaskCompositorOpsEffect::createImage(std::uint32_t width, std::uint32_t hei
 // them all. The passes of prepare() draw without blending into their targets; the draws use the caller's target,
 // projection and blend state.
 
-void MaskCompositorOpsEffect::run(const RefineMaskOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const RefineMaskOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
@@ -230,7 +230,7 @@ void MaskCompositorOpsEffect::run(const RefineMaskOp &op) noexcept
     }
 }
 
-void MaskCompositorOpsEffect::run(const CopyMaskOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const CopyMaskOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
@@ -244,7 +244,7 @@ void MaskCompositorOpsEffect::run(const CopyMaskOp &op) noexcept
     }
 }
 
-void MaskCompositorOpsEffect::run(const GuideOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const GuideOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
@@ -260,7 +260,7 @@ void MaskCompositorOpsEffect::run(const GuideOp &op) noexcept
     }
 }
 
-void MaskCompositorOpsEffect::run(const BoxFilterOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const BoxFilterOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
@@ -278,7 +278,7 @@ void MaskCompositorOpsEffect::run(const BoxFilterOp &op) noexcept
     }
 }
 
-void MaskCompositorOpsEffect::run(const GuidedCoefficientsOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const GuidedCoefficientsOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
@@ -296,7 +296,7 @@ void MaskCompositorOpsEffect::run(const GuidedCoefficientsOp &op) noexcept
     }
 }
 
-void MaskCompositorOpsEffect::run(const GuidedFinalizeOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const GuidedFinalizeOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
@@ -311,7 +311,7 @@ void MaskCompositorOpsEffect::run(const GuidedFinalizeOp &op) noexcept
     }
 }
 
-void MaskCompositorOpsEffect::run(const DownsampleOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const DownsampleOp &op) noexcept
 {
     gs_enable_blending(false);
     vec2 halfPixel;
@@ -328,7 +328,7 @@ void MaskCompositorOpsEffect::run(const DownsampleOp &op) noexcept
     }
 }
 
-void MaskCompositorOpsEffect::run(const UpsampleOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const UpsampleOp &op) noexcept
 {
     gs_enable_blending(false);
     vec2 halfPixel;
@@ -353,7 +353,7 @@ void MaskCompositorOpsEffect::run(const UpsampleOp &op) noexcept
 // As render_filter_tex() draws an sRGB-aware filter: the sources and filters before this one premultiplied the frame in
 // linear space, so it is decoded before straightAlpha() divides it, and the output is blended in linear space as theirs
 // is.
-void MaskCompositorOpsEffect::run(const RemoveBackgroundOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const RemoveBackgroundOp &op) noexcept
 {
     const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(true);
@@ -370,7 +370,7 @@ void MaskCompositorOpsEffect::run(const RemoveBackgroundOp &op) noexcept
     gs_enable_framebuffer_srgb(previousFramebufferSrgb);
 }
 
-void MaskCompositorOpsEffect::run(const DrawFrameOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const DrawFrameOp &op) noexcept
 {
     const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(true);
@@ -385,7 +385,7 @@ void MaskCompositorOpsEffect::run(const DrawFrameOp &op) noexcept
     gs_enable_framebuffer_srgb(previousFramebufferSrgb);
 }
 
-void MaskCompositorOpsEffect::run(const DrawBlurredOp &op) noexcept
+void MPLSCompositorOpsEffect::run(const DrawBlurredOp &op) noexcept
 {
     const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(true);

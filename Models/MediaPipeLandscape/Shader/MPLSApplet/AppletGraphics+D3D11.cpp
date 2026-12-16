@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// AppletGraphics on Direct3D 11, for Windows: MPLSOpsD3D11 and MaskCompositorOpsD3D11 on the immediate context of a
+// AppletGraphics on Direct3D 11, for Windows: MPLSOpsD3D11 and MPLSCompositorOpsD3D11 on the immediate context of a
 // device of D3D11Device, which also draws the output into a flip-model swap chain of the window.
 
 #include "AppletGraphics.hpp"
@@ -16,7 +16,7 @@
 
 #include <dxgi1_2.h>
 
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsD3D11.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOpsD3D11.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsD3D11.hpp>
 
 namespace BackgroundRemoval
@@ -103,7 +103,7 @@ class AppletGraphicsD3D11 final : public AppletGraphics
   public:
     AppletGraphicsD3D11(const char *title, const Settings &settings)
         : window_(title), pipeline_(settings, d3d11_.device()),
-          probability_(MaskCompositorOpsD3D11::wrap(pipeline_.mplsOps.probabilityTexture()))
+          probability_(MPLSCompositorOpsD3D11::wrap(pipeline_.mplsOps.probabilityTexture()))
     {
         createSwapChain();
         createWindowPipeline();
@@ -201,7 +201,7 @@ class AppletGraphicsD3D11 final : public AppletGraphics
         context->VSSetShader(vertexShader_.Get(), nullptr, 0);
         context->RSSetState(rasterizerState_.Get());
 
-        if (const MaskCompositorOps::Image *const output = pipeline_.output())
+        if (const MPLSCompositorOps::Image *const output = pipeline_.output())
         {
             const CentredRectangle video = fitFrame(output->width, output->height, drawableWidth, drawableHeight);
             setViewport(video.x, video.y, video.width, video.height);
@@ -232,10 +232,10 @@ class AppletGraphicsD3D11 final : public AppletGraphics
         return d3d11_.context();
     }
 
-    [[nodiscard]] static auto imageOf(const MaskCompositorOps::Image &image) noexcept
-        -> const MaskCompositorOpsD3D11::D3D11Image &
+    [[nodiscard]] static auto imageOf(const MPLSCompositorOps::Image &image) noexcept
+        -> const MPLSCompositorOpsD3D11::D3D11Image &
     {
-        return static_cast<const MaskCompositorOpsD3D11::D3D11Image &>(image);
+        return static_cast<const MPLSCompositorOpsD3D11::D3D11Image &>(image);
     }
 
     void createSwapChain()
@@ -373,9 +373,9 @@ class AppletGraphicsD3D11 final : public AppletGraphics
     // The window first, so that it goes after the swap chain of its HWND.
     Window window_;
     D3D11Device d3d11_;
-    AppletPipeline<MPLSOpsD3D11, MaskCompositorOpsD3D11> pipeline_;
+    AppletPipeline<MPLSOpsD3D11, MPLSCompositorOpsD3D11> pipeline_;
     /// The probability of the network, the R8 texture of MPLSOpsD3D11, as the plugin keeps it.
-    std::unique_ptr<MaskCompositorOpsD3D11::D3D11Image> probability_;
+    std::unique_ptr<MPLSCompositorOpsD3D11::D3D11Image> probability_;
     ComPtr<ID3D11Query> finished_;
 
     ComPtr<IDXGISwapChain1> swapChain_;

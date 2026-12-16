@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-#include "MaskCompositor.hpp"
+#include "MPLSCompositor.hpp"
 
 #include <algorithm>
 #include <array>
@@ -30,49 +30,49 @@ auto halfPixelOf(std::uint32_t width, std::uint32_t height) noexcept -> std::arr
 
 } // namespace
 
-MaskCompositor::MaskCompositor(MaskCompositorOps &ops) noexcept : ops_(ops)
+MPLSCompositor::MPLSCompositor(MPLSCompositorOps &ops) noexcept : ops_(ops)
 {
 }
 
-MaskCompositor::~MaskCompositor() noexcept = default;
+MPLSCompositor::~MPLSCompositor() noexcept = default;
 
-void MaskCompositor::setMaskRefinement(MaskRefinement value) noexcept
+void MPLSCompositor::setMaskRefinement(MaskRefinement value) noexcept
 {
     maskRefinement_ = value;
 }
 
-void MaskCompositor::setMaskThreshold(float value) noexcept
+void MPLSCompositor::setMaskThreshold(float value) noexcept
 {
     maskThreshold_ = finiteClamp(value, 0.0F, 1.0F, kForegroundThreshold);
 }
 
-void MaskCompositor::setGuidedFilterEps(float value) noexcept
+void MPLSCompositor::setGuidedFilterEps(float value) noexcept
 {
     guidedFilterEps_ = value > 0.0F ? finiteClamp(value, kMinGuidedFilterEps, kMaxGuidedFilterEps, kGuidedFilterEps)
                                     : kGuidedFilterEps;
 }
 
-void MaskCompositor::setGuidedFilterRadius(int value) noexcept
+void MPLSCompositor::setGuidedFilterRadius(int value) noexcept
 {
-    guidedFilterRadius_ = std::clamp(value, 1, MaskCompositorOps::kMaxGuidedFilterRadius);
+    guidedFilterRadius_ = std::clamp(value, 1, MPLSCompositorOps::kMaxGuidedFilterRadius);
 }
 
-void MaskCompositor::setBlurEnabled(bool value) noexcept
+void MPLSCompositor::setBlurEnabled(bool value) noexcept
 {
     blurEnabled_ = value;
 }
 
-void MaskCompositor::setBlurStrength(float value) noexcept
+void MPLSCompositor::setBlurStrength(float value) noexcept
 {
     blurStrength_ = finiteClamp(value, 0.0F, kMaxBlurStrength, 4.0F);
 }
 
-void MaskCompositor::setBlurFocusPoint(float value) noexcept
+void MPLSCompositor::setBlurFocusPoint(float value) noexcept
 {
     blurFocusPoint_ = finiteClamp(value, 0.0F, 1.0F, 0.0F);
 }
 
-void MaskCompositor::prepare(const Image &frame, const Image &probability)
+void MPLSCompositor::prepare(const Image &frame, const Image &probability)
 {
     draw_ = Draw::kRemoveBackground;
     if (maskRefinement_ == MaskRefinement::kGuidedFilter)
@@ -82,12 +82,12 @@ void MaskCompositor::prepare(const Image &frame, const Image &probability)
     else if (maskRefinement_ == MaskRefinement::kNone)
     {
         ensureRefinedMask(probability.width, probability.height);
-        ops_.run(MaskCompositorOps::CopyMaskOp{.probability = probability, .target = *refinedMask_});
+        ops_.run(MPLSCompositorOps::CopyMaskOp{.probability = probability, .target = *refinedMask_});
     }
     else
     {
         ensureRefinedMask(probability.width, probability.height);
-        ops_.run(MaskCompositorOps::RefineMaskOp{
+        ops_.run(MPLSCompositorOps::RefineMaskOp{
             .probability = probability, .target = *refinedMask_, .threshold = kForegroundThreshold});
     }
 
@@ -112,7 +112,7 @@ void MaskCompositor::prepare(const Image &frame, const Image &probability)
     {
         BlurLevel &level = pyramid_[k];
         const Image &above = k == 1 ? frame : *pyramid_[k - 1].down;
-        ops_.run(MaskCompositorOps::DownsampleOp{
+        ops_.run(MPLSCompositorOps::DownsampleOp{
             .source = above, .target = *level.down, .halfPixel = halfPixelOf(level.width, level.height)});
     }
 
@@ -123,7 +123,7 @@ void MaskCompositor::prepare(const Image &frame, const Image &probability)
     {
         const BlurLevel &source = pyramid_[k];
         BlurLevel &target = pyramid_[k - 1];
-        ops_.run(MaskCompositorOps::UpsampleOp{.lower = *lower,
+        ops_.run(MPLSCompositorOps::UpsampleOp{.lower = *lower,
                                                .unblurred = *target.down,
                                                .mask = *refinedMask_,
                                                .target = *target.up,
@@ -139,7 +139,7 @@ void MaskCompositor::prepare(const Image &frame, const Image &probability)
     draw_ = Draw::kBlurred;
 }
 
-void MaskCompositor::draw(const Image &frame) noexcept
+void MPLSCompositor::draw(const Image &frame) noexcept
 {
     if (!refinedMask_)
     {
@@ -149,13 +149,13 @@ void MaskCompositor::draw(const Image &frame) noexcept
     {
     case Draw::kRemoveBackground:
         ops_.run(
-            MaskCompositorOps::RemoveBackgroundOp{.frame = frame, .mask = *refinedMask_, .threshold = maskThreshold_});
+            MPLSCompositorOps::RemoveBackgroundOp{.frame = frame, .mask = *refinedMask_, .threshold = maskThreshold_});
         break;
     case Draw::kFrame:
-        ops_.run(MaskCompositorOps::DrawFrameOp{.frame = frame});
+        ops_.run(MPLSCompositorOps::DrawFrameOp{.frame = frame});
         break;
     case Draw::kBlurred:
-        ops_.run(MaskCompositorOps::DrawBlurredOp{.frame = frame,
+        ops_.run(MPLSCompositorOps::DrawBlurredOp{.frame = frame,
                                                   .blurred = *blurred_,
                                                   .mask = *refinedMask_,
                                                   .strength = blurStrength_,
@@ -167,16 +167,16 @@ void MaskCompositor::draw(const Image &frame) noexcept
     }
 }
 
-void MaskCompositor::ensureRefinedMask(std::uint32_t width, std::uint32_t height)
+void MPLSCompositor::ensureRefinedMask(std::uint32_t width, std::uint32_t height)
 {
     if (refinedMask_ && refinedMask_->width == width && refinedMask_->height == height)
     {
         return;
     }
-    refinedMask_ = ops_.createImage(width, height, MaskCompositorOps::Format::kMask);
+    refinedMask_ = ops_.createImage(width, height, MPLSCompositorOps::Format::kMask);
 }
 
-void MaskCompositor::ensureGuidedFilter(std::uint32_t width, std::uint32_t height)
+void MPLSCompositor::ensureGuidedFilter(std::uint32_t width, std::uint32_t height)
 {
     const std::uint32_t subWidth = (width + kGuidedFilterSubsampling - 1) / kGuidedFilterSubsampling;
     const std::uint32_t subHeight = (height + kGuidedFilterSubsampling - 1) / kGuidedFilterSubsampling;
@@ -185,38 +185,38 @@ void MaskCompositor::ensureGuidedFilter(std::uint32_t width, std::uint32_t heigh
         return;
     }
     guidedInputs_.reset();
-    guidedInputs_ = ops_.createImage(subWidth, subHeight, MaskCompositorOps::Format::kFloat);
-    guidedHorizontal_ = ops_.createImage(subWidth, subHeight, MaskCompositorOps::Format::kFloat);
-    guidedMeans_ = ops_.createImage(subWidth, subHeight, MaskCompositorOps::Format::kFloat);
-    guidedCoefficients_ = ops_.createImage(subWidth, subHeight, MaskCompositorOps::Format::kHalf);
+    guidedInputs_ = ops_.createImage(subWidth, subHeight, MPLSCompositorOps::Format::kFloat);
+    guidedHorizontal_ = ops_.createImage(subWidth, subHeight, MPLSCompositorOps::Format::kFloat);
+    guidedMeans_ = ops_.createImage(subWidth, subHeight, MPLSCompositorOps::Format::kFloat);
+    guidedCoefficients_ = ops_.createImage(subWidth, subHeight, MPLSCompositorOps::Format::kHalf);
 }
 
 // Algorithm 2 of He and Sun, "Fast Guided Filter" (2015), with a gray-scale guide: the guide and the input are
 // subsampled by s, the means of I, p, I p and I I give a and b, their means are upsampled bilinearly, and q = mean(a) I
 // + mean(b) at the full size. The box filter fmean is separable, and each pass counts only the texels inside the image,
 // as the boxfilter of the paper's code divides by N.
-void MaskCompositor::runGuidedFilter(const Image &frame, const Image &probability)
+void MPLSCompositor::runGuidedFilter(const Image &frame, const Image &probability)
 {
     ensureRefinedMask(frame.width, frame.height);
     ensureGuidedFilter(frame.width, frame.height);
-    ops_.run(MaskCompositorOps::GuideOp{
+    ops_.run(MPLSCompositorOps::GuideOp{
         .frame = frame, .probability = probability, .target = *guidedInputs_, .threshold = kForegroundThreshold});
-    ops_.run(MaskCompositorOps::BoxFilterOp{
+    ops_.run(MPLSCompositorOps::BoxFilterOp{
         .source = *guidedInputs_, .target = *guidedHorizontal_, .vertical = false, .radius = guidedFilterRadius_});
-    ops_.run(MaskCompositorOps::BoxFilterOp{
+    ops_.run(MPLSCompositorOps::BoxFilterOp{
         .source = *guidedHorizontal_, .target = *guidedMeans_, .vertical = true, .radius = guidedFilterRadius_});
     // The inputs are no longer needed, so the coefficients take their image.
-    ops_.run(MaskCompositorOps::GuidedCoefficientsOp{
+    ops_.run(MPLSCompositorOps::GuidedCoefficientsOp{
         .means = *guidedMeans_, .target = *guidedInputs_, .eps = guidedFilterEps_});
-    ops_.run(MaskCompositorOps::BoxFilterOp{
+    ops_.run(MPLSCompositorOps::BoxFilterOp{
         .source = *guidedInputs_, .target = *guidedHorizontal_, .vertical = false, .radius = guidedFilterRadius_});
-    ops_.run(MaskCompositorOps::BoxFilterOp{
+    ops_.run(MPLSCompositorOps::BoxFilterOp{
         .source = *guidedHorizontal_, .target = *guidedCoefficients_, .vertical = true, .radius = guidedFilterRadius_});
-    ops_.run(MaskCompositorOps::GuidedFinalizeOp{
+    ops_.run(MPLSCompositorOps::GuidedFinalizeOp{
         .frame = frame, .coefficients = *guidedCoefficients_, .target = *refinedMask_});
 }
 
-void MaskCompositor::ensurePyramid(std::uint32_t width, std::uint32_t height, std::size_t levels)
+void MPLSCompositor::ensurePyramid(std::uint32_t width, std::uint32_t height, std::size_t levels)
 {
     if (pyramid_.empty() || pyramid_[0].width != width || pyramid_[0].height != height)
     {
@@ -232,8 +232,8 @@ void MaskCompositor::ensurePyramid(std::uint32_t width, std::uint32_t height, st
         BlurLevel level;
         level.width = blurLevelSize(above.width);
         level.height = blurLevelSize(above.height);
-        level.down = ops_.createImage(level.width, level.height, MaskCompositorOps::Format::kColor);
-        level.up = ops_.createImage(level.width, level.height, MaskCompositorOps::Format::kColor);
+        level.down = ops_.createImage(level.width, level.height, MPLSCompositorOps::Format::kColor);
+        level.up = ops_.createImage(level.width, level.height, MPLSCompositorOps::Format::kColor);
         pyramid_.push_back(std::move(level));
     }
 }

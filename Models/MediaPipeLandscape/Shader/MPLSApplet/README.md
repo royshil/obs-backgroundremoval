@@ -7,18 +7,18 @@ SPDX-License-Identifier: Apache-2.0
 # MPLSApplet
 
 An app and small tools that run MediaPipe Selfie Segmenter (landscape) and the mask compositor of the plugin outside
-OBS: `MPLSNetwork` and `MaskCompositor`, compiled from `src/BackgroundRemoval`, on the backends of the renderer OBS
-Studio runs on by default: OpenGL on macOS and Linux, `MPLSOpsOpenGL` and `MaskCompositorOpsOpenGL`, and Direct3D 11
-on Windows, `MPLSOpsD3D11` and `MaskCompositorOpsD3D11`. They study the plugin outside OBS, such as the parameters of
+OBS: `MPLSNetwork` and `MPLSCompositor`, compiled from `src/BackgroundRemoval`, on the backends of the renderer OBS
+Studio runs on by default: OpenGL on macOS and Linux, `MPLSOpsOpenGL` and `MPLSCompositorOpsOpenGL`, and Direct3D 11
+on Windows, `MPLSOpsD3D11` and `MPLSCompositorOpsD3D11`. They study the plugin outside OBS, such as the parameters of
 an inference gate. The plugin does not build or ship them.
 
-The backends are in the sources of the plugin, beside `MPLSOpsEffect` and `MaskCompositorOpsEffect`, whose passes they
+The backends are in the sources of the plugin, beside `MPLSOpsEffect` and `MPLSCompositorOpsEffect`, whose passes they
 port, so that a change to those passes meets them, but the plugin does not build them either. Each backend carries its
 own copy of what it needs of OpenGL besides a context, or of Direct3D 11 besides a device. The context,
 `OpenGLContext`, and the device, `D3D11Device`, are the tools'.
 
 The backends draw the passes as the renderers of OBS Studio draw those of `MPLSOpsEffect` and
-`MaskCompositorOpsEffect`, without the rest of libobs, whose own work would blur what the passes cost, so that the
+`MPLSCompositorOpsEffect`, without the rest of libobs, whose own work would blur what the passes cost, so that the
 cost of a change to the passes here stands for its cost in the plugin.
 
 - **OpenGL.** The backends run on an OpenGL 4.1 core context, the profile OBS runs on macOS. `MPLSOpsOpenGL` generates
@@ -27,7 +27,7 @@ cost of a change to the passes here stands for its cost in the plugin.
   a literal, reading texels with `texelFetch()` as libobs-opengl translates `Load()`; each pass draws a sprite over
   its target, bound to a framebuffer of its own. The input is in 8 bits per channel, the tensors in RGBA32F textures,
   the weights in RGBA16F textures read texel by texel, and the output in an R8 texture. It computes the same sums in
-  the same order. `MaskCompositorOpsOpenGL` draws one fragment per texel at its centre, samples bilinearly with
+  the same order. `MPLSCompositorOpsOpenGL` draws one fragment per texel at its centre, samples bilinearly with
   clamped addressing, and keeps colour in `GL_SRGB8_ALPHA8` textures, which the passes of the blur read and write as
   they are stored and the draws read decoded and blend into by the source alpha in linear space, with
   `GL_EXT_texture_sRGB_decode` and `GL_FRAMEBUFFER_SRGB`, as libobs-opengl draws an sRGB-aware filter.
@@ -37,7 +37,7 @@ cost of a change to the passes here stands for its cost in the plugin.
   `D3DCOMPILE_OPTIMIZATION_LEVEL3`. Each pass draws a strip of four vertices over its target, as `gs_draw_sprite()`,
   from a vertex shader that makes the vertices and their uv as libobs does, without a vertex buffer. `MPLSOpsD3D11`
   generates one pixel shader per layer, per step of a ReduceMean pass and per gate drawn in one pass, from the X-macros
-  of `MPLSLayers.hpp`, with every shape a literal, in the formats of the OpenGL backend. `MaskCompositorOpsD3D11`
+  of `MPLSLayers.hpp`, with every shape a literal, in the formats of the OpenGL backend. `MPLSCompositorOpsD3D11`
   samples bilinearly with clamped addressing and keeps colour in `B8G8R8A8_TYPELESS` textures, as libobs-d3d11 makes
   `GS_BGRA`: the passes of the blur read and write them through `B8G8R8A8_UNORM` views, as they are stored, and the
   draws read them through `B8G8R8A8_UNORM_SRGB` views and blend into the output by the source alpha through a

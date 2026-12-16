@@ -267,7 +267,7 @@ MPLSOpsEffect::MPLSOpsEffect() : effect_(makeMPLSEffect())
     input_.width = kModelWidth;
     input_.height = kModelHeight;
     input_.slices = 1;
-    // MaskCompositor only compares the foreground probability with the threshold, so 8 bits are
+    // MPLSCompositor only compares the foreground probability with the threshold, so 8 bits are
     // enough.
     probability_.reset(gs_texture_create(kModelWidth, kModelHeight, GS_R8, 1, nullptr, GS_RENDER_TARGET));
     if (!input_.texture || !probability_)

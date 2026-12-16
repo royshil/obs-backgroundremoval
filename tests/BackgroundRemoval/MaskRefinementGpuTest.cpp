@@ -23,8 +23,8 @@
 
 #include <graphics/graphics.h>
 
-#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositorOpsEffect.hpp>
 
 #if defined(_WIN32) && !defined(OBS_TEST_BIN_DIR)
 #error OBS_TEST_BIN_DIR must be defined by the build system
@@ -129,22 +129,22 @@ auto readR8(gs_texture_t *texture, std::uint32_t width = kMaskSize, std::uint32_
 /// refinement says otherwise, and returns the refined mask.
 auto refine(const std::vector<std::uint8_t> &probability, std::uint32_t width = kMaskSize,
             std::uint32_t height = kMaskSize,
-            BackgroundRemoval::MaskCompositor::MaskRefinement refinement =
-                BackgroundRemoval::MaskCompositor::MaskRefinement::kAverage) -> std::vector<std::uint8_t>
+            BackgroundRemoval::MPLSCompositor::MaskRefinement refinement =
+                BackgroundRemoval::MPLSCompositor::MaskRefinement::kAverage) -> std::vector<std::uint8_t>
 {
     const std::vector<std::uint8_t> image(static_cast<std::size_t>(width) * height * 4, 255);
     UniqueTexture imageTexture = makeTexture(width, height, GS_BGRA, image.data());
     UniqueTexture probabilityTexture = makeTexture(width, height, GS_R8, probability.data());
-    using BackgroundRemoval::MaskCompositorOpsEffect;
-    MaskCompositorOpsEffect ops;
-    BackgroundRemoval::MaskCompositor compositor{ops};
+    using BackgroundRemoval::MPLSCompositorOpsEffect;
+    MPLSCompositorOpsEffect ops;
+    BackgroundRemoval::MPLSCompositor compositor{ops};
     compositor.setMaskRefinement(refinement);
-    compositor.prepare(MaskCompositorOpsEffect::wrap(imageTexture.get()),
-                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
+    compositor.prepare(MPLSCompositorOpsEffect::wrap(imageTexture.get()),
+                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
     // prepare() leaves its last target bound; unbind it, as the pipeline restores its own,
     // before the compositor destroys that texture.
     gs_set_render_target(nullptr, nullptr);
-    return readR8(MaskCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
+    return readR8(MPLSCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
 }
 
 /// Refines a probability with the guided filter, guided by frame, RGBA of width x height, and returns its output at
@@ -155,23 +155,23 @@ auto refineGuided(const std::vector<std::uint8_t> &frame, std::uint32_t width, s
 {
     UniqueTexture frameTexture = makeTexture(width, height, GS_RGBA, frame.data());
     UniqueTexture probabilityTexture = makeTexture(probabilityWidth, probabilityHeight, GS_R8, probability.data());
-    using BackgroundRemoval::MaskCompositor;
-    using BackgroundRemoval::MaskCompositorOpsEffect;
-    MaskCompositorOpsEffect ops;
-    MaskCompositor compositor{ops};
-    compositor.setMaskRefinement(MaskCompositor::MaskRefinement::kGuidedFilter);
-    compositor.prepare(MaskCompositorOpsEffect::wrap(frameTexture.get()),
-                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
+    using BackgroundRemoval::MPLSCompositor;
+    using BackgroundRemoval::MPLSCompositorOpsEffect;
+    MPLSCompositorOpsEffect ops;
+    MPLSCompositor compositor{ops};
+    compositor.setMaskRefinement(MPLSCompositor::MaskRefinement::kGuidedFilter);
+    compositor.prepare(MPLSCompositorOpsEffect::wrap(frameTexture.get()),
+                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
     gs_set_render_target(nullptr, nullptr);
-    return readR8(MaskCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
+    return readR8(MPLSCompositorOpsEffect::textureOf(*compositor.refinedMask()), width, height);
 }
 
 /// Draws what compositor prepared for image, RGBA of width x height, into a cleared render target with blending off,
 /// and returns its RGBA texels.
-auto drawComposite(BackgroundRemoval::MaskCompositor &compositor, gs_texture_t *image, std::uint32_t width,
+auto drawComposite(BackgroundRemoval::MPLSCompositor &compositor, gs_texture_t *image, std::uint32_t width,
                    std::uint32_t height) -> std::vector<std::uint8_t>
 {
-    using BackgroundRemoval::MaskCompositorOpsEffect;
+    using BackgroundRemoval::MPLSCompositorOpsEffect;
     UniqueTexture target(gs_texture_create(width, height, GS_RGBA, 1, nullptr, GS_RENDER_TARGET), gs_texture_destroy);
     REQUIRE(target);
     gs_set_render_target(target.get(), nullptr);
@@ -183,7 +183,7 @@ auto drawComposite(BackgroundRemoval::MaskCompositor &compositor, gs_texture_t *
     vec4_zero(&transparent);
     gs_clear(GS_CLEAR_COLOR, &transparent, 0.0F, 0);
     gs_enable_blending(false);
-    compositor.draw(MaskCompositorOpsEffect::wrap(image));
+    compositor.draw(MPLSCompositorOpsEffect::wrap(image));
     gs_enable_blending(true);
     gs_matrix_pop();
     gs_set_render_target(nullptr, nullptr);
@@ -215,13 +215,13 @@ auto keptAtThreshold(const std::vector<std::uint8_t> &probability, std::uint32_t
     const std::vector<std::uint8_t> image(static_cast<std::size_t>(width) * height * 4, 255);
     UniqueTexture imageTexture = makeTexture(width, height, GS_RGBA, image.data());
     UniqueTexture probabilityTexture = makeTexture(probabilityWidth, probabilityHeight, GS_R8, probability.data());
-    using BackgroundRemoval::MaskCompositor;
-    using BackgroundRemoval::MaskCompositorOpsEffect;
-    MaskCompositorOpsEffect ops;
-    MaskCompositor compositor{ops};
+    using BackgroundRemoval::MPLSCompositor;
+    using BackgroundRemoval::MPLSCompositorOpsEffect;
+    MPLSCompositorOpsEffect ops;
+    MPLSCompositor compositor{ops};
     compositor.setMaskThreshold(threshold);
-    compositor.prepare(MaskCompositorOpsEffect::wrap(imageTexture.get()),
-                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
+    compositor.prepare(MPLSCompositorOpsEffect::wrap(imageTexture.get()),
+                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
     const std::vector<std::uint8_t> texels = drawComposite(compositor, imageTexture.get(), width, height);
     std::vector<bool> kept(static_cast<std::size_t>(width) * height);
     for (std::size_t i = 0; i < kept.size(); ++i)
@@ -250,17 +250,17 @@ auto blurredAtThreshold(std::uint8_t probability, float threshold, std::uint32_t
     UniqueTexture imageTexture = makeTexture(width, height, GS_RGBA, image.data());
     const std::vector<std::uint8_t> probabilities(static_cast<std::size_t>(kMaskSize) * kMaskSize, probability);
     UniqueTexture probabilityTexture = makeTexture(kMaskSize, kMaskSize, GS_R8, probabilities.data());
-    using BackgroundRemoval::MaskCompositor;
-    using BackgroundRemoval::MaskCompositorOpsEffect;
-    MaskCompositorOpsEffect ops;
-    MaskCompositor compositor{ops};
-    compositor.setMaskRefinement(MaskCompositor::MaskRefinement::kNone);
+    using BackgroundRemoval::MPLSCompositor;
+    using BackgroundRemoval::MPLSCompositorOpsEffect;
+    MPLSCompositorOpsEffect ops;
+    MPLSCompositor compositor{ops};
+    compositor.setMaskRefinement(MPLSCompositor::MaskRefinement::kNone);
     compositor.setMaskThreshold(threshold);
     compositor.setBlurEnabled(true);
     compositor.setBlurStrength(8.0F);
     compositor.setBlurFocusPoint(0.0F);
-    compositor.prepare(MaskCompositorOpsEffect::wrap(imageTexture.get()),
-                       MaskCompositorOpsEffect::wrap(probabilityTexture.get()));
+    compositor.prepare(MPLSCompositorOpsEffect::wrap(imageTexture.get()),
+                       MPLSCompositorOpsEffect::wrap(probabilityTexture.get()));
     return drawComposite(compositor, imageTexture.get(), width, height);
 }
 
@@ -358,8 +358,8 @@ auto guidedReference(const std::vector<std::uint8_t> &frame, std::uint32_t width
                      const std::vector<std::uint8_t> &probability, std::uint32_t probabilityWidth,
                      std::uint32_t probabilityHeight) -> std::vector<double>
 {
-    using BackgroundRemoval::MaskCompositor;
-    using BackgroundRemoval::MaskCompositorOps;
+    using BackgroundRemoval::MPLSCompositor;
+    using BackgroundRemoval::MPLSCompositorOps;
     Plane luma{width, height, 1, std::vector<double>(static_cast<std::size_t>(width) * height)};
     for (std::size_t i = 0; i < luma.values.size(); ++i)
     {
@@ -371,7 +371,7 @@ auto guidedReference(const std::vector<std::uint8_t> &frame, std::uint32_t width
         probabilityPlane.values.push_back(value / 255.0);
     }
 
-    const std::uint32_t s = MaskCompositor::kGuidedFilterSubsampling;
+    const std::uint32_t s = MPLSCompositor::kGuidedFilterSubsampling;
     const std::uint32_t subWidth = (width + s - 1) / s;
     const std::uint32_t subHeight = (height + s - 1) / s;
     Plane inputs{subWidth, subHeight, 4, std::vector<double>(static_cast<std::size_t>(subWidth) * subHeight * 4)};
@@ -382,7 +382,7 @@ auto guidedReference(const std::vector<std::uint8_t> &frame, std::uint32_t width
             const double u = (x + 0.5) / subWidth;
             const double v = (y + 0.5) / subHeight;
             const double guide = luma.sample(u, v, 0);
-            const double input = probabilityPlane.sample(u, v, 0) >= MaskCompositor::kForegroundThreshold ? 1.0 : 0.0;
+            const double input = probabilityPlane.sample(u, v, 0) >= MPLSCompositor::kForegroundThreshold ? 1.0 : 0.0;
             double *texel = &inputs.values[(static_cast<std::size_t>(y) * subWidth + x) * 4];
             texel[0] = guide;
             texel[1] = input;
@@ -390,16 +390,16 @@ auto guidedReference(const std::vector<std::uint8_t> &frame, std::uint32_t width
             texel[3] = guide * guide;
         }
     }
-    const Plane means = boxMean(inputs, MaskCompositorOps::kGuidedFilterRadius);
+    const Plane means = boxMean(inputs, MPLSCompositorOps::kGuidedFilterRadius);
     Plane coefficients{subWidth, subHeight, 2, std::vector<double>(static_cast<std::size_t>(subWidth) * subHeight * 2)};
     for (std::size_t i = 0; i < static_cast<std::size_t>(subWidth) * subHeight; ++i)
     {
         const double *m = &means.values[i * 4];
-        const double a = (m[2] - m[0] * m[1]) / (m[3] - m[0] * m[0] + MaskCompositor::kGuidedFilterEps);
+        const double a = (m[2] - m[0] * m[1]) / (m[3] - m[0] * m[0] + MPLSCompositor::kGuidedFilterEps);
         coefficients.values[i * 2] = a;
         coefficients.values[i * 2 + 1] = m[1] - a * m[0];
     }
-    const Plane meanCoefficients = boxMean(coefficients, MaskCompositorOps::kGuidedFilterRadius);
+    const Plane meanCoefficients = boxMean(coefficients, MPLSCompositorOps::kGuidedFilterRadius);
     std::vector<double> output(static_cast<std::size_t>(width) * height);
     for (std::uint32_t y = 0; y < height; ++y)
     {
@@ -654,7 +654,7 @@ TEST_CASE("SP-03002.10 Without refinement the mask is the probability")
         probability[i] = static_cast<std::uint8_t>((i * 37) % 256);
     }
     const std::vector<std::uint8_t> mask =
-        refine(probability, kMaskSize, kMaskSize, BackgroundRemoval::MaskCompositor::MaskRefinement::kNone);
+        refine(probability, kMaskSize, kMaskSize, BackgroundRemoval::MPLSCompositor::MaskRefinement::kNone);
     CHECK(mask == probability);
 }
 
