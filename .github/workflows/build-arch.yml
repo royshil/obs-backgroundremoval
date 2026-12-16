@@ -18,7 +18,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    container: archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
+    # The official image from its mirror on ECR Public: anonymous pulls from Docker Hub
+    # hit its rate limit on the shared runners.
+    container: public.ecr.aws/docker/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
 
     environment: ${{ inputs.release-build && 'release-linux' || null }}
 
