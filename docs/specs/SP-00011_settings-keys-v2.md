@@ -38,14 +38,17 @@ no migration.
 2. The filter reads exactly these settings, sets their defaults in `get_defaults`, and offers each
    in its properties under the same key:
 
-    | Key                      | Type   | Default | Values                                           | Specified by |
-    | ------------------------ | ------ | ------: | ------------------------------------------------ | ------------ |
-    | `v2_PipelineId`          | int    |       0 | 0 for Auto, or a pipeline ID                     | SP-00008     |
-    | `v2_BlurBg`              | bool   |   false | true blurs the background instead of removing it | SP-00004     |
-    | `v2_BlurBg_Factor`       | double |       4 | 0 to 20, in steps of 0.1                         | SP-00004     |
-    | `v2_BlurBg_FocusRatio`   | int    |    -100 | -100 to 100, as a percentage                     | SP-00004     |
-    | `v2_BackgroundImagePath` | string |   empty | The path of an image file                        | SP-00010     |
-    | `v2_LoadBudget`          | double |     0.5 | 0 to 1, in steps of 0.05                         | SP-00023     |
+    | Key                       | Type   | Default | Values                                                                      | Specified by |
+    | ------------------------- | ------ | ------: | --------------------------------------------------------------------------- | ------------ |
+    | `v2_PipelineId`           | int    |       0 | 0 for Auto, or a pipeline ID                                                | SP-00008     |
+    | `v2_BlurBg`               | bool   |   false | true blurs the background instead of removing it                            | SP-00004     |
+    | `v2_BlurBg_Factor`        | double |       4 | 0 to 20, in steps of 0.1                                                    | SP-00004     |
+    | `v2_BlurBg_FocusRatio`    | int    |    -100 | -100 to 100, as a percentage                                                | SP-00004     |
+    | `v2_BackgroundImagePath`  | string |   empty | The path of an image file                                                   | SP-00010     |
+    | `v2_LoadBudget`           | double |     0.5 | 0 to 1, in steps of 0.05                                                    | SP-00023     |
+    | `v2_RefineMaskEnabled`    | bool   |    true | false uses the probability as it is, with no refinement or mask threshold   | SP-03002     |
+    | `v2_MaskRefinementMethod` | int    |       0 | 0 for the 5 x 5 average, 1 for the guided filter                            | SP-00003     |
+    | `v2_MaskThreshold`        | double |     0.5 | the refined mask from which a pixel is foreground, 0 to 1, in steps of 0.01 | SP-03002     |
 
 3. The filter reads its settings when it is created and in `update`, and never writes them. A value
    it does not know, such as a pipeline ID that no pipeline has, stays in the scene as it is, and

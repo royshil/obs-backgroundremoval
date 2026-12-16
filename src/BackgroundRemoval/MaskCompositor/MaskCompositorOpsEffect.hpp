@@ -75,6 +75,9 @@ struct MaskCompositorEffect final
     gs_eparam_t *const epFocusPoint;
     gs_eparam_t *const epLevelOffset;
     gs_eparam_t *const epLevelScale;
+    gs_eparam_t *const epGuide;
+    gs_eparam_t *const epEps;
+    gs_eparam_t *const epBoxRadius;
 };
 
 /// The effect MaskCompositor draws with, compiled on the first call inside the graphics context and
@@ -118,6 +121,11 @@ class MaskCompositorOpsEffect final : public MaskCompositorOps
 
     auto createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image> override;
     void run(const RefineMaskOp &op) noexcept override;
+    void run(const CopyMaskOp &op) noexcept override;
+    void run(const GuideOp &op) noexcept override;
+    void run(const BoxFilterOp &op) noexcept override;
+    void run(const GuidedCoefficientsOp &op) noexcept override;
+    void run(const GuidedFinalizeOp &op) noexcept override;
     void run(const DownsampleOp &op) noexcept override;
     void run(const UpsampleOp &op) noexcept override;
     void run(const RemoveBackgroundOp &op) noexcept override;

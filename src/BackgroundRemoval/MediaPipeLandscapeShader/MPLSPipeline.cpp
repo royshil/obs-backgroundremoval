@@ -118,6 +118,14 @@ MPLSPipeline::~MPLSPipeline() noexcept = default;
 
 auto MPLSPipeline::update() noexcept -> bool
 {
+    // Without refinement the probability is drawn as it is, compared with 0.5.
+    const bool refineMask = obs_data_get_bool(settings_, kRefineMaskEnabledKey);
+    compositor_.setMaskRefinement(!refineMask ? MaskCompositor::MaskRefinement::kNone
+                                  : obs_data_get_int(settings_, kMaskRefinementMethodKey) == kMaskRefinementGuidedFilter
+                                      ? MaskCompositor::MaskRefinement::kGuidedFilter
+                                      : MaskCompositor::MaskRefinement::kAverage);
+    compositor_.setMaskThreshold(refineMask ? static_cast<float>(obs_data_get_double(settings_, kMaskThresholdKey))
+                                            : MaskCompositor::kForegroundThreshold);
     compositor_.setBlurEnabled(obs_data_get_bool(settings_, kBlurBgKey));
     compositor_.setBlurStrength(static_cast<float>(obs_data_get_double(settings_, kBlurBgFactorKey)));
     // An int setting, a percentage (SP-00011).

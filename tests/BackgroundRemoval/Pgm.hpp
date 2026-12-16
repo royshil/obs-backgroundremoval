@@ -43,6 +43,34 @@ inline auto read(const std::string &path) -> Gray
     return gray;
 }
 
+/// An image of 8-bit RGB pixels, row by row.
+struct Rgb
+{
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::vector<std::uint8_t> values;
+};
+
+inline auto readRgb(const std::string &path) -> Rgb
+{
+    std::ifstream file(path, std::ios::binary);
+    std::string magic;
+    unsigned width = 0;
+    unsigned height = 0;
+    unsigned maxValue = 0;
+    if (!(file >> magic >> width >> height >> maxValue) || magic != "P6" || maxValue != 255)
+    {
+        throw std::runtime_error("Not an 8-bit binary PPM: " + path);
+    }
+    file.get();
+    Rgb rgb{width, height, std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 3)};
+    if (!file.read(reinterpret_cast<char *>(rgb.values.data()), static_cast<std::streamsize>(rgb.values.size())))
+    {
+        throw std::runtime_error("Truncated PPM: " + path);
+    }
+    return rgb;
+}
+
 /// Samples the values bilinearly at the texel centers of a width x height frame, as a linear
 /// sampler with clamped addressing does, and returns where the result is at least 0.5.
 inline auto upscaledForeground(const std::vector<float> &values, std::uint32_t valuesWidth, std::uint32_t valuesHeight,
