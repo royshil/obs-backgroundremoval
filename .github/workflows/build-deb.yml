@@ -25,7 +25,9 @@ on:
 jobs:
   package-deb:
     runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    container: ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    # The official image from its mirror on ECR Public: anonymous pulls from Docker Hub
+    # hit its rate limit on the shared runners.
+    container: public.ecr.aws/docker/library/ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     environment: ${{ inputs.release-build && 'release-linux' || null }}
     timeout-minutes: 60
 
@@ -120,7 +122,9 @@ jobs:
     needs: package-deb
     runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 30
-    container: ${{ matrix.container }}
+    # The official image from its mirror on ECR Public: anonymous pulls from Docker Hub
+    # hit its rate limit on the shared runners.
+    container: public.ecr.aws/docker/library/${{ matrix.container }}
 
     env:
       DEBIAN_FRONTEND: noninteractive

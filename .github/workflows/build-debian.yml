@@ -21,7 +21,9 @@ jobs:
   trixie:
     runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 180
-    container: debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    # The official image from its mirror on ECR Public: anonymous pulls from Docker Hub
+    # hit its rate limit on the shared runners.
+    container: public.ecr.aws/docker/library/debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
 
     steps:
       - name: Prepare runner image (Debian)
