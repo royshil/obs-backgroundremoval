@@ -21,6 +21,7 @@ Dockerfile text eol=lf
 /LICENSE text eol=lf
 /NOTICE text eol=lf
 /LICENSES/*.txt text eol=lf
+/docs/logo.svg text eol=lf
 
 *.ini text eol=crlf
 
