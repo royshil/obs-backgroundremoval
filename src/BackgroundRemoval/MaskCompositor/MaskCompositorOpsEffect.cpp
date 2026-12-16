@@ -28,11 +28,15 @@ constexpr char kMaskCompositorEffectBegin[] = R"EFFECT(
  * Probability
  *   The foreground probability in [0, 1] in the red channel, of maskWidth x maskHeight texels.
  * Mask
- *   The refined probability: the share of the foreground in the 5x5 window around each texel, of
- *   the same size. It is sampled bilinearly at the uv of the fragment.
+ *   The refined probability, sampled bilinearly at the uv of the fragment: the share of the
+ *   foreground in the 5x5 window around each texel, of the size of the probability, or the output
+ *   of the guided filter, of the size of the frame.
  * Foreground
- *   Where the mask is at least 0.5. The test is binary, so scaling all four channels by it is
- *   correct for both premultiplied and straight alpha.
+ *   Where the mask is at least the mask threshold. The test is binary, so scaling all four
+ *   channels by it is correct for both premultiplied and straight alpha.
+ * Guide
+ *   An image of the guided filter in 32-bit floats, read texel by texel, of maskWidth x maskHeight
+ *   texels, or its coefficients in 16-bit floats, sampled bilinearly.
  * Level k
  *   Level k of the blur pyramid: level 0 is the frame, and each level is half the size of the one
  *   above it, rounded up.
@@ -44,6 +48,7 @@ uniform texture2d image;
 uniform texture2d blurred;
 uniform texture2d mask;
 uniform texture2d probability;
+uniform texture2d guide;
 
 uniform float threshold;
 uniform int maskWidth;
@@ -53,6 +58,8 @@ uniform float strength;
 uniform float focusPoint;
 uniform float levelOffset;
 uniform float levelScale;
+uniform float eps;
+uniform float boxRadius;
 
 sampler_state linearSampler {
 	Filter = Linear;
@@ -78,6 +85,12 @@ VertData VSDefault(VertData v_in)
 /// The techniques of the passes, after MaskCompositorCodeHLSL::kPixelShaders.
 constexpr char kMaskCompositorEffectTechniques[] = R"EFFECT(
 technique RefineMask { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_RefineMask(v_in); } }
+technique CopyMask { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_CopyMask(v_in); } }
+technique Guide { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Guide(v_in); } }
+technique BoxFilterHorizontal { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_BoxFilterHorizontal(v_in); } }
+technique BoxFilterVertical { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_BoxFilterVertical(v_in); } }
+technique GuidedCoefficients { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_GuidedCoefficients(v_in); } }
+technique GuidedFinalize { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_GuidedFinalize(v_in); } }
 technique RemoveBackground { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_RemoveBackground(v_in); } }
 technique Downsample { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Downsample(v_in); } }
 technique Upsample { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Upsample(v_in); } }
@@ -120,10 +133,13 @@ MaskCompositorEffect::MaskCompositorEffect(gs_effect_t *effect)
       epThreshold(requireParam(effect, "threshold")), epMaskWidth(requireParam(effect, "maskWidth")),
       epMaskHeight(requireParam(effect, "maskHeight")), epHalfPixel(requireParam(effect, "halfPixel")),
       epStrength(requireParam(effect, "strength")), epFocusPoint(requireParam(effect, "focusPoint")),
-      epLevelOffset(requireParam(effect, "levelOffset")), epLevelScale(requireParam(effect, "levelScale"))
+      epLevelOffset(requireParam(effect, "levelOffset")), epLevelScale(requireParam(effect, "levelScale")),
+      epGuide(requireParam(effect, "guide")), epEps(requireParam(effect, "eps")),
+      epBoxRadius(requireParam(effect, "boxRadius"))
 {
     for (const char *technique :
-         {"RefineMask", "RemoveBackground", "Downsample", "Upsample", "DrawFrame", "DrawBlurred"})
+         {"RefineMask", "CopyMask", "Guide", "BoxFilterHorizontal", "BoxFilterVertical", "GuidedCoefficients",
+          "GuidedFinalize", "RemoveBackground", "Downsample", "Upsample", "DrawFrame", "DrawBlurred"})
     {
         requireTechnique(effect, technique);
     }
@@ -166,8 +182,23 @@ auto MaskCompositorOpsEffect::createImage(std::uint32_t width, std::uint32_t hei
     -> std::unique_ptr<Image>
 {
     auto image = std::make_unique<EffectImage>();
-    image->owned.reset(
-        gs_texture_create(width, height, format == Format::kMask ? GS_R8 : GS_BGRA, 1, nullptr, GS_RENDER_TARGET));
+    gs_color_format colorFormat = GS_BGRA;
+    switch (format)
+    {
+    case Format::kMask:
+        colorFormat = GS_R8;
+        break;
+    case Format::kColor:
+        colorFormat = GS_BGRA;
+        break;
+    case Format::kFloat:
+        colorFormat = GS_RGBA32F;
+        break;
+    case Format::kHalf:
+        colorFormat = GS_RGBA16F;
+        break;
+    }
+    image->owned.reset(gs_texture_create(width, height, colorFormat, 1, nullptr, GS_RENDER_TARGET));
     if (!image->owned)
     {
         throw std::runtime_error("Failed to create a MaskCompositor texture");
@@ -195,6 +226,87 @@ void MaskCompositorOpsEffect::run(const RefineMaskOp &op) noexcept
         gs_effect_set_float(effect_.epThreshold, op.threshold);
         gs_effect_set_int(effect_.epMaskWidth, static_cast<int>(op.probability.width));
         gs_effect_set_int(effect_.epMaskHeight, static_cast<int>(op.probability.height));
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MaskCompositorOpsEffect::run(const CopyMaskOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "CopyMask"))
+    {
+        gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MaskCompositorOpsEffect::run(const GuideOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "Guide"))
+    {
+        gs_effect_set_texture(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epGuide, nullptr);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MaskCompositorOpsEffect::run(const BoxFilterOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, op.vertical ? "BoxFilterVertical" : "BoxFilterHorizontal"))
+    {
+        gs_effect_set_texture(effect_.epGuide, textureOf(op.source));
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_int(effect_.epMaskWidth, static_cast<int>(op.source.width));
+        gs_effect_set_int(effect_.epMaskHeight, static_cast<int>(op.source.height));
+        gs_effect_set_float(effect_.epBoxRadius, static_cast<float>(op.radius));
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MaskCompositorOpsEffect::run(const GuidedCoefficientsOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "GuidedCoefficients"))
+    {
+        gs_effect_set_texture(effect_.epGuide, textureOf(op.means));
+        gs_effect_set_texture(effect_.epImage, nullptr);
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_int(effect_.epMaskWidth, static_cast<int>(op.means.width));
+        gs_effect_set_int(effect_.epMaskHeight, static_cast<int>(op.means.height));
+        gs_effect_set_float(effect_.epEps, op.eps);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+}
+
+void MaskCompositorOpsEffect::run(const GuidedFinalizeOp &op) noexcept
+{
+    gs_enable_blending(false);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    while (gs_effect_loop(effect_.effect, "GuidedFinalize"))
+    {
+        gs_effect_set_texture(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture(effect_.epGuide, textureOf(op.coefficients));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epMask, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
         gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
     }
 }
@@ -233,6 +345,7 @@ void MaskCompositorOpsEffect::run(const UpsampleOp &op) noexcept
         gs_effect_set_float(effect_.epStrength, op.strength);
         gs_effect_set_float(effect_.epLevelOffset, op.levelOffset);
         gs_effect_set_float(effect_.epLevelScale, op.levelScale);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
         gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
     }
 }
@@ -250,6 +363,8 @@ void MaskCompositorOpsEffect::run(const RemoveBackgroundOp &op) noexcept
         gs_effect_set_texture(effect_.epMask, textureOf(op.mask));
         gs_effect_set_texture(effect_.epBlurred, nullptr);
         gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_texture(effect_.epGuide, nullptr);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
         gs_draw_sprite(nullptr, 0, op.frame.width, op.frame.height);
     }
     gs_enable_framebuffer_srgb(previousFramebufferSrgb);
@@ -284,6 +399,7 @@ void MaskCompositorOpsEffect::run(const DrawBlurredOp &op) noexcept
         gs_effect_set_float(effect_.epStrength, op.strength);
         gs_effect_set_float(effect_.epLevelOffset, op.levelOffset);
         gs_effect_set_float(effect_.epLevelScale, op.levelScale);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
         gs_draw_sprite(nullptr, 0, op.frame.width, op.frame.height);
     }
     gs_enable_framebuffer_srgb(previousFramebufferSrgb);

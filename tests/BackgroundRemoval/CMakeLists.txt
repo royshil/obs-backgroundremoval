@@ -62,18 +62,48 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND 
     target_compile_definitions(BackgroundRemovalGpuTest PRIVATE TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
     target_link_libraries(BackgroundRemovalGpuTest PRIVATE obs-backgroundremoval_pluginlibs)
     target_compile_features(BackgroundRemovalGpuTest PRIVATE cxx_std_20)
-    add_spec_tests(BackgroundRemovalGpuTest SP-03002.1 SP-03002.2 SP-03002.4 SP-03002.5)
+    add_spec_tests(
+        BackgroundRemovalGpuTest
+        SP-03002.1
+        SP-03002.2
+        SP-03002.4
+        SP-03002.5
+        SP-03002.6
+        SP-03002.7
+        SP-03002.8
+        SP-03002.9
+        SP-03002.10
+        SP-03002.11
+    )
     # Tests that render on the GPU share the lock gpu, so that ctest -j never runs two of them at once.
     set_tests_properties(
         SP-03002.1
         SP-03002.2
         SP-03002.4
         SP-03002.5
+        SP-03002.6
+        SP-03002.7
+        SP-03002.8
+        SP-03002.9
+        SP-03002.10
+        SP-03002.11
         PROPERTIES TIMEOUT 120 LABELS quality RESOURCE_LOCK gpu
     )
     if(WIN32)
         target_compile_definitions(BackgroundRemovalGpuTest PRIVATE OBS_TEST_BIN_DIR="${OBS_TEST_BIN_DIR}")
-        set_tests_properties(SP-03002.1 SP-03002.2 SP-03002.4 SP-03002.5 PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")
+        set_tests_properties(
+            SP-03002.1
+            SP-03002.2
+            SP-03002.4
+            SP-03002.5
+            SP-03002.6
+            SP-03002.7
+            SP-03002.8
+            SP-03002.9
+            SP-03002.10
+            SP-03002.11
+            PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}"
+        )
     elseif(APPLE)
         target_compile_definitions(BackgroundRemovalGpuTest PRIVATE OBS_MACOS_FRAMEWORKS_DIR="${OBS_MACOS_FRAMEWORKS_DIR}")
         set_target_properties(BackgroundRemovalGpuTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")

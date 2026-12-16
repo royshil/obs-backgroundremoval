@@ -8,8 +8,19 @@
 #include <cstdint>
 #include <memory>
 
+#if defined(__APPLE__)
+#define GL_SILENCE_DEPRECATION 1
+#include <OpenGL/gl3.h>
+#include <OpenGL/gl3ext.h>
+#elif defined(__linux__)
+// The functions of OpenGL core, which libOpenGL of libglvnd exports, and the tokens of GL_EXT_texture_sRGB_decode.
+#define GL_GLEXT_PROTOTYPES 1
+#include <GL/glcorearb.h>
+#else
+#error "The OpenGL backends are built only on macOS and Linux."
+#endif
+
 #include <BackgroundRemoval/MaskCompositor/MaskCompositorOps.hpp>
-#include <BackgroundRemoval/OpenGL/OpenGLSupport.hpp>
 
 namespace BackgroundRemoval
 {
@@ -30,7 +41,8 @@ namespace BackgroundRemoval
 class MaskCompositorOpsOpenGL final : public MaskCompositorOps
 {
   public:
-    /// A texture as an image: GL_R8 for a mask or a probability, GL_SRGB8_ALPHA8 for colour.
+    /// A texture as an image: GL_R8 for a mask or a probability, GL_SRGB8_ALPHA8 for colour, GL_RGBA32F or GL_RGBA16F
+    /// for the guided filter.
     struct GLImage final : Image
     {
         GLuint texture = 0;
@@ -69,6 +81,11 @@ class MaskCompositorOpsOpenGL final : public MaskCompositorOps
 
     auto createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image> override;
     void run(const RefineMaskOp &op) noexcept override;
+    void run(const CopyMaskOp &op) noexcept override;
+    void run(const GuideOp &op) noexcept override;
+    void run(const BoxFilterOp &op) noexcept override;
+    void run(const GuidedCoefficientsOp &op) noexcept override;
+    void run(const GuidedFinalizeOp &op) noexcept override;
     void run(const DownsampleOp &op) noexcept override;
     void run(const UpsampleOp &op) noexcept override;
     void run(const RemoveBackgroundOp &op) noexcept override;

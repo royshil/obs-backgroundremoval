@@ -8,9 +8,12 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <stdexcept>
 #include <string>
+
+#include <d3dcompiler.h>
 
 using Microsoft::WRL::ComPtr;
 
@@ -19,6 +22,61 @@ namespace BackgroundRemoval
 
 namespace
 {
+
+/// The HLSL of a vertex shader that draws as gs_draw_sprite() under the projection of the target, from a strip of four
+/// vertices without a vertex buffer (Draw(4, 0) as D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP): the vertices and their uv
+/// as build_sprite_norm() of libobs makes them, uv 0 at the first texel of the target, row 0, at the top, and 1 past
+/// its last, so that the rows of the targets are in the order the CPU writes and reads them. It writes VertData, with
+/// pos at SV_Position and uv at TEXCOORD0, as the VSDefault of the effects writes it.
+constexpr char kSpriteVertexShader[] = R"HLSL(
+struct VertData {
+	float4 pos : SV_Position;
+	float2 uv : TEXCOORD0;
+};
+
+VertData main(uint id : SV_VertexID)
+{
+	VertData vert_out;
+	float2 uv = float2(float(id & 1), float(id >> 1));
+	vert_out.pos = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
+	vert_out.uv = uv;
+	return vert_out;
+}
+)HLSL";
+
+/// Throws std::runtime_error naming what and the result when it failed.
+void throwIfFailed(HRESULT result, const char *what)
+{
+    if (FAILED(result))
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%08lX", static_cast<unsigned long>(result));
+        throw std::runtime_error(std::string(what) + ": HRESULT " + code);
+    }
+}
+
+/// Compiles HLSL as libobs-d3d11 compiles the shaders of an effect: D3DCompile() at D3DCOMPILE_OPTIMIZATION_LEVEL3, for
+/// target such as "vs_4_0" or "ps_4_0", from the function entry.
+/// @throws std::runtime_error with the messages of the compiler when it fails.
+auto compileShader(const std::string &source, const char *name, const char *entry, const char *target)
+    -> ComPtr<ID3DBlob>
+{
+    ComPtr<ID3DBlob> shader;
+    ComPtr<ID3DBlob> errors;
+    const HRESULT result = D3DCompile(source.data(), source.size(), name, nullptr, nullptr, entry, target,
+                                      D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &shader, &errors);
+    if (FAILED(result))
+    {
+        std::string message = std::string("Failed to compile the Direct3D 11 shader ") + name;
+        if (errors && errors->GetBufferSize() > 0)
+        {
+            message += ": ";
+            message.append(static_cast<const char *>(errors->GetBufferPointer()), errors->GetBufferSize());
+        }
+        throw std::runtime_error(message);
+    }
+    return shader;
+}
 
 // The uniforms of MaskCompositorOpsEffect.cpp at the registers MaskCompositorOpsD3D11 binds them to, the parameters in
 // a constant buffer as libobs-d3d11 gathers them into one, and TARGET as libobs-d3d11 translates it. The pixel shaders
@@ -30,6 +88,7 @@ Texture2D image : register(t0);
 Texture2D blurred : register(t1);
 Texture2D mask : register(t2);
 Texture2D probability : register(t3);
+Texture2D guide : register(t4);
 
 cbuffer Params : register(b0)
 {
@@ -41,6 +100,8 @@ cbuffer Params : register(b0)
 	float focusPoint;
 	float levelOffset;
 	float levelScale;
+	float eps;
+	float boxRadius;
 };
 
 SamplerState linearSampler : register(s0);
@@ -64,7 +125,9 @@ struct Params
     float focusPoint = 0.0F;
     float levelOffset = 0.0F;
     float levelScale = 0.0F;
-    std::array<float, 3> padding = {0.0F, 0.0F, 0.0F};
+    float eps = 0.0F;
+    float boxRadius = 0.0F;
+    std::array<float, 1> padding = {0.0F};
 };
 
 static_assert(sizeof(Params) == 48, "Params is not packed as the constant buffer");
@@ -76,6 +139,7 @@ enum TextureRegister : UINT
     kBlurred,
     kMask,
     kProbability,
+    kGuide,
     kTextureRegisterCount,
 };
 
@@ -104,6 +168,12 @@ struct MaskCompositorOpsD3D11::Impl
     ComPtr<ID3D11BlendState> blendState;
     ComPtr<ID3D11Buffer> params;
     ComPtr<ID3D11PixelShader> refineMask;
+    ComPtr<ID3D11PixelShader> copyMask;
+    ComPtr<ID3D11PixelShader> guideInputs;
+    ComPtr<ID3D11PixelShader> boxFilterHorizontal;
+    ComPtr<ID3D11PixelShader> boxFilterVertical;
+    ComPtr<ID3D11PixelShader> guidedCoefficients;
+    ComPtr<ID3D11PixelShader> guidedFinalize;
     ComPtr<ID3D11PixelShader> downsample;
     ComPtr<ID3D11PixelShader> upsample;
     ComPtr<ID3D11PixelShader> removeBackground;
@@ -127,7 +197,8 @@ struct MaskCompositorOpsD3D11::Impl
     /// output clears it.
     void draw(ID3D11PixelShader *shader, ID3D11RenderTargetView *target, std::uint32_t width, std::uint32_t height,
               Space space, const Params &values, ID3D11ShaderResourceView *image, ID3D11ShaderResourceView *blurred,
-              ID3D11ShaderResourceView *maskView, ID3D11ShaderResourceView *probabilityView) noexcept
+              ID3D11ShaderResourceView *maskView, ID3D11ShaderResourceView *probabilityView,
+              ID3D11ShaderResourceView *guideView = nullptr) noexcept
     {
         if (!target)
         {
@@ -164,7 +235,7 @@ struct MaskCompositorOpsD3D11::Impl
         ID3D11SamplerState *const samplerState = sampler.Get();
         immediate.PSSetSamplers(0, 1, &samplerState);
         const std::array<ID3D11ShaderResourceView *, kTextureRegisterCount> textures = {image, blurred, maskView,
-                                                                                        probabilityView};
+                                                                                        probabilityView, guideView};
         immediate.PSSetShaderResources(0, kTextureRegisterCount, textures.data());
         immediate.Draw(4, 0);
 
@@ -191,7 +262,9 @@ auto MaskCompositorOpsD3D11::wrap(ID3D11Texture2D *texture) -> std::unique_ptr<D
     switch (desc.Format)
     {
     case DXGI_FORMAT_R8_UNORM:
-        stored = decoded = DXGI_FORMAT_R8_UNORM;
+    case DXGI_FORMAT_R32G32B32A32_FLOAT:
+    case DXGI_FORMAT_R16G16B16A16_FLOAT:
+        stored = decoded = desc.Format;
         break;
     case DXGI_FORMAT_B8G8R8A8_TYPELESS:
         stored = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -202,7 +275,8 @@ auto MaskCompositorOpsD3D11::wrap(ID3D11Texture2D *texture) -> std::unique_ptr<D
         decoded = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
         break;
     default:
-        throw std::runtime_error("A mask compositor Direct3D 11 image is neither R8_UNORM nor a typeless RGBA8");
+        throw std::runtime_error(
+            "A mask compositor Direct3D 11 image is not R8_UNORM, a typeless RGBA8 or a float RGBA");
     }
 
     ComPtr<ID3D11Device> device;
@@ -257,6 +331,12 @@ MaskCompositorOpsD3D11::MaskCompositorOpsD3D11(ID3D11Device *device) : impl_(std
                   "Failed to create the mask compositor Direct3D 11 vertex shader");
     const std::string source = std::string(kDeclarations) + MaskCompositorCodeHLSL::kPixelShaders;
     impl.refineMask = impl.makePixelShader(source, "PS_RefineMask");
+    impl.copyMask = impl.makePixelShader(source, "PS_CopyMask");
+    impl.guideInputs = impl.makePixelShader(source, "PS_Guide");
+    impl.boxFilterHorizontal = impl.makePixelShader(source, "PS_BoxFilterHorizontal");
+    impl.boxFilterVertical = impl.makePixelShader(source, "PS_BoxFilterVertical");
+    impl.guidedCoefficients = impl.makePixelShader(source, "PS_GuidedCoefficients");
+    impl.guidedFinalize = impl.makePixelShader(source, "PS_GuidedFinalize");
     impl.downsample = impl.makePixelShader(source, "PS_Downsample");
     impl.upsample = impl.makePixelShader(source, "PS_Upsample");
     impl.removeBackground = impl.makePixelShader(source, "PS_RemoveBackground");
@@ -321,7 +401,21 @@ auto MaskCompositorOpsD3D11::createImage(std::uint32_t width, std::uint32_t heig
     desc.Height = height;
     desc.MipLevels = 1;
     desc.ArraySize = 1;
-    desc.Format = format == Format::kMask ? DXGI_FORMAT_R8_UNORM : DXGI_FORMAT_B8G8R8A8_TYPELESS;
+    switch (format)
+    {
+    case Format::kMask:
+        desc.Format = DXGI_FORMAT_R8_UNORM;
+        break;
+    case Format::kColor:
+        desc.Format = DXGI_FORMAT_B8G8R8A8_TYPELESS;
+        break;
+    case Format::kFloat:
+        desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+        break;
+    case Format::kHalf:
+        desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        break;
+    }
     desc.SampleDesc.Count = 1;
     desc.Usage = D3D11_USAGE_DEFAULT;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
@@ -341,6 +435,49 @@ void MaskCompositorOpsD3D11::run(const RefineMaskOp &op) noexcept
                 Impl::Space::kRaw, params, nullptr, nullptr, nullptr, d3d11Image(op.probability).view.Get());
 }
 
+void MaskCompositorOpsD3D11::run(const CopyMaskOp &op) noexcept
+{
+    impl_->draw(impl_->copyMask.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
+                Impl::Space::kRaw, Params{}, nullptr, nullptr, nullptr, d3d11Image(op.probability).view.Get());
+}
+
+void MaskCompositorOpsD3D11::run(const GuideOp &op) noexcept
+{
+    Params params;
+    params.threshold = op.threshold;
+    impl_->draw(impl_->guideInputs.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
+                Impl::Space::kRaw, params, Impl::viewOf(op.frame, Impl::Space::kRaw), nullptr, nullptr,
+                d3d11Image(op.probability).view.Get());
+}
+
+void MaskCompositorOpsD3D11::run(const BoxFilterOp &op) noexcept
+{
+    Params params;
+    params.maskWidth = static_cast<std::int32_t>(op.source.width);
+    params.maskHeight = static_cast<std::int32_t>(op.source.height);
+    params.boxRadius = static_cast<float>(op.radius);
+    impl_->draw((op.vertical ? impl_->boxFilterVertical : impl_->boxFilterHorizontal).Get(),
+                d3d11Image(op.target).target.Get(), op.target.width, op.target.height, Impl::Space::kRaw, params,
+                nullptr, nullptr, nullptr, nullptr, d3d11Image(op.source).view.Get());
+}
+
+void MaskCompositorOpsD3D11::run(const GuidedCoefficientsOp &op) noexcept
+{
+    Params params;
+    params.maskWidth = static_cast<std::int32_t>(op.means.width);
+    params.maskHeight = static_cast<std::int32_t>(op.means.height);
+    params.eps = op.eps;
+    impl_->draw(impl_->guidedCoefficients.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
+                Impl::Space::kRaw, params, nullptr, nullptr, nullptr, nullptr, d3d11Image(op.means).view.Get());
+}
+
+void MaskCompositorOpsD3D11::run(const GuidedFinalizeOp &op) noexcept
+{
+    impl_->draw(impl_->guidedFinalize.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
+                Impl::Space::kRaw, Params{}, Impl::viewOf(op.frame, Impl::Space::kRaw), nullptr, nullptr, nullptr,
+                d3d11Image(op.coefficients).view.Get());
+}
+
 void MaskCompositorOpsD3D11::run(const DownsampleOp &op) noexcept
 {
     Params params;
@@ -357,6 +494,7 @@ void MaskCompositorOpsD3D11::run(const UpsampleOp &op) noexcept
     params.focusPoint = op.focusPoint;
     params.levelOffset = op.levelOffset;
     params.levelScale = op.levelScale;
+    params.threshold = op.threshold;
     impl_->draw(impl_->upsample.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
                 Impl::Space::kRaw, params, Impl::viewOf(op.unblurred, Impl::Space::kRaw),
                 Impl::viewOf(op.lower, Impl::Space::kRaw), d3d11Image(op.mask).view.Get(), nullptr);
@@ -366,8 +504,10 @@ void MaskCompositorOpsD3D11::run(const UpsampleOp &op) noexcept
 // output blended in linear space.
 void MaskCompositorOpsD3D11::run(const RemoveBackgroundOp &op) noexcept
 {
+    Params params;
+    params.threshold = op.threshold;
     impl_->draw(impl_->removeBackground.Get(), impl_->output.Get(), op.frame.width, op.frame.height,
-                Impl::Space::kLinear, Params{}, Impl::viewOf(op.frame, Impl::Space::kLinear), nullptr,
+                Impl::Space::kLinear, params, Impl::viewOf(op.frame, Impl::Space::kLinear), nullptr,
                 d3d11Image(op.mask).view.Get(), nullptr);
 }
 
@@ -384,6 +524,7 @@ void MaskCompositorOpsD3D11::run(const DrawBlurredOp &op) noexcept
     params.focusPoint = op.focusPoint;
     params.levelOffset = op.levelOffset;
     params.levelScale = op.levelScale;
+    params.threshold = op.threshold;
     impl_->draw(impl_->drawBlurred.Get(), impl_->output.Get(), op.frame.width, op.frame.height, Impl::Space::kLinear,
                 params, Impl::viewOf(op.frame, Impl::Space::kLinear), Impl::viewOf(op.blurred, Impl::Space::kLinear),
                 d3d11Image(op.mask).view.Get(), nullptr);

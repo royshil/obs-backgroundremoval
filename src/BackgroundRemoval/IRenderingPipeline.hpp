@@ -24,6 +24,19 @@ inline constexpr const char *kBlurBgFactorKey = "v2_BlurBg_Factor";
 /// the background and the balance between them lie there depends on the model.
 inline constexpr const char *kBlurBgFocusRatioKey = "v2_BlurBg_FocusRatio";
 
+/// Whether the mask is refined, default true: false draws the probability as it is, compared with 0.5, and
+/// kMaskRefinementMethodKey and kMaskThresholdKey do not apply.
+inline constexpr const char *kRefineMaskEnabledKey = "v2_RefineMaskEnabled";
+
+/// How the mask is refined, default kMaskRefinementAverage: kMaskRefinementGuidedFilter for the guided filter, and any
+/// other value for the 5 x 5 average.
+inline constexpr const char *kMaskRefinementMethodKey = "v2_MaskRefinementMethod";
+inline constexpr long long kMaskRefinementAverage = 0;
+inline constexpr long long kMaskRefinementGuidedFilter = 1;
+
+/// The value of the refined mask from which a pixel is in the foreground, in [0, 1], default 0.5.
+inline constexpr const char *kMaskThresholdKey = "v2_MaskThreshold";
+
 /// The image of the background image pipeline.
 inline constexpr const char *kBackgroundImagePathKey = "v2_BackgroundImagePath";
 

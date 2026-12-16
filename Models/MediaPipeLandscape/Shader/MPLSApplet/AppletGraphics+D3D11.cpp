@@ -16,7 +16,6 @@
 
 #include <dxgi1_2.h>
 
-#include <BackgroundRemoval/D3D11/D3D11Support.hpp>
 #include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsD3D11.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsD3D11.hpp>
 
@@ -146,6 +145,11 @@ class AppletGraphicsD3D11 final : public AppletGraphics
         }
         throwIfFailed(result, "Direct3D 11 failed to draw a frame");
         throwIfFailed(device()->GetDeviceRemovedReason(), "The Direct3D 11 device was removed");
+    }
+
+    void setSettings(const Settings &settings) override
+    {
+        pipeline_.apply(settings);
     }
 
     void setOverlay(const SDL_Surface &overlay) override

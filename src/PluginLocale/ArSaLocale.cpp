@@ -28,6 +28,11 @@ TR(tBackgroundImage, "صورة الخلفية")
 TR(tBlurBackground, "تمويه الخلفية")
 TR(tStrength, "الشدة")
 TR(tFocusRatio, "نسبة التركيز")
+TR(tRefineMask, "تحسين القناع")
+TR(tMethod, "الطريقة")
+TR(tMaskRefinementAverage, "قياسي")
+TR(tMaskRefinementGuidedFilter, "المرشّح الموجَّه")
+TR(tMaskThreshold, "عتبة القناع")
 TR(tLoadBudget, "الميزانية")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
@@ -36,6 +41,8 @@ TR(tPipelineDescription, "يختار «تلقائي» خط المعالجة ال
 TR(tBackgroundImageDescription, "الصورة التي يرسمها خط المعالجة «صورة الخلفية فقط».")
 TR(tStrengthDescription, "مدى شدة تمويه الأجزاء الأبعد عن نقطة التركيز. القيمة 0 تُبقي الصورة واضحة. القيمة الافتراضية 4.")
 TR(tFocusRatioDescription, "الموضع الذي تبقى فيه الصورة واضحة: \u200e-100% يُبقي الشخص واضحًا، و100% يُبقي الخلفية واضحة، و0% يوازن بينهما. يزداد التمويه مع الابتعاد عن ذلك الموضع. القيمة الافتراضية \u200e-100%.")
+TR(tMaskRefinementDescription, "طريقة تحسين حواف القناع. يملّس الوضع القياسي حواف الشخص. يتبع المرشّح الموجَّه الحواف في الصورة، مثل الشعر. القيمة الافتراضية: قياسي.")
+TR(tMaskThresholdDescription, "يُعدّ البكسل جزءًا من الشخص عندما تبلغ قيمة القناع هذه القيمة، من 0 إلى 1. اخفضها عندما تُقصّ حافة الشخص، وارفعها عندما تظهر الخلفية حول الشخص. القيمة الافتراضية 0.5.")
 TR(tLoadBudgetDescription, "عدد مرات إعادة حساب القناع. القيم المنخفضة توفّر استهلاك وحدة معالجة الرسومات عندما يكون المشهد ثابتًا، والقيم المرتفعة تتبع الحركة بدقة أكبر. عند 1 تكفي التغييرات الصغيرة لإعادة حسابه. القيمة الافتراضية 0.5.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.

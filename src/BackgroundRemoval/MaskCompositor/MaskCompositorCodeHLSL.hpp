@@ -45,30 +45,131 @@ float4 PS_RefineMask(VertData v_in) : TARGET
 }
 
 /*
- * 1 in the foreground, 0 in the background.
- * Uniforms: mask.
+ * The probability of the texel of the fragment, unrefined.
+ * Uniforms: probability.
  */
-float foregroundAt(float2 uv)
+float4 PS_CopyMask(VertData v_in) : TARGET
 {
-	return step(0.5, mask.Sample(linearSampler, uv).r);
+	float foreground = probability.Sample(linearSampler, v_in.uv).r;
+	return float4(foreground, foreground, foreground, 1.0);
 }
 
 /*
- * The foreground probability of a fragment: the refined mask, transformed. The transform is the
- * identity for now. The focus distance is measured against this, so changing what the blur follows
- * is a change of this function alone.
- * Uniforms: mask.
+ * The opacity of the foreground: 1 where the mask is at least threshold, and 0 elsewhere.
+ * Uniforms: mask, threshold.
+ */
+float foregroundAt(float2 uv)
+{
+	return step(threshold, mask.Sample(linearSampler, uv).r);
+}
+
+/*
+ * The inputs of the guided filter (He, Sun and Tang, TPAMI 2013; the fast guided filter of He and
+ * Sun, 2015) at the subsampled size of the target: I, the guide, the Rec. 709 luma of the frame as
+ * it is encoded; p, the probability thresholded; I p; and I I. The frame and the probability are
+ * sampled bilinearly.
+ * The Metal renderer of OBS Studio 33.0.3 binds the frame to the probability when the luma comes
+ * from a function that reads the frame, so the pass reads both textures itself (SP-00007).
+ * Uniforms: image, probability, threshold.
+ */
+float4 PS_Guide(VertData v_in) : TARGET
+{
+	float luma = dot(image.Sample(linearSampler, v_in.uv).rgb, float3(0.2126, 0.7152, 0.0722));
+	float foreground = step(threshold, probability.Sample(linearSampler, v_in.uv).r);
+	return float4(luma, foreground, luma * foreground, luma * luma);
+}
+
+/*
+ * The mean of each channel of guide over the 2 boxRadius + 1 texels, boxRadius on each side, of a
+ * row or a column, counting only the texels inside guide, of maskWidth x maskHeight texels. The two
+ * passes give the mean over the window inside the image, as the box filter of the guided filter
+ * divides by the number of texels N.
+ * Uniforms: guide, maskWidth, maskHeight, boxRadius.
+ */
+float4 boxMean(float2 uv, int stepX, int stepY)
+{
+	int x = int(uv.x * float(maskWidth));
+	int y = int(uv.y * float(maskHeight));
+	float4 sum = float4(0.0, 0.0, 0.0, 0.0);
+	float count = 0.0;
+	int radius = int(boxRadius);
+	for (int d = -radius; d <= radius; d++) {
+		int tx = x + d * stepX;
+		int ty = y + d * stepY;
+		float inside = (tx >= 0 && tx < maskWidth && ty >= 0 && ty < maskHeight) ? 1.0 : 0.0;
+		// The Metal renderer of OBS Studio splits the arguments of int3() at every comma, so they hold no calls.
+		int cx = clamp(tx, 0, maskWidth - 1);
+		int cy = clamp(ty, 0, maskHeight - 1);
+		int3 coords = int3(cx, cy, 0);
+		sum += guide.Load(coords) * inside;
+		count += inside;
+	}
+	return sum / count;
+}
+
+float4 PS_BoxFilterHorizontal(VertData v_in) : TARGET
+{
+	return boxMean(v_in.uv, 1, 0);
+}
+
+float4 PS_BoxFilterVertical(VertData v_in) : TARGET
+{
+	return boxMean(v_in.uv, 0, 1);
+}
+
+/*
+ * The coefficients of the guided filter from the means of I, p, I p and I I in guide:
+ * a = (mean(I p) - mean(I) mean(p)) / (mean(I I) - mean(I)^2 + eps) and b = mean(p) - a mean(I).
+ * Uniforms: guide, maskWidth, maskHeight, eps.
+ */
+float4 PS_GuidedCoefficients(VertData v_in) : TARGET
+{
+	int x = int(v_in.uv.x * float(maskWidth));
+	int y = int(v_in.uv.y * float(maskHeight));
+	int3 coords = int3(x, y, 0);
+	float4 means = guide.Load(coords);
+	// Rounding can make the variance of a flat window slightly negative, so it is held at 0.
+	float variance = max(means.w - means.x * means.x, 0.0);
+	float covariance = means.z - means.x * means.y;
+	float a = covariance / (variance + eps);
+	float b = means.y - a * means.x;
+	return float4(a, b, 0.0, 1.0);
+}
+
+/*
+ * The output of the guided filter at the size of the frame: q = mean(a) I + mean(b), with I the luma
+ * of the frame as PS_Guide takes it and the means of the coefficients in guide magnified
+ * bilinearly, clamped to [0, 1]. It reads both textures itself, as PS_Guide does.
+ * Uniforms: image, guide.
+ */
+float4 PS_GuidedFinalize(VertData v_in) : TARGET
+{
+	float4 coefficients = guide.Sample(linearSampler, v_in.uv);
+	float luma = dot(image.Sample(linearSampler, v_in.uv).rgb, float3(0.2126, 0.7152, 0.0722));
+	float q = saturate(coefficients.r * luma + coefficients.g);
+	return float4(q, q, q, 1.0);
+}
+
+/*
+ * The foreground probability of a fragment: the refined mask, mapped linearly from [0, threshold]
+ * to [0, 0.5] and from [threshold, 1] to [0.5, 1], so that the blur follows the outline that
+ * threshold draws; at 0.5 the map is the identity. The focus distance is measured against this, so
+ * changing what the blur follows is a change of this function alone.
+ * Uniforms: mask, threshold.
  */
 float foregroundProbability(float2 uv)
 {
-	return mask.Sample(linearSampler, uv).r;
+	float m = mask.Sample(linearSampler, uv).r;
+	float below = 0.5 * m / max(threshold, 1.0e-6);
+	float above = 0.5 + 0.5 * (m - threshold) / max(1.0 - threshold, 1.0e-6);
+	return lerp(below, above, step(threshold, m));
 }
 
 /*
  * The strength for a fragment: strength times its focus distance, the blend of the distances of the
  * person (focus point 0) and the background (focus point 1) by its foreground probability; see
  * PS_Upsample.
- * Uniforms: mask, focusPoint, strength.
+ * Uniforms: mask, threshold, focusPoint, strength.
  */
 float fragmentStrength(float2 uv)
 {
@@ -89,8 +190,9 @@ float4 straightAlpha(float4 premultiplied)
 }
 
 /*
- * The image with the background removed, in straight alpha.
- * Uniforms: image, mask.
+ * The image with the background removed, in straight alpha: all four channels scaled by the
+ * foreground, so that a removed texel is 0 also in its color, whatever blend draws it.
+ * Uniforms: image, mask, threshold.
  */
 float4 PS_RemoveBackground(VertData v_in) : TARGET
 {
@@ -128,8 +230,8 @@ float4 PS_Downsample(VertData v_in) : TARGET
  * The distance is linear in q, so computing it here gives the same as at the size of the mask and
  * magnified, without a pass of its own.
  * See blurLevelOffset() and blurLevelScale() in BlurLevels.hpp for levelOffset and levelScale.
- * Uniforms: blurred (the lower level), image (this level before the blur), mask, focusPoint,
- * halfPixel, strength, levelOffset, levelScale.
+ * Uniforms: blurred (the lower level), image (this level before the blur), mask, threshold,
+ * focusPoint, halfPixel, strength, levelOffset, levelScale.
  */
 /*
  * The ring of the upsample filter of Dual filtering around the fragment, from the lower level in
@@ -180,8 +282,8 @@ float4 PS_DrawFrame(VertData v_in) : TARGET
  * takes the frame as it is, so the subject keeps the frame's resolution; the bilinear magnification
  * makes the strength approximate below the resolution of that level. The alpha is the frame's,
  * blurred with it, so an opaque source stays opaque and a translucent one keeps its transparency.
- * Uniforms: image (the frame), blurred (the level), mask, focusPoint, strength, levelOffset,
- * levelScale.
+ * Uniforms: image (the frame), blurred (the level), mask, threshold, focusPoint, strength,
+ * levelOffset, levelScale.
  */
 float4 PS_DrawBlurred(VertData v_in) : TARGET
 {

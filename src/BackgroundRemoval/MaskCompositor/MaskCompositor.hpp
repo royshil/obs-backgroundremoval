@@ -16,10 +16,17 @@ namespace BackgroundRemoval
 
 /// Draws a source frame with a foreground probability mask, with the passes of a backend (MaskCompositorOps).
 ///
-/// The probability is first refined at its own size: each texel becomes the share of the
-/// foreground (probability at least kForegroundThreshold) in the 5x5 window around it, counting
-/// only the texels inside the mask. The refined mask is sampled bilinearly at the frame size, and
-/// a pixel is in the foreground when the share is at least 0.5.
+/// The probability is first refined, in one of two ways (MaskRefinement), or used as it is (kNone):
+/// - kAverage, at the size of the probability: each texel becomes the share of the foreground
+///   (probability at least kForegroundThreshold) in the 5x5 window around it, counting only the
+///   texels inside the mask. The refined mask is sampled bilinearly at the frame size.
+/// - kGuidedFilter, at the size of the frame: the fast guided filter (He and Sun, 2015) with the
+///   luma of the frame as the guide (He, Sun and Tang, TPAMI 2013), applied to the probability
+///   thresholded at kForegroundThreshold. The means are taken at a quarter of the size of the frame, in
+///   a window of 2 kGuidedFilterRadius + 1 texels, 33 pixels of the frame. The output is at the size of the frame.
+///
+/// A pixel is in the foreground where the refined mask is at least the mask threshold (setMaskThreshold()), 0.5 by
+/// default.
 ///
 /// The background is either removed (made transparent), or the whole frame is drawn opaque with a
 /// focal blur: Dual filtering (Bjorge, SIGGRAPH 2015) whose amount at each pixel grows with the
@@ -38,6 +45,30 @@ class MaskCompositor final
     /// The foreground probability threshold of the refinement, the one the model is trained for.
     static constexpr float kForegroundThreshold = 0.5F;
 
+    /// The default regularization eps of the guided filter, for a guide in [0, 1].
+    static constexpr float kGuidedFilterEps = 1.0e-4F;
+
+    /// The smallest regularization eps of the guided filter. With a guide and an input in [0, 1], the coefficient a is
+    /// at most 0.25 / sqrt(eps), 250 here, which the 16-bit floats of its means hold.
+    static constexpr float kMinGuidedFilterEps = 1.0e-6F;
+
+    /// The largest regularization eps of the guided filter.
+    static constexpr float kMaxGuidedFilterEps = 1.0F;
+
+    /// The subsampling ratio s of the fast guided filter: its means are taken at 1 / s of the frame size, rounded up.
+    static constexpr std::uint32_t kGuidedFilterSubsampling = 4;
+
+    /// How the probability is refined into the mask.
+    enum class MaskRefinement
+    {
+        /// The share of the foreground in a 5x5 window, at the size of the probability.
+        kAverage,
+        /// The fast guided filter, at the size of the frame.
+        kGuidedFilter,
+        /// None: the probability as it is, at its size.
+        kNone,
+    };
+
     /// Draws with the passes of ops, which it borrows.
     explicit MaskCompositor(MaskCompositorOps &ops) noexcept;
     ~MaskCompositor() noexcept;
@@ -46,6 +77,23 @@ class MaskCompositor final
     auto operator=(const MaskCompositor &) -> MaskCompositor & = delete;
     MaskCompositor(MaskCompositor &&) = delete;
     auto operator=(MaskCompositor &&) -> MaskCompositor & = delete;
+
+    /// Sets how the probability is refined; default kAverage.
+    void setMaskRefinement(MaskRefinement value) noexcept;
+
+    /// Sets the threshold of the refined mask from which a pixel is in the foreground, in [0, 1], default
+    /// kForegroundThreshold, which a value that is not finite sets. The blur follows it too: the mask is mapped
+    /// linearly on each side of it, so that it counts as 0.5.
+    void setMaskThreshold(float value) noexcept;
+
+    /// Sets the regularization eps of the guided filter in [kMinGuidedFilterEps, kMaxGuidedFilterEps], default
+    /// kGuidedFilterEps, which a value that is not above 0 or not finite sets: a larger one follows the edges of the
+    /// frame less.
+    void setGuidedFilterEps(float value) noexcept;
+
+    /// Sets the radius of the box filter of the guided filter in [1, MaskCompositorOps::kMaxGuidedFilterRadius] texels
+    /// of its images, default MaskCompositorOps::kGuidedFilterRadius.
+    void setGuidedFilterRadius(int value) noexcept;
 
     /// Blurs instead of removing the background; default false.
     void setBlurEnabled(bool value) noexcept;
@@ -71,9 +119,10 @@ class MaskCompositor final
     /// the latest prepare().
     void draw(const Image &frame) noexcept;
 
-    /// The refined mask of the latest prepare(): the share of the foreground in one channel of 8
-    /// bits, at the size of the probability mask, or null before the first. For tests and
-    /// diagnostics.
+    /// The refined mask of the latest prepare() in one channel of 8 bits, or null before the first:
+    /// the share of the foreground at the size of the probability mask with kAverage, the output
+    /// of the guided filter at the size of the frame with kGuidedFilter, or a copy of the probability
+    /// with kNone. draw() compares it with the mask threshold. For tests and diagnostics.
     [[nodiscard]] auto refinedMask() const noexcept -> const Image *
     {
         return refinedMask_.get();
@@ -92,16 +141,30 @@ class MaskCompositor final
     };
 
     void ensureRefinedMask(std::uint32_t width, std::uint32_t height);
+    void ensureGuidedFilter(std::uint32_t width, std::uint32_t height);
+    void runGuidedFilter(const Image &frame, const Image &probability);
     void ensurePyramid(std::uint32_t width, std::uint32_t height, std::size_t levels);
 
     MaskCompositorOps &ops_;
 
+    MaskRefinement maskRefinement_ = MaskRefinement::kAverage;
     bool blurEnabled_ = false;
     float blurStrength_ = 4.0F;
     float blurFocusPoint_ = 0.0F;
+    float maskThreshold_ = kForegroundThreshold;
+    float guidedFilterEps_ = kGuidedFilterEps;
+    int guidedFilterRadius_ = MaskCompositorOps::kGuidedFilterRadius;
 
-    /// The share of the foreground, at the size of the probability mask.
+    /// The refined mask; see refinedMask().
     std::unique_ptr<Image> refinedMask_;
+
+    /// The images of the guided filter, at 1 / kGuidedFilterSubsampling of the frame size: the inputs and then the
+    /// coefficients (kFloat), the horizontal pass of a box filter (kFloat), the means of the inputs (kFloat), and the
+    /// means of the coefficients (kHalf).
+    std::unique_ptr<Image> guidedInputs_;
+    std::unique_ptr<Image> guidedHorizontal_;
+    std::unique_ptr<Image> guidedMeans_;
+    std::unique_ptr<Image> guidedCoefficients_;
 
     /// The blur pyramid, from level 0 (the frame size) down to the deepest level created so far.
     std::vector<BlurLevel> pyramid_;

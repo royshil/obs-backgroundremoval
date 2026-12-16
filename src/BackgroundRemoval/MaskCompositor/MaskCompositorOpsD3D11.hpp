@@ -8,7 +8,13 @@
 #include <cstdint>
 #include <memory>
 
-#include <BackgroundRemoval/D3D11/D3D11Support.hpp>
+#if defined(_WIN32)
+#include <d3d11.h>
+#include <wrl/client.h>
+#else
+#error "The Direct3D 11 backends are built only on Windows."
+#endif
+
 #include <BackgroundRemoval/MaskCompositor/MaskCompositorOps.hpp>
 
 namespace BackgroundRemoval
@@ -31,8 +37,9 @@ class MaskCompositorOpsD3D11 final : public MaskCompositorOps
 {
   public:
     /// A texture as an image, with the views the passes read and write it through: one of R8_UNORM for a mask or a
-    /// probability, whose views are the same either way, or of B8G8R8A8_TYPELESS or R8G8B8A8_TYPELESS for colour,
-    /// whose views are UNORM as stored and UNORM_SRGB decoded. A view is null when the texture is not bound so.
+    /// probability, or of R32G32B32A32_FLOAT or R16G16B16A16_FLOAT for the guided filter, whose views are the same
+    /// either way, or of B8G8R8A8_TYPELESS or R8G8B8A8_TYPELESS for colour, whose views are UNORM as stored and
+    /// UNORM_SRGB decoded. A view is null when the texture is not bound so.
     struct D3D11Image final : Image
     {
         Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
@@ -42,8 +49,7 @@ class MaskCompositorOpsD3D11 final : public MaskCompositorOps
         Microsoft::WRL::ComPtr<ID3D11RenderTargetView> encodingTarget;
     };
 
-    /// An image of a texture of the caller, of R8_UNORM, B8G8R8A8_TYPELESS or R8G8B8A8_TYPELESS, with views for what
-    /// it is bound as.
+    /// An image of a texture of the caller, of a format of D3D11Image, with views for what it is bound as.
     /// @throws std::runtime_error when the texture is of another format or a view cannot be created.
     static auto wrap(ID3D11Texture2D *texture) -> std::unique_ptr<D3D11Image>;
 
@@ -63,6 +69,11 @@ class MaskCompositorOpsD3D11 final : public MaskCompositorOps
 
     auto createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image> override;
     void run(const RefineMaskOp &op) noexcept override;
+    void run(const CopyMaskOp &op) noexcept override;
+    void run(const GuideOp &op) noexcept override;
+    void run(const BoxFilterOp &op) noexcept override;
+    void run(const GuidedCoefficientsOp &op) noexcept override;
+    void run(const GuidedFinalizeOp &op) noexcept override;
     void run(const DownsampleOp &op) noexcept override;
     void run(const UpsampleOp &op) noexcept override;
     void run(const RemoveBackgroundOp &op) noexcept override;

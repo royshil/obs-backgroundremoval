@@ -21,6 +21,13 @@ namespace BackgroundRemoval
 class MaskCompositorOps
 {
   public:
+    /// The default radius of the box filter of the guided filter, in texels of its images; the window is 2 r + 1 texels
+    /// wide.
+    static constexpr int kGuidedFilterRadius = 4;
+
+    /// The largest radius of BoxFilterOp.
+    static constexpr int kMaxGuidedFilterRadius = 8;
+
     /// An image of the backend. Each backend derives its own, and takes only its own.
     struct Image
     {
@@ -43,6 +50,10 @@ class MaskCompositorOps
         kMask,
         /// RGBA of 8 bits, as the frame: a level of the blur pyramid.
         kColor,
+        /// RGBA of 32-bit floats, read texel by texel and never sampled bilinearly: the sums of the guided filter.
+        kFloat,
+        /// RGBA of 16-bit floats, which every renderer can sample bilinearly: the coefficients of the guided filter.
+        kHalf,
     };
 
     /// Refines the probability (in red) into target, of its size: each texel becomes the share of the foreground, a
@@ -54,6 +65,54 @@ class MaskCompositorOps
         float threshold;
     };
 
+    /// Copies the probability (in red) into target, of its size, unrefined.
+    struct CopyMaskOp
+    {
+        const Image &probability;
+        Image &target;
+    };
+
+    /// The inputs of the guided filter at the size of target, a kFloat image: the guide I, the Rec. 709 luma of frame
+    /// as it is encoded, in red; the input p, 1 where probability (in red) reaches threshold and 0 elsewhere, in green;
+    /// I p in blue and I I in alpha. frame and probability are sampled bilinearly at the uv of the texel.
+    struct GuideOp
+    {
+        const Image &frame;
+        const Image &probability;
+        Image &target;
+        float threshold;
+    };
+
+    /// The mean of each channel of source, a float image, over the radius texels on each side of the texel in one
+    /// direction, counting only the texels inside source, into target of its size; radius is in [1,
+    /// kMaxGuidedFilterRadius].
+    struct BoxFilterOp
+    {
+        const Image &source;
+        Image &target;
+        bool vertical;
+        int radius = kGuidedFilterRadius;
+    };
+
+    /// The coefficients of the guided filter from means, the box means of the channels of GuideOp: a = cov(I, p) /
+    /// (var(I) + eps) in red and b = mean(p) - a mean(I) in green, into target of its size.
+    struct GuidedCoefficientsOp
+    {
+        const Image &means;
+        Image &target;
+        float eps;
+    };
+
+    /// The output of the guided filter, q = mean(a) I + mean(b) clamped to [0, 1], into target, a kMask image of the
+    /// size of frame. I is the luma of frame as GuideOp takes it, and coefficients, the box means of a and b in red and
+    /// green, are sampled bilinearly.
+    struct GuidedFinalizeOp
+    {
+        const Image &frame;
+        const Image &coefficients;
+        Image &target;
+    };
+
     /// The downsample filter of Dual filtering, from source into target; halfPixel is half a texel of target in uv.
     struct DownsampleOp
     {
@@ -63,7 +122,8 @@ class MaskCompositorOps
     };
 
     /// The upsample filter of Dual filtering from lower into target, blended with unblurred, the level of target
-    /// before the blur, by the weight of the level for each fragment; halfPixel is half a texel of lower in uv.
+    /// before the blur, by the weight of the level for each fragment; halfPixel is half a texel of lower in uv. The
+    /// weight follows mask mapped linearly on each side of threshold, so that threshold counts as 0.5.
     struct UpsampleOp
     {
         const Image &lower;
@@ -75,13 +135,15 @@ class MaskCompositorOps
         float focusPoint;
         float levelOffset;
         float levelScale;
+        float threshold;
     };
 
-    /// Draws frame with the background, where mask is below 0.5, removed.
+    /// Draws frame with the background removed: where mask is below threshold.
     struct RemoveBackgroundOp
     {
         const Image &frame;
         const Image &mask;
+        float threshold;
     };
 
     /// Draws frame as it is.
@@ -91,7 +153,7 @@ class MaskCompositorOps
     };
 
     /// Draws frame blended with blurred, a level of the blur pyramid magnified, by the weight of the levels down to it
-    /// for each fragment.
+    /// for each fragment, which follows mask as UpsampleOp does.
     struct DrawBlurredOp
     {
         const Image &frame;
@@ -101,6 +163,7 @@ class MaskCompositorOps
         float focusPoint;
         float levelOffset;
         float levelScale;
+        float threshold;
     };
 
     virtual ~MaskCompositorOps() = default;
@@ -109,6 +172,11 @@ class MaskCompositorOps
     virtual auto createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image> = 0;
 
     virtual void run(const RefineMaskOp &op) noexcept = 0;
+    virtual void run(const CopyMaskOp &op) noexcept = 0;
+    virtual void run(const GuideOp &op) noexcept = 0;
+    virtual void run(const BoxFilterOp &op) noexcept = 0;
+    virtual void run(const GuidedCoefficientsOp &op) noexcept = 0;
+    virtual void run(const GuidedFinalizeOp &op) noexcept = 0;
     virtual void run(const DownsampleOp &op) noexcept = 0;
     virtual void run(const UpsampleOp &op) noexcept = 0;
 

@@ -28,6 +28,11 @@ TR(tBackgroundImage, "Arka plan görüntüsü")
 TR(tBlurBackground, "Arka planı bulanıklaştır")
 TR(tStrength, "Güç")
 TR(tFocusRatio, "Odak oranı")
+TR(tRefineMask, "Maske İyileştirme")
+TR(tMethod, "Yöntem")
+TR(tMaskRefinementAverage, "Standart")
+TR(tMaskRefinementGuidedFilter, "Yönlendirilmiş Filtre")
+TR(tMaskThreshold, "Maske Eşiği")
 TR(tLoadBudget, "Bütçe")
 
 // MARK: Descriptions for plugin properties - Keep them clear and concise.
@@ -36,6 +41,8 @@ TR(tPipelineDescription, "“Otomatik”, önerilen işlem hattını seçer. Bel
 TR(tBackgroundImageDescription, "“Yalnızca arka plan görüntüsü” işlem hattının çizdiği görüntü.")
 TR(tStrengthDescription, "Odak noktasından en uzak kısımların ne kadar güçlü bulanıklaştırılacağını belirler. 0 görüntüyü net bırakır. Varsayılan değer 4'tür.")
 TR(tFocusRatioDescription, "Görüntünün net kaldığı yer: -%100 kişiyi net tutar, %100 arka planı net tutar ve %0 ikisini dengeler. Bulanıklık bu noktadan uzaklaştıkça artar. Varsayılan değer -%100'dür.")
+TR(tMaskRefinementDescription, "Maskenin dış hattının nasıl iyileştirileceğini belirler. Standart, kişinin dış hattını yumuşatır. Yönlendirilmiş Filtre, saç gibi görüntüdeki kenarları izler. Varsayılan değer Standart'tır.")
+TR(tMaskThresholdDescription, "Bir pikselin kişi sayıldığı maske değeri, 0 ile 1 arasında. Kişinin kenarı kesiliyorsa azaltın, kişinin çevresinde arka plan görünüyorsa artırın. Varsayılan değer 0,5'tir.")
 TR(tLoadBudgetDescription, "Maskenin ne sıklıkla yeniden hesaplanacağını belirler. Düşük değerler sahne hareketsizken GPU'dan tasarruf eder; yüksek değerler hareketi daha yakından izler. 1 değerinde küçük değişiklikler bile maskeyi yeniden hesaplatır. Varsayılan değer 0.5'tir.")
 
 // MARK: File filters - Keep the patterns in parentheses and the ";;" between filters as they are.

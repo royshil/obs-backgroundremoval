@@ -34,6 +34,15 @@ class AppletGraphics
   public:
     struct Settings
     {
+        /// Whether the mask is refined and expanded; false draws the probability as it is.
+        bool refine = true;
+        bool guidedFilter = false;
+        /// The regularization eps of the guided filter.
+        float eps = BackgroundRemoval::MaskCompositor::kGuidedFilterEps;
+        /// The radius of the box filter of the guided filter, in texels of its images.
+        int radius = BackgroundRemoval::MaskCompositorOps::kGuidedFilterRadius;
+        /// The mask threshold, from which a pixel is in the foreground.
+        float threshold = BackgroundRemoval::MaskCompositor::kForegroundThreshold;
         bool blur = false;
         float strength = 4.0F;
         float focus = 0.0F;
@@ -68,6 +77,9 @@ class AppletGraphics
     /// waits until the GPU has drawn it.
     virtual void composite() = 0;
 
+    /// Applies the settings of the mask and the blur from the next composition on; the background colour stays.
+    virtual void setSettings(const Settings &settings) = 0;
+
     /// Sets the diagnostics drawn over the video: a surface of SDL_PIXELFORMAT_RGBA32.
     virtual void setOverlay(const SDL_Surface &overlay) = 0;
 
@@ -90,13 +102,26 @@ template <typename MPLSOpsBackend, typename CompositorOpsBackend> class AppletPi
     explicit AppletPipeline(const AppletGraphics::Settings &settings, Device... device)
         : mplsOps(device...), compositorOps(device...), backgroundColor_(settings.backgroundColor)
     {
-        compositor_.setBlurEnabled(settings.blur);
-        compositor_.setBlurStrength(settings.strength);
-        compositor_.setBlurFocusPoint(settings.focus);
+        apply(settings);
     }
 
     MPLSOpsBackend mplsOps;
     CompositorOpsBackend compositorOps;
+
+    /// Applies the settings of the mask and the blur to the compositor.
+    void apply(const AppletGraphics::Settings &settings) noexcept
+    {
+        compositor_.setMaskRefinement(!settings.refine        ? MaskCompositor::MaskRefinement::kNone
+                                      : settings.guidedFilter ? MaskCompositor::MaskRefinement::kGuidedFilter
+                                                              : MaskCompositor::MaskRefinement::kAverage);
+        compositor_.setMaskThreshold(settings.refine ? settings.threshold
+                                                     : BackgroundRemoval::MaskCompositor::kForegroundThreshold);
+        compositor_.setGuidedFilterEps(settings.eps);
+        compositor_.setGuidedFilterRadius(settings.radius);
+        compositor_.setBlurEnabled(settings.blur);
+        compositor_.setBlurStrength(settings.strength);
+        compositor_.setBlurFocusPoint(settings.focus);
+    }
 
     /// Runs the network, and waits until the GPU has run it.
     void infer(const std::uint8_t *rgba)

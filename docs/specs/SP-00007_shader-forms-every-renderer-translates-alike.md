@@ -32,9 +32,12 @@ its translator, and the plugin does not depend on which version fixes it.
 2. A shader function either reads textures itself or calls functions that read textures, never both.
    The Metal renderer of OBS Studio 33.0.3 passes the textures of such a function in a different
    order where it is defined and where it is called. A function that needs both reads its own
-   textures through helper functions too. A pixel shader entry point, such as `PS_Upsample` of
-   `MaskCompositor`, is not called by another shader function, so it may do both; the quality
-   cases that run on Metal (SP-03004, SP-03005) cover such entry points.
+   textures through helper functions too. A pixel shader entry point may do both only when a quality
+   case that runs on Metal covers it, as SP-03004 and SP-03005 cover `PS_Upsample` of
+   `MaskCompositor`: the same renderer binds the frame in place of the probability in an entry point
+   of the guided filter that read the probability itself and the frame through a function. An
+   entry point that no such case covers reads every texture itself or every texture through
+   functions.
 3. Each replacement has a comment that names the backend and what it gets wrong.
 4. CI runs the quality cases, which compare the output with reference values, on OpenGL and on
    Metal (SP-03000), so that a form that one of them translates wrongly fails there. Direct3D 11 is

@@ -6,6 +6,8 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -15,6 +17,35 @@ namespace BackgroundRemoval
 
 namespace
 {
+
+/// Whether the current context has the extension.
+auto hasOpenGLExtension(const char *name) noexcept -> bool
+{
+    GLint count = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    for (GLint index = 0; index < count; ++index)
+    {
+        const auto *const extension =
+            reinterpret_cast<const char *>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(index)));
+        if (extension && std::strcmp(extension, name) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Throws std::runtime_error naming what when OpenGL has recorded an error.
+void throwIfOpenGLError(const char *what)
+{
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR)
+    {
+        char code[16];
+        std::snprintf(code, sizeof(code), "0x%04X", error);
+        throw std::runtime_error(std::string(what) + ": OpenGL error " + code);
+    }
+}
 
 /// One triangle that covers the target, with uv 0 at its first texel, row 0, and 1 past its last, as gs_draw_sprite()
 /// under the projection of the target, so that the rows of the images are in the order the CPU writes and reads them.
@@ -39,6 +70,7 @@ uniform sampler2D image;
 uniform sampler2D blurred;
 uniform sampler2D mask;
 uniform sampler2D probability;
+uniform sampler2D guide;
 
 uniform vec2 halfPixel;
 uniform float threshold;
@@ -48,15 +80,38 @@ uniform float strength;
 uniform float focusPoint;
 uniform float levelOffset;
 uniform float levelScale;
+uniform float eps;
+uniform float boxRadius;
 
 float foregroundAt(vec2 uv)
 {
-	return step(0.5, texture(mask, uv).r);
+	return step(threshold, texture(mask, uv).r);
+}
+
+vec4 boxMean(vec2 uv, int stepX, int stepY)
+{
+	int x = int(uv.x * float(maskWidth));
+	int y = int(uv.y * float(maskHeight));
+	vec4 sum = vec4(0.0, 0.0, 0.0, 0.0);
+	float count = 0.0;
+	int radius = int(boxRadius);
+	for (int d = -radius; d <= radius; d++) {
+		int tx = x + d * stepX;
+		int ty = y + d * stepY;
+		float inside = (tx >= 0 && tx < maskWidth && ty >= 0 && ty < maskHeight) ? 1.0 : 0.0;
+		ivec2 coords = ivec2(clamp(tx, 0, maskWidth - 1), clamp(ty, 0, maskHeight - 1));
+		sum += texelFetch(guide, coords, 0) * inside;
+		count += inside;
+	}
+	return sum / count;
 }
 
 float foregroundProbability(vec2 uv)
 {
-	return texture(mask, uv).r;
+	float m = texture(mask, uv).r;
+	float below = 0.5 * m / max(threshold, 1.0e-6);
+	float above = 0.5 + 0.5 * (m - threshold) / max(1.0 - threshold, 1.0e-6);
+	return mix(below, above, step(threshold, m));
 }
 
 float fragmentStrength(vec2 uv)
@@ -109,6 +164,50 @@ void main()
 	float share = foreground / count;
 	o_color = vec4(share, share, share, 1.0);
 }
+#elif defined(PASS_COPY_MASK)
+void main()
+{
+	float foreground = texture(probability, v_uv).r;
+	o_color = vec4(foreground, foreground, foreground, 1.0);
+}
+#elif defined(PASS_GUIDE)
+void main()
+{
+	float luma = dot(texture(image, v_uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+	float foreground = step(threshold, texture(probability, v_uv).r);
+	o_color = vec4(luma, foreground, luma * foreground, luma * luma);
+}
+#elif defined(PASS_BOX_FILTER_HORIZONTAL)
+void main()
+{
+	o_color = boxMean(v_uv, 1, 0);
+}
+#elif defined(PASS_BOX_FILTER_VERTICAL)
+void main()
+{
+	o_color = boxMean(v_uv, 0, 1);
+}
+#elif defined(PASS_GUIDED_COEFFICIENTS)
+void main()
+{
+	int x = int(v_uv.x * float(maskWidth));
+	int y = int(v_uv.y * float(maskHeight));
+	vec4 means = texelFetch(guide, ivec2(x, y), 0);
+	// Rounding can make the variance of a flat window slightly negative, so it is held at 0.
+	float variance = max(means.w - means.x * means.x, 0.0);
+	float covariance = means.z - means.x * means.y;
+	float a = covariance / (variance + eps);
+	float b = means.y - a * means.x;
+	o_color = vec4(a, b, 0.0, 1.0);
+}
+#elif defined(PASS_GUIDED_FINALIZE)
+void main()
+{
+	vec4 coefficients = texture(guide, v_uv);
+	float luma = dot(texture(image, v_uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+	float q = clamp(coefficients.r * luma + coefficients.g, 0.0, 1.0);
+	o_color = vec4(q, q, q, 1.0);
+}
 #elif defined(PASS_REMOVE_BACKGROUND)
 void main()
 {
@@ -156,6 +255,8 @@ struct Params
     float focusPoint = 0.0F;
     float levelOffset = 0.0F;
     float levelScale = 0.0F;
+    float eps = 0.0F;
+    float boxRadius = 0.0F;
 };
 
 /// The texture units of the programs, and the names of their samplers.
@@ -165,10 +266,12 @@ enum TextureUnit : GLuint
     kBlurred,
     kMask,
     kProbability,
+    kGuide,
     kTextureUnitCount,
 };
 
-constexpr std::array<const char *, kTextureUnitCount> kSamplerNames = {"image", "blurred", "mask", "probability"};
+constexpr std::array<const char *, kTextureUnitCount> kSamplerNames = {"image", "blurred", "mask", "probability",
+                                                                       "guide"};
 
 auto compileShader(GLenum type, const std::string &source) -> GLuint
 {
@@ -211,6 +314,8 @@ struct MaskCompositorOpsOpenGL::Impl
         GLint focusPoint = -1;
         GLint levelOffset = -1;
         GLint levelScale = -1;
+        GLint eps = -1;
+        GLint boxRadius = -1;
     };
 
     /// Whether a pass reads colour decoded from sRGB, and writes it encoded with blending, as the draws do.
@@ -226,6 +331,12 @@ struct MaskCompositorOpsOpenGL::Impl
     GLuint rawSampler = 0;
     GLuint decodingSampler = 0;
     Program refineMask;
+    Program copyMask;
+    Program guideInputs;
+    Program boxFilterHorizontal;
+    Program boxFilterVertical;
+    Program guidedCoefficients;
+    Program guidedFinalize;
     Program downsample;
     Program upsample;
     Program removeBackground;
@@ -240,7 +351,8 @@ struct MaskCompositorOpsOpenGL::Impl
     ~Impl() noexcept
     {
         for (const Program *program :
-             {&refineMask, &downsample, &upsample, &removeBackground, &drawFrame, &drawBlurred})
+             {&refineMask, &copyMask, &guideInputs, &boxFilterHorizontal, &boxFilterVertical, &guidedCoefficients,
+              &guidedFinalize, &downsample, &upsample, &removeBackground, &drawFrame, &drawBlurred})
         {
             glDeleteProgram(program->id);
         }
@@ -286,6 +398,8 @@ struct MaskCompositorOpsOpenGL::Impl
         program.focusPoint = glGetUniformLocation(program.id, "focusPoint");
         program.levelOffset = glGetUniformLocation(program.id, "levelOffset");
         program.levelScale = glGetUniformLocation(program.id, "levelScale");
+        program.eps = glGetUniformLocation(program.id, "eps");
+        program.boxRadius = glGetUniformLocation(program.id, "boxRadius");
         return program;
     }
 
@@ -304,7 +418,8 @@ struct MaskCompositorOpsOpenGL::Impl
     /// Draws one pass that covers target, of width x height, with the textures and the params. The first draw into the
     /// output clears it.
     void draw(const Program &program, GLuint target, std::uint32_t width, std::uint32_t height, Space space,
-              const Params &params, GLuint image, GLuint blurred, GLuint mask, GLuint probability) noexcept
+              const Params &params, GLuint image, GLuint blurred, GLuint mask, GLuint probability,
+              GLuint guide = 0) noexcept
     {
         if (!target)
         {
@@ -346,8 +461,10 @@ struct MaskCompositorOpsOpenGL::Impl
         glUniform1f(program.focusPoint, params.focusPoint);
         glUniform1f(program.levelOffset, params.levelOffset);
         glUniform1f(program.levelScale, params.levelScale);
+        glUniform1f(program.eps, params.eps);
+        glUniform1f(program.boxRadius, params.boxRadius);
 
-        const std::array<GLuint, kTextureUnitCount> textures = {image, blurred, mask, probability};
+        const std::array<GLuint, kTextureUnitCount> textures = {image, blurred, mask, probability, guide};
         const GLuint sampler = space == Space::kLinear ? decodingSampler : rawSampler;
         for (GLuint unit = 0; unit < kTextureUnitCount; ++unit)
         {
@@ -406,6 +523,12 @@ MaskCompositorOpsOpenGL::MaskCompositorOpsOpenGL() : impl_(std::make_unique<Impl
     try
     {
         impl.refineMask = Impl::makeProgram(vertexShader, "PASS_REFINE_MASK");
+        impl.copyMask = Impl::makeProgram(vertexShader, "PASS_COPY_MASK");
+        impl.guideInputs = Impl::makeProgram(vertexShader, "PASS_GUIDE");
+        impl.boxFilterHorizontal = Impl::makeProgram(vertexShader, "PASS_BOX_FILTER_HORIZONTAL");
+        impl.boxFilterVertical = Impl::makeProgram(vertexShader, "PASS_BOX_FILTER_VERTICAL");
+        impl.guidedCoefficients = Impl::makeProgram(vertexShader, "PASS_GUIDED_COEFFICIENTS");
+        impl.guidedFinalize = Impl::makeProgram(vertexShader, "PASS_GUIDED_FINALIZE");
         impl.downsample = Impl::makeProgram(vertexShader, "PASS_DOWNSAMPLE");
         impl.upsample = Impl::makeProgram(vertexShader, "PASS_UPSAMPLE");
         impl.removeBackground = Impl::makeProgram(vertexShader, "PASS_REMOVE_BACKGROUND");
@@ -434,14 +557,35 @@ void MaskCompositorOpsOpenGL::begin(const Image &output, std::array<float, 4> cl
 auto MaskCompositorOpsOpenGL::createImage(std::uint32_t width, std::uint32_t height, Format format)
     -> std::unique_ptr<Image>
 {
-    const bool mask = format == Format::kMask;
+    GLint internalFormat = GL_SRGB8_ALPHA8;
+    GLenum dataFormat = GL_BGRA;
+    GLenum dataType = GL_UNSIGNED_BYTE;
+    switch (format)
+    {
+    case Format::kMask:
+        internalFormat = GL_R8;
+        dataFormat = GL_RED;
+        break;
+    case Format::kColor:
+        break;
+    case Format::kFloat:
+        internalFormat = GL_RGBA32F;
+        dataFormat = GL_RGBA;
+        dataType = GL_FLOAT;
+        break;
+    case Format::kHalf:
+        internalFormat = GL_RGBA16F;
+        dataFormat = GL_RGBA;
+        dataType = GL_FLOAT;
+        break;
+    }
     GLuint texture = 0;
     glGenTextures(1, &texture);
     auto image = std::make_unique<GLImage>(texture, GL_TEXTURE_2D, width, height, true);
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-    glTexImage2D(GL_TEXTURE_2D, 0, mask ? GL_R8 : GL_SRGB8_ALPHA8, static_cast<GLsizei>(width),
-                 static_cast<GLsizei>(height), 0, mask ? GL_RED : GL_BGRA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0,
+                 dataFormat, dataType, nullptr);
     glBindTexture(GL_TEXTURE_2D, 0);
     throwIfOpenGLError("Failed to create a mask compositor OpenGL texture");
     return image;
@@ -455,6 +599,46 @@ void MaskCompositorOpsOpenGL::run(const RefineMaskOp &op) noexcept
     params.maskHeight = static_cast<std::int32_t>(op.probability.height);
     impl_->draw(impl_->refineMask, glImage(op.target).texture, op.target.width, op.target.height, Impl::Space::kRaw,
                 params, 0, 0, 0, glImage(op.probability).texture);
+}
+
+void MaskCompositorOpsOpenGL::run(const CopyMaskOp &op) noexcept
+{
+    impl_->draw(impl_->copyMask, glImage(op.target).texture, op.target.width, op.target.height, Impl::Space::kRaw,
+                Params{}, 0, 0, 0, glImage(op.probability).texture);
+}
+
+void MaskCompositorOpsOpenGL::run(const GuideOp &op) noexcept
+{
+    Params params;
+    params.threshold = op.threshold;
+    impl_->draw(impl_->guideInputs, glImage(op.target).texture, op.target.width, op.target.height, Impl::Space::kRaw,
+                params, glImage(op.frame).texture, 0, 0, glImage(op.probability).texture);
+}
+
+void MaskCompositorOpsOpenGL::run(const BoxFilterOp &op) noexcept
+{
+    Params params;
+    params.maskWidth = static_cast<std::int32_t>(op.source.width);
+    params.maskHeight = static_cast<std::int32_t>(op.source.height);
+    params.boxRadius = static_cast<float>(op.radius);
+    impl_->draw(op.vertical ? impl_->boxFilterVertical : impl_->boxFilterHorizontal, glImage(op.target).texture,
+                op.target.width, op.target.height, Impl::Space::kRaw, params, 0, 0, 0, 0, glImage(op.source).texture);
+}
+
+void MaskCompositorOpsOpenGL::run(const GuidedCoefficientsOp &op) noexcept
+{
+    Params params;
+    params.maskWidth = static_cast<std::int32_t>(op.means.width);
+    params.maskHeight = static_cast<std::int32_t>(op.means.height);
+    params.eps = op.eps;
+    impl_->draw(impl_->guidedCoefficients, glImage(op.target).texture, op.target.width, op.target.height,
+                Impl::Space::kRaw, params, 0, 0, 0, 0, glImage(op.means).texture);
+}
+
+void MaskCompositorOpsOpenGL::run(const GuidedFinalizeOp &op) noexcept
+{
+    impl_->draw(impl_->guidedFinalize, glImage(op.target).texture, op.target.width, op.target.height, Impl::Space::kRaw,
+                Params{}, glImage(op.frame).texture, 0, 0, 0, glImage(op.coefficients).texture);
 }
 
 void MaskCompositorOpsOpenGL::run(const DownsampleOp &op) noexcept
@@ -473,13 +657,16 @@ void MaskCompositorOpsOpenGL::run(const UpsampleOp &op) noexcept
     params.focusPoint = op.focusPoint;
     params.levelOffset = op.levelOffset;
     params.levelScale = op.levelScale;
+    params.threshold = op.threshold;
     impl_->draw(impl_->upsample, glImage(op.target).texture, op.target.width, op.target.height, Impl::Space::kRaw,
                 params, glImage(op.unblurred).texture, glImage(op.lower).texture, glImage(op.mask).texture, 0);
 }
 
 void MaskCompositorOpsOpenGL::run(const RemoveBackgroundOp &op) noexcept
 {
-    impl_->draw(impl_->removeBackground, impl_->output, op.frame.width, op.frame.height, Impl::Space::kLinear, Params{},
+    Params params;
+    params.threshold = op.threshold;
+    impl_->draw(impl_->removeBackground, impl_->output, op.frame.width, op.frame.height, Impl::Space::kLinear, params,
                 glImage(op.frame).texture, 0, glImage(op.mask).texture, 0);
 }
 
@@ -496,6 +683,7 @@ void MaskCompositorOpsOpenGL::run(const DrawBlurredOp &op) noexcept
     params.focusPoint = op.focusPoint;
     params.levelOffset = op.levelOffset;
     params.levelScale = op.levelScale;
+    params.threshold = op.threshold;
     impl_->draw(impl_->drawBlurred, impl_->output, op.frame.width, op.frame.height, Impl::Space::kLinear, params,
                 glImage(op.frame).texture, glImage(op.blurred).texture, glImage(op.mask).texture, 0);
 }

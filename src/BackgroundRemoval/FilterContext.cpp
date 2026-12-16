@@ -36,6 +36,9 @@ constexpr const char *kPipelineIdKey = "v2_PipelineId";
 void getDefaults(obs_data_t *settings) noexcept
 {
     obs_data_set_default_int(settings, kPipelineIdKey, PipelineIds::kAuto);
+    obs_data_set_default_bool(settings, kRefineMaskEnabledKey, true);
+    obs_data_set_default_int(settings, kMaskRefinementMethodKey, kMaskRefinementAverage);
+    obs_data_set_default_double(settings, kMaskThresholdKey, 0.5);
     obs_data_set_default_bool(settings, kBlurBgKey, false);
     obs_data_set_default_double(settings, kBlurBgFactorKey, 4.0);
     obs_data_set_default_int(settings, kBlurBgFocusRatioKey, -100);
@@ -304,6 +307,21 @@ obs_properties_t *getProperties(void *) noexcept
         obs_properties_add_int_slider(blurProperties, kBlurBgFocusRatioKey, tr(tFocusRatio{}), -100, 100, 1);
     obs_property_int_set_suffix(blurFocusRatio, "%");
     obs_property_set_long_description(blurFocusRatio, tr(tFocusRatioDescription{}));
+
+    // MARK: - Refine Mask Properties
+
+    obs_properties_t *const pRefineMask = obs_properties_create();
+    obs_properties_add_group(p, kRefineMaskEnabledKey, tr(tRefineMask{}), OBS_GROUP_CHECKABLE, pRefineMask);
+
+    obs_property_t *const maskRefinement = obs_properties_add_list(pRefineMask, kMaskRefinementMethodKey, tr(tMethod{}),
+                                                                   OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+    obs_property_list_add_int(maskRefinement, tr(tMaskRefinementAverage{}), kMaskRefinementAverage);
+    obs_property_list_add_int(maskRefinement, tr(tMaskRefinementGuidedFilter{}), kMaskRefinementGuidedFilter);
+    obs_property_set_long_description(maskRefinement, tr(tMaskRefinementDescription{}));
+
+    obs_property_t *const maskThreshold =
+        obs_properties_add_float_slider(pRefineMask, kMaskThresholdKey, tr(tMaskThreshold{}), 0.0, 1.0, 0.01);
+    obs_property_set_long_description(maskThreshold, tr(tMaskThresholdDescription{}));
 
     // MARK: - Footer
 
