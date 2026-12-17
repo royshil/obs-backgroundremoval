@@ -78,6 +78,7 @@ a scene does not draw a source whose size is 0.
 - SP-01015: Repeated pipeline selection changes
 - SP-01022: Background image pipeline
 - SP-01024: Once per video frame
+- SP-01027: Background replacement settings
 - SP-02001: Preview only
 - SP-03001: Rendering does not stall
 

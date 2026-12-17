@@ -16,7 +16,7 @@
 namespace BackgroundRemoval
 {
 
-/// The background image of a filter, the file of v2_BackgroundImagePath (SP-00010).
+/// The background image of a filter, the file of v2_BgImagePath (SP-00010).
 ///
 /// The file is decoded on a thread of its own, so that a large image never holds up the graphics
 /// thread, and its texture is created by the next tick() inside the graphics context. Until then the

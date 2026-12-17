@@ -62,3 +62,4 @@ its translator, and the plugin does not depend on which version fixes it.
 - SP-03005: Blur focus ratio
 - SP-03006: Kept pixels
 - SP-03007: Translucent source
+- SP-03008: Background replacement

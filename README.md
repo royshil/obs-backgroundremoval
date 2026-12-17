@@ -79,7 +79,8 @@ cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremova
 
 1. Select your camera, or another video source, and open its filters.
 2. Under Effect Filters, add Background Removal.
-3. In the settings of the filter, leave the background transparent, or turn on Blur Background to blur it.
+3. In the settings of the filter, leave the background transparent, turn on Replace Background to draw an image
+   behind you, or turn on Blur Background to blur it. Both can be on together, to blur the image.
 
 The [usage guide](https://royshil.github.io/obs-backgroundremoval/usage.html) explains the settings, and the
 [video guides on YouTube](https://www.youtube.com/playlist?list=PLfd4SnaQQz_DVr_18OQozucYmiC56rRhy) show them in use.

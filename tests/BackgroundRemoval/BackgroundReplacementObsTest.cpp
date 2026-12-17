@@ -1,0 +1,252 @@
+// SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// SP-01027 and SP-03008: the replacement of the background with an image, running in libobs.
+
+#include <doctest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include <obs.h>
+
+#include "ObsHarness.hpp"
+
+using namespace ObsHarness;
+
+namespace
+{
+
+const std::string kPortrait = testDataFile("portrait-umireon.jpg");
+const std::string kQuadrants = testDataFile("quadrants-1280x720.png");
+const std::string kSquareQuadrants = testDataFile("quadrants-640x640.png");
+
+/// A JSON string literal of the text.
+auto jsonString(const std::string &text) -> std::string
+{
+    std::string json = "\"";
+    for (const char character : text)
+    {
+        if (character == '"' || character == '\\')
+        {
+            json += '\\';
+        }
+        json += character;
+    }
+    return json + "\"";
+}
+
+auto replacement(const std::string &path, const std::string &more = "") -> std::string
+{
+    return R"({"v2_ReplaceBg": true, "v2_BgImagePath": )" + jsonString(path) + more + "}";
+}
+
+auto opaque(const Image &image) -> bool
+{
+    return image.pixelCount() > 0 && opaqueShare(image) == 1.0;
+}
+
+/// The color of the quadrant of the 1280 x 720 quadrant test image at the pixel.
+auto quadrantColor(std::uint32_t x, std::uint32_t y) -> std::array<int, 3>
+{
+    constexpr std::array<std::array<int, 3>, 4> kColors{{{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}}};
+    return kColors[(y < 360 ? 0 : 2) + (x < 640 ? 0 : 1)];
+}
+
+/// The pixels within distance of the edges between the quadrants.
+auto nearQuadrantEdges(std::uint32_t x, std::uint32_t y, std::uint32_t distance) -> bool
+{
+    return static_cast<std::uint32_t>(std::abs(static_cast<int>(x) - 640)) <= distance ||
+           static_cast<std::uint32_t>(std::abs(static_cast<int>(y) - 360)) <= distance;
+}
+
+/// The person and the background, as the filter with default settings draws them opaque and transparent.
+struct Reference
+{
+    Image unfiltered;
+    Image removed;
+    std::vector<bool> person;
+    std::vector<bool> background;
+};
+
+auto makeReference() -> Reference
+{
+    Reference reference;
+    reference.unfiltered = captureUnfiltered(kPortrait);
+    const Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
+    reference.removed = scene.capture();
+    reference.person.resize(reference.removed.pixelCount());
+    reference.background.resize(reference.removed.pixelCount());
+    for (std::size_t i = 0; i < reference.removed.pixelCount(); ++i)
+    {
+        reference.person[i] = reference.removed.rgba[i * 4 + 3] == 255;
+        reference.background[i] = reference.removed.rgba[i * 4 + 3] == 0;
+    }
+    return reference;
+}
+
+/// The output with the settings, once the image is loaded and the output is opaque.
+auto outputWith(const std::string &settingsJson) -> Image
+{
+    const Scene scene(kPortrait, {{kBackgroundRemovalId, settingsJson}});
+    Image image;
+    CHECK(eventually([&] {
+        image = scene.capture();
+        return opaque(image);
+    }));
+    return image;
+}
+
+/// The property of the name among the properties, in a group or not.
+auto findProperty(obs_properties_t *properties, const char *name) -> obs_property_t *
+{
+    for (obs_property_t *property = obs_properties_first(properties); property; obs_property_next(&property))
+    {
+        if (std::string(obs_property_name(property)) == name)
+        {
+            return property;
+        }
+        if (obs_property_get_type(property) == OBS_PROPERTY_GROUP)
+        {
+            if (obs_property_t *const found = findProperty(obs_property_group_content(property), name))
+            {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// Checks that the output with the image shows the person over the quadrants (SP-03008.1).
+void checkPersonOverQuadrants(const std::string &imagePath)
+{
+    const Reference reference = makeReference();
+    const Image output = outputWith(replacement(imagePath));
+    REQUIRE(output.pixelCount() == reference.removed.pixelCount());
+    CHECK(opaque(output));
+
+    std::size_t people = 0;
+    std::size_t backgrounds = 0;
+    int worstPerson = 0;
+    int worstBackground = 0;
+    for (std::uint32_t y = 0; y < output.height; ++y)
+    {
+        for (std::uint32_t x = 0; x < output.width; ++x)
+        {
+            const std::size_t i = static_cast<std::size_t>(y) * output.width + x;
+            if (reference.person[i])
+            {
+                ++people;
+                for (std::size_t c = 0; c < 3; ++c)
+                {
+                    worstPerson =
+                        std::max(worstPerson, std::abs(static_cast<int>(output.rgba[i * 4 + c]) -
+                                                       static_cast<int>(reference.unfiltered.rgba[i * 4 + c])));
+                }
+            }
+            else if (reference.background[i] && !nearQuadrantEdges(x, y, 2))
+            {
+                ++backgrounds;
+                const std::array<int, 3> color = quadrantColor(x, y);
+                for (std::size_t c = 0; c < 3; ++c)
+                {
+                    worstBackground =
+                        std::max(worstBackground, std::abs(static_cast<int>(output.rgba[i * 4 + c]) - color[c]));
+                }
+            }
+        }
+    }
+    CHECK(people > output.pixelCount() / 10);
+    CHECK(backgrounds > output.pixelCount() / 10);
+    CHECK(worstPerson <= 2);
+    CHECK(worstBackground <= 2);
+}
+
+} // namespace
+
+// MARK: SP-01027 Background replacement settings
+
+TEST_CASE("SP-01027.1 The properties hold the image in the Replace Background group")
+{
+    const Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
+    obs_properties_t *const properties = obs_source_properties(scene.backgroundRemoval());
+    REQUIRE(properties != nullptr);
+
+    obs_property_t *const group = findProperty(properties, "v2_ReplaceBg");
+    REQUIRE(group != nullptr);
+    CHECK(obs_property_get_type(group) == OBS_PROPERTY_GROUP);
+    CHECK(obs_property_group_type(group) == OBS_GROUP_CHECKABLE);
+    obs_property_t *const path = findProperty(obs_property_group_content(group), "v2_BgImagePath");
+    REQUIRE(path != nullptr);
+    CHECK(obs_property_get_type(path) == OBS_PROPERTY_PATH);
+
+    obs_properties_destroy(properties);
+}
+
+TEST_CASE("SP-01027.2 The replacement and the image never recreate the pipeline")
+{
+    Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
+    REQUIRE(countLogLines(pipelineCreatedLine(1280, 720)) >= 1);
+    clearLog();
+    scene.update(scene.backgroundRemoval(), replacement(kQuadrants));
+    scene.update(scene.backgroundRemoval(), replacement(kSquareQuadrants));
+    scene.update(scene.backgroundRemoval(), R"({"v2_ReplaceBg": false})");
+    REQUIRE(waitFrames(10));
+    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 0);
+}
+
+// MARK: SP-03008 Background replacement
+
+TEST_CASE("SP-03008.1 The person is drawn over the image")
+{
+    checkPersonOverQuadrants(kQuadrants);
+}
+
+TEST_CASE("SP-03008.4 An image of another shape covers the output")
+{
+    // The 640 x 640 image is scaled by 2 and its center 640 x 360 shown, so the edges of its
+    // quadrants meet at the center of the output, as those of the 1280 x 720 image do.
+    checkPersonOverQuadrants(kSquareQuadrants);
+}
+
+TEST_CASE("SP-03008.2 The background is removed while there is no image")
+{
+    const Reference reference = makeReference();
+    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"))}});
+    REQUIRE(eventually([] {
+        const auto lines = logLines();
+        return std::ranges::any_of(lines, [](const std::string &line) {
+            return line.find("background image could not be loaded") != line.npos;
+        });
+    }));
+    CHECK(maxDifference(scene.capture(), reference.removed) <= 1);
+}
+
+TEST_CASE("SP-03008.3 The blur blurs the image behind the person")
+{
+    const Reference reference = makeReference();
+    const Image sharp = outputWith(replacement(kQuadrants));
+    const Image blurred = outputWith(replacement(kQuadrants, R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 8)"));
+    REQUIRE(blurred.pixelCount() == sharp.pixelCount());
+    CHECK(opaque(blurred));
+
+    std::vector<bool> edges(sharp.pixelCount());
+    for (std::uint32_t y = 0; y < sharp.height; ++y)
+    {
+        for (std::uint32_t x = 0; x < sharp.width; ++x)
+        {
+            const std::size_t i = static_cast<std::size_t>(y) * sharp.width + x;
+            edges[i] = reference.background[i] && nearQuadrantEdges(x, y, 8);
+        }
+    }
+    const double edgeChange = meanChange(blurred, sharp, edges);
+    const double personChange = meanChange(blurred, sharp, reference.person);
+    MESSAGE("background near the edges: " << edgeChange << ", person: " << personChange);
+    CHECK(edgeChange > 20.0);
+    CHECK(personChange < 2.0);
+}

@@ -25,6 +25,7 @@ struct tPipeline {};
 struct tAuto {};
 struct tMediaPipeLandscapeDefaultGPU {};
 struct tBackgroundImageOnly {};
+struct tReplaceBackground {};
 struct tBackgroundImage {};
 struct tBlurBackground {};
 struct tStrength {};
@@ -61,6 +62,7 @@ struct BaseLocale {
     virtual const char *tr(struct tAuto) const noexcept = 0;
     virtual const char *tr(struct tMediaPipeLandscapeDefaultGPU) const noexcept = 0;
     virtual const char *tr(struct tBackgroundImageOnly) const noexcept = 0;
+    virtual const char *tr(struct tReplaceBackground) const noexcept = 0;
     virtual const char *tr(struct tBackgroundImage) const noexcept = 0;
     virtual const char *tr(struct tBlurBackground) const noexcept = 0;
     virtual const char *tr(struct tStrength) const noexcept = 0;

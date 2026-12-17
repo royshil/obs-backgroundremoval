@@ -13,6 +13,7 @@
 #include <utility>
 
 #include <graphics/vec2.h>
+#include <graphics/vec4.h>
 #include <util/bmem.h>
 
 #include "MPLSCodeHLSL.hpp"
@@ -57,6 +58,9 @@ constexpr char kDeclarations[] = R"EFFECT(
  * Guide
  *   An image of the guided filter in 32-bit floats, read texel by texel, of maskWidth x maskHeight
  *   texels, or its coefficients in 16-bit floats, sampled bilinearly.
+ * Background
+ *   The background image, of any size, premultiplied, sampled through backgroundRegion so that it
+ *   covers the frame.
  * Level k
  *   Level k of the blur pyramid: level 0 is the frame, and each level is half the size of the one
  *   above it, rounded up.
@@ -81,6 +85,7 @@ uniform texture2d blurred;
 uniform texture2d mask;
 uniform texture2d probability;
 uniform texture2d guide;
+uniform texture2d background;
 
 uniform float threshold;
 uniform int maskWidth;
@@ -92,6 +97,7 @@ uniform float levelOffset;
 uniform float levelScale;
 uniform float eps;
 uniform float boxRadius;
+uniform float4 backgroundRegion;
 
 sampler_state linearSampler {
 	Filter = Linear;
@@ -146,6 +152,7 @@ technique BoxFilterHorizontal { pass { vertex_shader = VSDefault(v_in); pixel_sh
 technique BoxFilterVertical { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_BoxFilterVertical(v_in); } }
 technique GuidedCoefficients { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_GuidedCoefficients(v_in); } }
 technique GuidedFinalize { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_GuidedFinalize(v_in); } }
+technique ReplaceBackground { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_ReplaceBackground(v_in); } }
 technique RemoveBackground { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_RemoveBackground(v_in); } }
 technique Downsample { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Downsample(v_in); } }
 technique Upsample { pass { vertex_shader = VSDefault(v_in); pixel_shader = PS_Upsample(v_in); } }
@@ -155,10 +162,11 @@ technique DrawBlurred { pass { vertex_shader = VSDefault(v_in); pixel_shader = P
 // clang-format on
 
 /// The techniques of the compositor, checked once.
-constexpr const char *kCompositorTechniqueNames[] = {
-    "RefineMask",        "CopyMask",           "Guide",          "BoxFilterHorizontal",
-    "BoxFilterVertical", "GuidedCoefficients", "GuidedFinalize", "RemoveBackground",
-    "Downsample",        "Upsample",           "DrawFrame",      "DrawBlurred"};
+constexpr const char *kCompositorTechniqueNames[] = {"RefineMask",          "CopyMask",          "Guide",
+                                                     "BoxFilterHorizontal", "BoxFilterVertical", "GuidedCoefficients",
+                                                     "GuidedFinalize",      "ReplaceBackground", "RemoveBackground",
+                                                     "Downsample",          "Upsample",          "DrawFrame",
+                                                     "DrawBlurred"};
 
 // The effect source, joined once.
 auto makeEffectCode() -> std::string
@@ -195,7 +203,8 @@ MPLSEffect::MPLSEffect(gs_effect_t *effect)
       epHalfPixel(requireParam(effect, "halfPixel")), epStrength(requireParam(effect, "strength")),
       epFocusPoint(requireParam(effect, "focusPoint")), epLevelOffset(requireParam(effect, "levelOffset")),
       epLevelScale(requireParam(effect, "levelScale")), epGuide(requireParam(effect, "guide")),
-      epEps(requireParam(effect, "eps")), epBoxRadius(requireParam(effect, "boxRadius"))
+      epEps(requireParam(effect, "eps")), epBoxRadius(requireParam(effect, "boxRadius")),
+      epBackground(requireParam(effect, "background")), epBackgroundRegion(requireParam(effect, "backgroundRegion"))
 {
     // gs_effect_loop() draws nothing when a technique is missing. The per-layer techniques are
     // checked by MPLSOpsEffect.
@@ -723,6 +732,31 @@ void MPLSOpsEffect::run(const UpsampleOp &op) noexcept
         gs_effect_set_float(effect_.epThreshold, op.threshold);
         gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
     }
+}
+
+// The frame and the background are read decoded, and the composite is written encoded, as OBS stores a frame rendered
+// in the sRGB color space.
+void MPLSOpsEffect::run(const ReplaceBackgroundOp &op) noexcept
+{
+    gs_enable_blending(false);
+    vec4 region;
+    vec4_set(&region, op.region[0], op.region[1], op.region[2], op.region[3]);
+    setTarget(textureOf(op.target), op.target.width, op.target.height);
+    const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
+    gs_enable_framebuffer_srgb(true);
+    while (gs_effect_loop(effect_.effect, "ReplaceBackground"))
+    {
+        gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
+        gs_effect_set_texture_srgb(effect_.epBackground, textureOf(op.background));
+        gs_effect_set_texture(effect_.epMask, textureOf(op.mask));
+        gs_effect_set_texture(effect_.epBlurred, nullptr);
+        gs_effect_set_texture(effect_.epProbability, nullptr);
+        gs_effect_set_texture(effect_.epGuide, nullptr);
+        gs_effect_set_float(effect_.epThreshold, op.threshold);
+        gs_effect_set_vec4(effect_.epBackgroundRegion, &region);
+        gs_draw_sprite(nullptr, 0, op.target.width, op.target.height);
+    }
+    gs_enable_framebuffer_srgb(previousFramebufferSrgb);
 }
 
 // As render_filter_tex() draws an sRGB-aware filter: the sources and filters before this one premultiplied the frame in

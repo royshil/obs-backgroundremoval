@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -28,9 +29,11 @@ namespace BackgroundRemoval
 /// A pixel is in the foreground where the refined mask is at least the mask threshold (setMaskThreshold()), 0.5 by
 /// default.
 ///
-/// The background is either removed (made transparent), or the whole frame is drawn opaque with a
-/// focal blur: Dual filtering (Bjorge, SIGGRAPH 2015) whose amount at each pixel grows with the
-/// distance of the pixel from the focus point in mask space, up to the strength.
+/// The background is removed (made transparent), or replaced with a background image (setBackground()): the frame is
+/// composited over the image where it is the foreground, and the composite takes the place of the frame from then on.
+/// Either the frame or that composite can then be drawn whole with a focal blur: Dual filtering (Bjorge, SIGGRAPH 2015)
+/// whose amount at each pixel grows with the distance of the pixel from the focus point in mask space, up to the
+/// strength.
 ///
 /// It decides which passes to run and with what parameters, and depends on no graphics API. Use it
 /// as its backend requires, such as inside the OBS graphics context for MPLSOpsEffect.
@@ -106,17 +109,42 @@ class MPLSCompositor final
     /// background. The blur grows with the distance from it in mask space.
     void setBlurFocusPoint(float value) noexcept;
 
-    /// Refines the probability mask (an image of any size, the probability in red), and blurs
-    /// frame when blur is enabled, into images of the compositor. Call it every frame before
+    /// Sets the image drawn behind the foreground, which it borrows until the next call, or none, default, to remove
+    /// the background. The image, of any size, covers the frame: it is scaled by the same factor in both directions
+    /// until it fills the frame, centered, and what extends beyond the frame is cut off (coverRegion()).
+    void setBackground(const Image *image) noexcept;
+
+    /// The region of an image of imageWidth x imageHeight that covers a frame of frameWidth x frameHeight, in the uv of
+    /// the image: the uv of the frame times (r[0], r[1]) plus (r[2], r[3]). A size of 0 gives the whole image.
+    static constexpr auto coverRegion(std::uint32_t frameWidth, std::uint32_t frameHeight, std::uint32_t imageWidth,
+                                      std::uint32_t imageHeight) noexcept -> std::array<float, 4>
+    {
+        if (frameWidth == 0 || frameHeight == 0 || imageWidth == 0 || imageHeight == 0)
+        {
+            return {1.0F, 1.0F, 0.0F, 0.0F};
+        }
+        // The image is scaled by the larger of the two factors, so the frame shows all of it in one direction and the
+        // share of the aspect ratios in the other.
+        const double frameAspect = static_cast<double>(frameWidth) / static_cast<double>(frameHeight);
+        const double imageAspect = static_cast<double>(imageWidth) / static_cast<double>(imageHeight);
+        const double shownWidth = frameAspect < imageAspect ? frameAspect / imageAspect : 1.0;
+        const double shownHeight = frameAspect < imageAspect ? 1.0 : imageAspect / frameAspect;
+        return {static_cast<float>(shownWidth), static_cast<float>(shownHeight),
+                static_cast<float>((1.0 - shownWidth) / 2.0), static_cast<float>((1.0 - shownHeight) / 2.0)};
+    }
+
+    /// Refines the probability mask (an image of any size, the probability in red), composites
+    /// frame over the background image when one is set, and blurs the frame or that composite
+    /// when blur is enabled, into images of the compositor. Call it every frame before
     /// draw(). With MPLSOpsEffect, call it while the caller's render state is saved: it
     /// changes the render target, projection, viewport and blend state.
     /// @throws std::runtime_error when an image cannot be created.
     void prepare(const Image &frame, const Image &probability);
 
-    /// Draws the composited frame, with the mask of the latest prepare(), to the output of the
-    /// backend, in straight alpha. The frame is decoded from sRGB, so its alpha divides and the
-    /// output blends in linear space, as OBS draws an sRGB-aware filter. frame is the one given to
-    /// the latest prepare().
+    /// Draws the composited frame, with the mask of the latest prepare(), or the frame over the
+    /// background image that it composited, to the output of the backend, in straight alpha. The frame is decoded from
+    /// sRGB, so its alpha divides and the output blends in linear space, as OBS draws an sRGB-aware filter. frame is
+    /// the one given to the latest prepare().
     void draw(const Image &frame) noexcept;
 
     /// The refined mask of the latest prepare() in one channel of 8 bits, or null before the first:
@@ -144,6 +172,7 @@ class MPLSCompositor final
     void ensureGuidedFilter(std::uint32_t width, std::uint32_t height);
     void runGuidedFilter(const Image &frame, const Image &probability);
     void ensurePyramid(std::uint32_t width, std::uint32_t height, std::size_t levels);
+    void ensureComposite(std::uint32_t width, std::uint32_t height);
 
     MPLSCompositorOps &ops_;
 
@@ -158,6 +187,13 @@ class MPLSCompositor final
     /// The refined mask; see refinedMask().
     std::unique_ptr<Image> refinedMask_;
 
+    /// The background image of setBackground(), or null.
+    const Image *background_ = nullptr;
+    /// The frame composited over the background image, at the size of the frame (kColor).
+    std::unique_ptr<Image> composite_;
+    /// Whether the latest prepare() composited the frame into composite_, which draw() then draws in place of it.
+    bool composited_ = false;
+
     /// The images of the guided filter, at 1 / kGuidedFilterSubsampling of the frame size: the inputs and then the
     /// coefficients (kFloat), the horizontal pass of a box filter (kFloat), the means of the inputs (kFloat), and the
     /// means of the coefficients (kHalf).
@@ -168,8 +204,8 @@ class MPLSCompositor final
 
     /// The blur pyramid, from level 0 (the frame size) down to the deepest level created so far.
     std::vector<BlurLevel> pyramid_;
-    /// What draw() draws: the background removed, the frame as it is for a blur of strength 0, or
-    /// the frame blended with pyramid level kBlurStopLevel.
+    /// What draw() draws: the background removed, the frame as it is for a blur of strength 0 or
+    /// over the background image, or the frame blended with pyramid level kBlurStopLevel.
     enum class Draw
     {
         kRemoveBackground,

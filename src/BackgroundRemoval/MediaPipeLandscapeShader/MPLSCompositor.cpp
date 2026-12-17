@@ -72,9 +72,15 @@ void MPLSCompositor::setBlurFocusPoint(float value) noexcept
     blurFocusPoint_ = finiteClamp(value, 0.0F, 1.0F, 0.0F);
 }
 
+void MPLSCompositor::setBackground(const Image *image) noexcept
+{
+    background_ = image;
+}
+
 void MPLSCompositor::prepare(const Image &frame, const Image &probability)
 {
     draw_ = Draw::kRemoveBackground;
+    composited_ = false;
     if (maskRefinement_ == MaskRefinement::kGuidedFilter)
     {
         runGuidedFilter(frame, probability);
@@ -91,6 +97,23 @@ void MPLSCompositor::prepare(const Image &frame, const Image &probability)
             .probability = probability, .target = *refinedMask_, .threshold = kForegroundThreshold});
     }
 
+    // The frame over the background image takes the place of the frame from here on: it is drawn, and blurred, whole.
+    const Image *shown = &frame;
+    if (background_)
+    {
+        ensureComposite(frame.width, frame.height);
+        ops_.run(MPLSCompositorOps::ReplaceBackgroundOp{
+            .frame = frame,
+            .mask = *refinedMask_,
+            .background = *background_,
+            .target = *composite_,
+            .threshold = maskThreshold_,
+            .region = coverRegion(frame.width, frame.height, background_->width, background_->height)});
+        shown = composite_.get();
+        composited_ = true;
+        draw_ = Draw::kFrame;
+    }
+
     if (!blurEnabled_)
     {
         return;
@@ -105,13 +128,13 @@ void MPLSCompositor::prepare(const Image &frame, const Image &probability)
     // space. The pyramid reaches it even when the strength needs fewer levels; the extra levels take
     // weight 0.
     const std::size_t levels = std::max(neededLevels, kBlurStopLevel);
-    ensurePyramid(frame.width, frame.height, levels);
+    ensurePyramid(shown->width, shown->height, levels);
 
     // Downsample: level k from level k - 1, halfPixel of level k.
     for (std::size_t k = 1; k <= levels; ++k)
     {
         BlurLevel &level = pyramid_[k];
-        const Image &above = k == 1 ? frame : *pyramid_[k - 1].down;
+        const Image &above = k == 1 ? *shown : *pyramid_[k - 1].down;
         ops_.run(MPLSCompositorOps::DownsampleOp{
             .source = above, .target = *level.down, .halfPixel = halfPixelOf(level.width, level.height)});
     }
@@ -139,12 +162,13 @@ void MPLSCompositor::prepare(const Image &frame, const Image &probability)
     draw_ = Draw::kBlurred;
 }
 
-void MPLSCompositor::draw(const Image &frame) noexcept
+void MPLSCompositor::draw(const Image &given) noexcept
 {
     if (!refinedMask_)
     {
         return;
     }
+    const Image &frame = composited_ ? *composite_ : given;
     switch (draw_)
     {
     case Draw::kRemoveBackground:
@@ -174,6 +198,15 @@ void MPLSCompositor::ensureRefinedMask(std::uint32_t width, std::uint32_t height
         return;
     }
     refinedMask_ = ops_.createImage(width, height, MPLSCompositorOps::Format::kMask);
+}
+
+void MPLSCompositor::ensureComposite(std::uint32_t width, std::uint32_t height)
+{
+    if (composite_ && composite_->width == width && composite_->height == height)
+    {
+        return;
+    }
+    composite_ = ops_.createImage(width, height, MPLSCompositorOps::Format::kColor);
 }
 
 void MPLSCompositor::ensureGuidedFilter(std::uint32_t width, std::uint32_t height)

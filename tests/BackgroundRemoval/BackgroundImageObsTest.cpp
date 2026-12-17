@@ -43,12 +43,12 @@ auto jsonString(const std::string &text) -> std::string
 
 auto imagePath(const std::string &path) -> std::string
 {
-    return R"({"v2_BackgroundImagePath": )" + jsonString(path) + "}";
+    return R"({"v2_BgImagePath": )" + jsonString(path) + "}";
 }
 
 auto backgroundImage(const std::string &path = kQuadrants) -> FilterSpec
 {
-    return {kBackgroundRemovalId, R"({"v2_PipelineId": 5321216, "v2_BackgroundImagePath": )" + jsonString(path) + "}"};
+    return {kBackgroundRemovalId, R"({"v2_PipelineId": 5321216, "v2_BgImagePath": )" + jsonString(path) + "}"};
 }
 
 auto createdLine(std::uint32_t width, std::uint32_t height) -> std::string

@@ -12,7 +12,7 @@ Feature: Background image pipeline
     Given libobs is started with the plugin and the OBS Studio filters loaded
     And a 1280 x 720 image source of the portrait test image
     And the source has the Background Removal filter only, with "v2_PipelineId" set to 5321216, the background image pipeline
-    And "v2_BackgroundImagePath" is the 1280 x 720 quadrant test image, whose four quadrants are opaque red, green, blue and white
+    And "v2_BgImagePath" is the 1280 x 720 quadrant test image, whose four quadrants are opaque red, green, blue and white
     And the source is shown in the program output, so it is active and showing
     And "the output shows the quadrants" means that the pixel at the center of each quadrant of the output is opaque and within 2 of the color of that quadrant, in each channel
     And "eventually" means within 10 seconds while the source is rendered, since the image is decoded on a thread of its own
@@ -25,7 +25,7 @@ Feature: Background image pipeline
 
   @SP-01022.2
   Scenario: An image of another shape covers the output
-    When "v2_BackgroundImagePath" is set to the 640 x 640 quadrant test image
+    When "v2_BgImagePath" is set to the 640 x 640 quadrant test image
     Then the source size is 1280 x 720
     And eventually the output shows the quadrants
     And the pixels at the four corners of the output are opaque
@@ -39,7 +39,7 @@ Feature: Background image pipeline
 
   @SP-01022.4
   Scenario Outline: An image that cannot be loaded draws nothing
-    When "v2_BackgroundImagePath" is set to <path>
+    When "v2_BgImagePath" is set to <path>
     Then the source size is 1280 x 720
     And nothing of the source is drawn
     And eventually the plugin logs that the background image could not be loaded
@@ -53,7 +53,7 @@ Feature: Background image pipeline
   @SP-01022.5
   Scenario: Changing the image does not recreate the pipeline
     Given eventually the output shows the quadrants
-    When "v2_BackgroundImagePath" is set to the portrait test image
+    When "v2_BgImagePath" is set to the portrait test image
     Then eventually the output does not show the quadrants and is opaque
     And the plugin does not log "[obs-backgroundremoval] Creating the background image pipeline (1280x720)" again
 
@@ -75,7 +75,7 @@ Feature: Background image pipeline
 
   @SP-01022.8
   Scenario: A changed file is loaded again
-    Given "v2_BackgroundImagePath" is a copy of the 1280 x 720 quadrant test image in a temporary folder
+    Given "v2_BgImagePath" is a copy of the 1280 x 720 quadrant test image in a temporary folder
     And eventually the output shows the quadrants
     When the copy is overwritten with the portrait test image, and its modification time is set 2 seconds later
     Then eventually the output does not show the quadrants and is opaque

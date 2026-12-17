@@ -18,7 +18,7 @@
 - [SP-00007: Shader forms that every renderer translates alike](SP-00007_shader-forms-every-renderer-translates-alike.md)
 - [SP-00008: Pipeline IDs are assigned by date](SP-00008_pipeline-ids-by-date.md)
 - [SP-00009: The MediaPipe pipeline, which Auto selects](SP-00009_mediapipe-pipeline-and-auto.md)
-- [SP-00010: The background image pipeline](SP-00010_background-image-pipeline.md)
+- [SP-00010: The background image](SP-00010_background-image.md)
 - [SP-00011: Settings keys start with v2_ and keep their meaning](SP-00011_settings-keys-v2.md)
 - [SP-00012: Standard library features available at the minimum targets](SP-00012_standard-library-at-the-minimum-targets.md)
 - [SP-00013: A C module over a C++ static library](SP-00013_c-module-over-cpp-static-library.md)
@@ -55,6 +55,7 @@
 - [SP-01024: Once per video frame](SP-01024_bgrm-once-per-video-frame.feature)
 - [SP-01025: Inference gate](SP-01025_bgrm-inference-gate.feature)
 - [SP-01026: Inference gate rule](SP-01026_bgrm-inference-gate-rule.feature)
+- [SP-01027: Background replacement settings](SP-01027_bgrm-background-replacement-settings.feature)
 
 ## Plugin user scenario cases
 
@@ -72,3 +73,4 @@
 - [SP-03005: Blur focus ratio](SP-03005_bgrm-blur-focus-ratio.feature)
 - [SP-03006: Kept pixels](SP-03006_bgrm-kept-pixels.feature)
 - [SP-03007: Translucent source](SP-03007_bgrm-translucent-source.feature)
+- [SP-03008: Background replacement](SP-03008_bgrm-background-replacement.feature)

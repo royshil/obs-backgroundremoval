@@ -51,7 +51,8 @@ auto infer(obs_source_t *filter) -> Inference
     obs_data_t *const settings = obs_data_create();
     obs_enter_graphics();
     {
-        BackgroundRemoval::MPLSPipeline pipeline(settings, filter, kWidth, kHeight);
+        const BackgroundRemoval::BackgroundImage noBackgroundImage;
+        BackgroundRemoval::MPLSPipeline pipeline(settings, noBackgroundImage, filter, kWidth, kHeight);
 
         gs_texrender_t *texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
         if (gs_texrender_begin(texrender, kWidth, kHeight))

@@ -12,8 +12,8 @@ platforms: All
 
 Auto, the default pipeline, selects the MediaPipe Selfie Segmenter (landscape) pipeline. It runs the
 network as OBS pixel shaders on the frames that the inference gate requests (SP-00023), and draws
-every frame with the background removed or blurred, on the GPU through libobs. Only the model input
-is read back to the CPU, for the gate.
+every frame with the background removed, replaced with an image or blurred, on the GPU through
+libobs. Only the model input is read back to the CPU, for the gate.
 
 ## Rationale
 
@@ -52,10 +52,14 @@ copy does not hold up the frame being drawn.
 
 6. The probability is refined at its own size, sampled at the size of the target, and decides
    whether each pixel is in the foreground, as `MPLSCompositor` does (SP-00003).
-7. With `v2_BlurBg` false, the background is transparent and the foreground is drawn as it is. With
-   `v2_BlurBg` true, the whole frame is drawn with the focal blur of SP-00004, its transparency
-   blurred along with it, so that an opaque source stays opaque (SP-00004 requirement 4).
-8. Only the model input is read back to the CPU, through a staging surface mapped in the next
+7. With `v2_ReplaceBg` true and an image loaded (SP-00010), the frame is composited over the image
+   where it is the foreground, premultiplied and in linear space, and the composite takes the place
+   of the frame in what follows.
+8. With `v2_BlurBg` false, the background of the frame is transparent and the foreground is drawn
+   as it is, or the composite is drawn as it is. With `v2_BlurBg` true, the whole frame or composite
+   is drawn with the focal blur of SP-00004, its transparency blurred along with it, so that an
+   opaque source stays opaque (SP-00004 requirement 4).
+9. Only the model input is read back to the CPU, through a staging surface mapped in the next
    `video_tick`, for the gate (SP-00023). The frame, the probability and the composite are not.
    After a failure of the GPU, or while the target's size differs from the one the pipeline was
    created for, the pipeline draws nothing (SP-00001).
@@ -68,3 +72,4 @@ copy does not hold up the frame being drawn.
 - SP-03003: MediaPipe Selfie Segmenter inference
 - SP-03004: Blur strength
 - SP-03005: Blur focus ratio
+- SP-03008: Background replacement

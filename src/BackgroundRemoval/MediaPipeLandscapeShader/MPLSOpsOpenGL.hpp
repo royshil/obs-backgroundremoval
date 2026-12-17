@@ -40,9 +40,10 @@ namespace BackgroundRemoval
 ///
 /// For the compositor, each pass covers its target with one fragment per texel at its centre; textures are sampled
 /// bilinearly with clamped addressing; colour images are GL_SRGB8_ALPHA8 textures, which the passes of prepare() read
-/// without decoding (GL_SKIP_DECODE_EXT) and write without encoding, and which the draws read decoded from sRGB and
-/// blend into the output by the source alpha, in linear space, with GL_FRAMEBUFFER_SRGB, as libobs-opengl draws an
-/// sRGB-aware filter.
+/// without decoding (GL_SKIP_DECODE_EXT) and write without encoding, except the composite over the background image,
+/// which reads them decoded and writes them encoded with GL_FRAMEBUFFER_SRGB, without blending, and which the draws
+/// read decoded from sRGB and blend into the output by the source alpha, in linear space, with GL_FRAMEBUFFER_SRGB, as
+/// libobs-opengl draws an sRGB-aware filter.
 ///
 /// It needs a current OpenGL 4.1 core context, made by the tool that runs it, with GL_EXT_texture_sRGB_decode while it
 /// is created, used and destroyed, and while its images are destroyed. Use an instance on one thread at a time.
@@ -126,6 +127,7 @@ class MPLSOpsOpenGL final : public MPLSOps, public MPLSCompositorOps
     void run(const GuidedFinalizeOp &op) noexcept override;
     void run(const DownsampleOp &op) noexcept override;
     void run(const UpsampleOp &op) noexcept override;
+    void run(const ReplaceBackgroundOp &op) noexcept override;
     void run(const RemoveBackgroundOp &op) noexcept override;
     void run(const DrawFrameOp &op) noexcept override;
     void run(const DrawBlurredOp &op) noexcept override;

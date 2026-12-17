@@ -107,9 +107,9 @@ void BackgroundImage::tick(float seconds) noexcept
 
 void BackgroundImage::startDecoding() noexcept
 {
+    // An empty path draws no image; FilterContext warns when the replacement is on with no image chosen.
     if (path_.empty())
     {
-        obs_log_warning("The background image could not be loaded: no image is chosen");
         return;
     }
 
