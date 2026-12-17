@@ -4,7 +4,8 @@
 
 # Unit test cases of src/PluginLocale, docs/specs/SP-01023. PluginLocale runs on its own, so the test compiles only
 # src/PluginLocale and depends on neither the plugin libraries, libobs nor Qt. Each CTest test runs one scenario by
-# its tag.
+# its tag. It takes the compile options of the plugin from plugin-support, which carries only compile flags such as
+# /utf-8 for MSVC and links nothing.
 
 add_executable(
     PluginLocaleUnitTest
@@ -26,10 +27,11 @@ add_executable(
     "${PLUGIN_SOURCE_DIR}/PluginLocale/ZhCnLocale.cpp"
     "${PLUGIN_SOURCE_DIR}/PluginLocale/PluginLocale.cpp"
 )
-target_include_directories(PluginLocaleUnitTest PRIVATE "${PLUGIN_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
+target_link_libraries(PluginLocaleUnitTest PRIVATE plugin-support)
+target_include_directories(PluginLocaleUnitTest PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
 target_compile_features(PluginLocaleUnitTest PRIVATE cxx_std_20)
 # The forward declarations of std types in doctest do not match the MSVC STL of Visual Studio 2026.
-target_compile_definitions(PluginLocaleUnitTest PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS PLUGIN_VERSION="${PLUGIN_VERSION}")
+target_compile_definitions(PluginLocaleUnitTest PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
 foreach(
     SPEC_CASE
     IN
