@@ -15,10 +15,6 @@ keeps the person from the source and draws the image behind them (SP-00009). The
 image itself, apart from any pipeline, on a thread of its own, and loads it again when the file
 changes. The image covers the output.
 
-The background image pipeline draws the same image alone, in place of the whole frame, with no
-segmentation. It serves the cases that check the filter itself, such as its size and its lifecycle,
-without a model, and is listed in the Pipeline property as "Background Image Only".
-
 ## Rationale
 
 A background image is a way of drawing the background, as the blur is, not a model: it applies to
@@ -36,14 +32,6 @@ An image rarely has the shape of the output, and a camera frame has no margin to
 image covers the output, as the virtual backgrounds of video calls do. A user who wants another
 framing prepares the image to the shape of the output.
 
-The background image pipeline draws no person. It ships with the plugin rather than only with the
-tests, so that the cases go through the same module and the same pipeline selection as users do,
-and so that scenes that select it keep working. With it, the cases of the filter's size
-and lifecycle run fast and draw the same on every backend: with the MediaPipe pipeline they wait
-for inference on every frame, take minutes on a slow or virtualized GPU, and fail with a fault of
-the model on one backend. Of those cases, only SP-01022 uses it so far; SP-01006 to SP-01015 and
-SP-03001 still run the MediaPipe pipeline.
-
 ## Requirements
 
 ### Settings
@@ -52,8 +40,7 @@ SP-03001 still run the MediaPipe pipeline.
    the checkable group "Replace Background", which holds the path property of the image.
 2. The image is the file in `v2_BgImagePath`, empty by default, chosen with a path property
    that accepts the image formats of the OBS Studio image source.
-3. The filter loads the image only while something draws it: while `v2_ReplaceBg` is true, or while
-   the background image pipeline is selected. Otherwise it holds no image.
+3. The filter loads the image only while `v2_ReplaceBg` is true. Otherwise it holds no image.
 4. A change of the image or of `v2_ReplaceBg` never recreates the pipeline (SP-00002).
 
 ### Loading
@@ -84,16 +71,7 @@ SP-03001 still run the MediaPipe pipeline.
 13. The image is sampled linearly and decoded from sRGB, as the OBS Studio image source draws it, so
     that its colors match the image source. Its alpha is kept.
 14. While the filter holds no image, nothing is drawn as the image: the MediaPipe pipeline removes
-    the background (SP-00001), and the background image pipeline draws nothing.
-
-### The background image pipeline
-
-15. The pipeline is selected by `v2_PipelineId` set to 5321216 (SP-00008), and is listed in the
-    Pipeline property as "Background Image Only". Auto never selects it.
-16. The plugin logs `Creating the background image pipeline (<width>x<height>)` with the target's
-    size each time it creates the pipeline (SP-00002).
-17. It draws the image at the size of the target and nothing of the source. The blur settings and
-    `v2_ReplaceBg` have no effect on it.
+    the background (SP-00001).
 
 ## Known limits
 
@@ -113,6 +91,9 @@ SP-03001 still run the MediaPipe pipeline.
   could not be turned off without losing the path.
 - A pipeline ID of its own for the replacement: it would be a copy of the MediaPipe pipeline for
   each way of drawing the background.
+- A pipeline that draws the image alone, in place of the whole frame, for the cases that check the
+  filter without a model: it hides the person, and the cases check the image where users see it,
+  behind the person.
 - Loading the image in the pipeline and recreating the pipeline for a new image: it recreates the
   network for each image, and decodes the image again for each new size of the target.
 - Decoding the image on the graphics thread: a large image holds up every source for several
@@ -120,6 +101,6 @@ SP-03001 still run the MediaPipe pipeline.
 
 ## Verified by
 
-- SP-01022: Background image pipeline
+- SP-01022: Background image
 - SP-01027: Background replacement settings
 - SP-03008: Background replacement

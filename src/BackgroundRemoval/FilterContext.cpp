@@ -11,9 +11,9 @@
 
 #include <obs-module.h>
 
-#include <BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
+#include <BackgroundRemoval/NullPipeline.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
 #include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
@@ -77,10 +77,8 @@ void FilterContext::update(obs_data_t *settings) noexcept
     obs_data_clear(settings_.get());
     obs_data_apply(settings_.get(), settings);
 
-    // The image is loaded only while something draws it: the replacement of the background, or the background image
-    // pipeline (SP-00010).
-    const bool drawsImage =
-        obs_data_get_bool(settings_.get(), kReplaceBgKey) || selectedPipelineId() == PipelineIds::kBackgroundImage;
+    // The image is loaded only while the background is replaced (SP-00010).
+    const bool drawsImage = obs_data_get_bool(settings_.get(), kReplaceBgKey);
     const char *const imagePath = obs_data_get_string(settings_.get(), kBgImagePathKey);
     backgroundImage_.setPath(drawsImage && imagePath ? imagePath : "");
     if (drawsImage && (!imagePath || imagePath[0] == '\0'))
@@ -166,9 +164,9 @@ try
     case PipelineIds::kMPLS:
         obs_log(LOG_INFO, "Creating the MediaPipe (Landscape) shader pipeline (%ux%u)", targetWidth_, targetHeight_);
         return std::make_unique<MPLSPipeline>(settings_.get(), backgroundImage_, source_, targetWidth_, targetHeight_);
-    case PipelineIds::kBackgroundImage:
-        obs_log(LOG_INFO, "Creating the background image pipeline (%ux%u)", targetWidth_, targetHeight_);
-        return std::make_unique<BackgroundImagePipeline>(backgroundImage_, source_, targetWidth_, targetHeight_);
+    case PipelineIds::kNull:
+        obs_log(LOG_INFO, "Creating the null pipeline (%ux%u)", targetWidth_, targetHeight_);
+        return std::make_unique<NullPipeline>();
     default:
         obs_log(LOG_ERROR, "Unknown rendering pipeline ID: %lld", static_cast<long long>(pipelineId));
         return nullptr;
@@ -290,7 +288,7 @@ obs_properties_t *getProperties(void *) noexcept
         obs_properties_add_list(pGeneral, kPipelineIdKey, tr(tPipeline{}), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
     obs_property_list_add_int(pipeline, tr(tAuto{}), PipelineIds::kAuto);
     obs_property_list_add_int(pipeline, tr(tMediaPipeLandscapeDefaultGPU{}), PipelineIds::kMPLS);
-    obs_property_list_add_int(pipeline, tr(tBackgroundImageOnly{}), PipelineIds::kBackgroundImage);
+    obs_property_list_add_int(pipeline, tr(tNone{}), PipelineIds::kNull);
     obs_property_set_long_description(pipeline, tr(tPipelineDescription{}));
 
     obs_property_t *const loadBudget =

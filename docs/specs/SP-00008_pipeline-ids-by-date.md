@@ -21,11 +21,15 @@ The day is counted in UTC. The sequence number is 0 for the first ID assigned on
 than the last ID of that day for each further one, up to 255. 0 is Auto, which selects the
 recommended pipeline.
 
-| Pipeline              | Day (UTC)  | Sequence |      ID | Hexadecimal |
-| --------------------- | ---------- | -------: | ------: | ----------- |
-| Auto                  |            |          |       0 | `0x0`       |
-| MediaPipe (Landscape) | 2026-11-20 |        0 | 5318912 | `0x512900`  |
-| Background Image Only | 2026-11-29 |        0 | 5321216 | `0x513200`  |
+| Pipeline                       | Day (UTC)  | Sequence |      ID | Hexadecimal |
+| ------------------------------ | ---------- | -------: | ------: | ----------- |
+| Auto                           |            |          |       0 | `0x0`       |
+| MediaPipe (Landscape)          | 2026-11-20 |        0 | 5318912 | `0x512900`  |
+| Removed: Background Image Only | 2026-11-29 |        0 | 5321216 | `0x513200`  |
+| None                           | 2026-12-17 |        0 | 5325824 | `0x514400`  |
+
+A removed pipeline keeps its row, so that its ID is not assigned again. The filter treats it as
+unknown (SP-00001).
 
 ## Rationale
 
@@ -54,5 +58,6 @@ integer that OBS Studio uses for list properties.
 ## Verified by
 
 - SP-01012: Disabled filter
+- SP-01014: Unknown pipeline
 - SP-01015: Repeated pipeline selection changes
-- SP-01022: Background image pipeline
+- SP-01028: Null pipeline

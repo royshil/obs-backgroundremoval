@@ -25,8 +25,8 @@ constexpr std::int64_t kAuto = 0;
 /// MediaPipe Selfie Segmenter (landscape) on OBS pixel shaders; see MPLSPipeline. 2026-11-20, 0.
 constexpr std::int64_t kMPLS = 5318912;
 
-/// The background image only; see BackgroundImagePipeline. 2026-11-29, 0.
-constexpr std::int64_t kBackgroundImage = 5321216;
+/// Draws nothing; see NullPipeline (SP-00025). 2026-12-17, 0.
+constexpr std::int64_t kNull = 5325824;
 
 } // namespace PipelineIds
 

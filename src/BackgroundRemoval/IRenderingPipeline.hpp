@@ -41,7 +41,7 @@ inline constexpr const char *kMaskThresholdKey = "v2_MaskThreshold";
 /// default false. With kBlurBgKey, the blur applies to the image behind the person.
 inline constexpr const char *kReplaceBgKey = "v2_ReplaceBg";
 
-/// The image of the background, drawn when kReplaceBgKey is set, and by the background image pipeline.
+/// The image of the background, drawn when kReplaceBgKey is set.
 inline constexpr const char *kBgImagePathKey = "v2_BgImagePath";
 
 /// How much of the time the network may run, in [0, 1], default 0.5: 1 runs it on any change beyond the noise, 0 as

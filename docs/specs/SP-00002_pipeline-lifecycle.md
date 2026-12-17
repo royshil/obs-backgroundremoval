@@ -62,8 +62,8 @@ a scene does not draw a source whose size is 0.
    the mask or keeps the last one as the inference gate decides (SP-00023), and prepares the
    composite, and every later `video_render` of that frame draws the
    same composite. A `video_render` that draws nothing because the target's size differs
-   (Requirement 3) leaves the frame unprocessed. The background image pipeline has nothing to
-   process per frame.
+   (Requirement 3) leaves the frame unprocessed. The null pipeline has nothing to process per
+   frame.
 
 ## Verified by
 
@@ -76,9 +76,10 @@ a scene does not draw a source whose size is 0.
 - SP-01012: Disabled filter
 - SP-01013: Shown outside the program output
 - SP-01015: Repeated pipeline selection changes
-- SP-01022: Background image pipeline
+- SP-01022: Background image
 - SP-01024: Once per video frame
 - SP-01027: Background replacement settings
+- SP-01028: Null pipeline
 - SP-02001: Preview only
 - SP-03001: Rendering does not stall
 

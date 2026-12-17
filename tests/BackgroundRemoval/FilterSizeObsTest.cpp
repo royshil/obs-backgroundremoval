@@ -198,6 +198,16 @@ TEST_CASE("SP-01014.2 Selecting Auto recovers")
     CHECK(backgroundIsRemoved(scene.capture()));
 }
 
+TEST_CASE("SP-01014.3 A removed pipeline is unknown")
+{
+    Scene scene(kPortrait, {backgroundRemoval()});
+    clearLog();
+    scene.update(scene.backgroundRemoval(), pipelineId(5321216));
+    CHECK(maxDifference(capture(scene.source(), 1280, 720),
+                        Image{1280, 720, std::vector<std::uint8_t>(1280 * 720 * 4)}) == 0);
+    CHECK(countLogLines("[obs-backgroundremoval] Unknown rendering pipeline ID: 5321216") >= 1);
+}
+
 // MARK: SP-01015 Repeated pipeline selection changes
 
 TEST_CASE("SP-01015.1 Changing the pipeline selection recreates the pipeline")

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SP-01022: the background image pipeline, running in libobs.
+// SP-01022: the background image, drawn behind the person by Replace Background, running in libobs.
 
 #include <doctest.h>
 
@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "ObsHarness.hpp"
 
@@ -24,7 +25,6 @@ namespace
 
 const std::string kPortrait = testDataFile("portrait-umireon.jpg");
 const std::string kQuadrants = testDataFile("quadrants-1280x720.png");
-const std::string kSquareQuadrants = testDataFile("quadrants-640x640.png");
 
 /// A JSON string literal of the text.
 auto jsonString(const std::string &text) -> std::string
@@ -41,20 +41,14 @@ auto jsonString(const std::string &text) -> std::string
     return json + "\"";
 }
 
-auto imagePath(const std::string &path) -> std::string
+auto replacement(const std::string &path) -> std::string
 {
-    return R"({"v2_BgImagePath": )" + jsonString(path) + "}";
+    return R"({"v2_ReplaceBg": true, "v2_BgImagePath": )" + jsonString(path) + "}";
 }
 
-auto backgroundImage(const std::string &path = kQuadrants) -> FilterSpec
+auto replaced(const std::string &path = kQuadrants) -> FilterSpec
 {
-    return {kBackgroundRemovalId, R"({"v2_PipelineId": 5321216, "v2_BgImagePath": )" + jsonString(path) + "}"};
-}
-
-auto createdLine(std::uint32_t width, std::uint32_t height) -> std::string
-{
-    return "[obs-backgroundremoval] Creating the background image pipeline (" + std::to_string(width) + "x" +
-           std::to_string(height) + ")";
+    return {kBackgroundRemovalId, replacement(path)};
 }
 
 auto loggedLoadFailure() -> bool
@@ -64,42 +58,68 @@ auto loggedLoadFailure() -> bool
         lines, [](const std::string &line) { return line.find("background image could not be loaded") != line.npos; });
 }
 
-/// Whether the pixel is opaque and within 2 of the color in each channel.
-auto pixelIs(const Image &image, std::uint32_t x, std::uint32_t y, const std::array<int, 3> &color) -> bool
+/// The filter with default settings over the same chain: it removes the background, and its transparent pixels are
+/// the background behind which the image is drawn.
+struct Reference
 {
-    const std::size_t offset = (static_cast<std::size_t>(y) * image.width + x) * 4;
-    for (std::size_t channel = 0; channel < 3; ++channel)
+    Image removed;
+    std::vector<bool> background;
+};
+
+auto makeReference(const std::vector<FilterSpec> &preceding = {}) -> Reference
+{
+    std::vector<FilterSpec> filters = preceding;
+    filters.push_back({kBackgroundRemovalId, "{}"});
+    const Scene scene(kPortrait, filters);
+    Reference reference;
+    reference.removed = scene.capture();
+    reference.background.resize(reference.removed.pixelCount());
+    for (std::size_t i = 0; i < reference.removed.pixelCount(); ++i)
     {
-        if (std::abs(image.rgba[offset + channel] - color[channel]) > 2)
-        {
-            return false;
-        }
+        reference.background[i] = reference.removed.rgba[i * 4 + 3] == 0;
     }
-    return image.rgba[offset + 3] == 255;
+    return reference;
 }
 
-/// The pixel at the center of each quadrant has the color of that quadrant of the test images.
-auto showsQuadrants(const Image &image) -> bool
+/// Whether the background shows the quadrant test image covering the output: each pixel of the background, away from
+/// the edges between the quadrants, is opaque and within 2 of the color of its quadrant in each channel, and the
+/// background is more than a tenth of the output.
+auto showsQuadrants(const Image &image, const Reference &reference) -> bool
 {
-    const std::uint32_t left = image.width / 4;
-    const std::uint32_t right = image.width * 3 / 4;
-    const std::uint32_t top = image.height / 4;
-    const std::uint32_t bottom = image.height * 3 / 4;
-    return image.width > 0 && image.height > 0 && pixelIs(image, left, top, {255, 0, 0}) &&
-           pixelIs(image, right, top, {0, 255, 0}) && pixelIs(image, left, bottom, {0, 0, 255}) &&
-           pixelIs(image, right, bottom, {255, 255, 255});
-}
-
-auto nothingDrawn(const Image &image) -> bool
-{
-    for (std::size_t index = 0; index < image.pixelCount(); ++index)
+    if (image.pixelCount() == 0 || image.pixelCount() != reference.background.size())
     {
-        if (image.rgba[index * 4 + 3] != 0)
+        return false;
+    }
+    constexpr std::array<std::array<int, 3>, 4> kColors{{{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}}};
+    const std::uint32_t middleX = image.width / 2;
+    const std::uint32_t middleY = image.height / 2;
+    std::size_t backgrounds = 0;
+    for (std::uint32_t y = 0; y < image.height; ++y)
+    {
+        for (std::uint32_t x = 0; x < image.width; ++x)
         {
-            return false;
+            const std::size_t i = static_cast<std::size_t>(y) * image.width + x;
+            if (!reference.background[i] || std::abs(static_cast<int>(x) - static_cast<int>(middleX)) <= 2 ||
+                std::abs(static_cast<int>(y) - static_cast<int>(middleY)) <= 2)
+            {
+                continue;
+            }
+            ++backgrounds;
+            const std::array<int, 3> &color = kColors[(y < middleY ? 0 : 2) + (x < middleX ? 0 : 1)];
+            for (std::size_t c = 0; c < 3; ++c)
+            {
+                if (std::abs(image.rgba[i * 4 + c] - color[c]) > 2)
+                {
+                    return false;
+                }
+            }
+            if (image.rgba[i * 4 + 3] != 255)
+            {
+                return false;
+            }
         }
     }
-    return true;
+    return backgrounds > image.pixelCount() / 10;
 }
 
 auto opaque(const Image &image) -> bool
@@ -147,115 +167,69 @@ class TemporaryFile final
 
 } // namespace
 
-// MARK: SP-01022 Background image pipeline
+// MARK: SP-01022 Background image
 
-TEST_CASE("SP-01022.1 The image is drawn at the size of the target")
+TEST_CASE("SP-01022.1 The image is drawn behind the person at the size of the target")
 {
-    const Scene scene(kPortrait, {backgroundImage()});
+    const Reference reference = makeReference();
+    const Scene scene(kPortrait, {replaced()});
     CHECK(scene.width() == 1280);
     CHECK(scene.height() == 720);
-    CHECK(countLogLines(createdLine(1280, 720)) >= 1);
-    CHECK(eventually([&] { return showsQuadrants(scene.capture()); }));
+    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) >= 1);
+    CHECK(eventually([&] { return showsQuadrants(scene.capture(), reference); }));
 }
 
-TEST_CASE("SP-01022.2 An image of another shape covers the output")
+TEST_CASE("SP-01022.2 The image follows a preceding scale filter")
 {
-    Scene scene(kPortrait, {backgroundImage()});
-    scene.update(scene.backgroundRemoval(), imagePath(kSquareQuadrants));
-    CHECK(scene.width() == 1280);
-    CHECK(scene.height() == 720);
-    Image image;
-    CHECK(eventually([&] {
-        image = scene.capture();
-        return showsQuadrants(image);
-    }));
-    CHECK(image.alpha(0, 0) == 255);
-    CHECK(image.alpha(image.width - 1, 0) == 255);
-    CHECK(image.alpha(0, image.height - 1) == 255);
-    CHECK(image.alpha(image.width - 1, image.height - 1) == 255);
-}
-
-TEST_CASE("SP-01022.3 The image follows a preceding scale filter")
-{
-    const Scene scene(kPortrait, {{"scale_filter", R"({"resolution": "640x360"})"}, backgroundImage()});
+    const FilterSpec scale{"scale_filter", R"({"resolution": "640x360"})"};
+    const Reference reference = makeReference({scale});
+    const Scene scene(kPortrait, {scale, replaced()});
     CHECK(scene.width() == 640);
     CHECK(scene.height() == 360);
-    CHECK(countLogLines(createdLine(640, 360)) >= 1);
-    CHECK(eventually([&] { return showsQuadrants(scene.capture()); }));
+    CHECK(countLogLines(pipelineCreatedLine(640, 360)) >= 1);
+    CHECK(eventually([&] { return showsQuadrants(scene.capture(), reference); }));
 }
 
-TEST_CASE("SP-01022.4 An image that cannot be loaded draws nothing")
+TEST_CASE("SP-01022.3 An image that cannot be loaded leaves the background removed")
 {
+    const Reference reference = makeReference();
     const TemporaryFile textFile(".png");
     std::ofstream(textFile.path()) << "This is not an image.\n";
 
     for (const std::string &path : {std::string(), testDataFile("does-not-exist.png"), textFile.path().string()})
     {
         CAPTURE(path);
-        Scene scene(kPortrait, {backgroundImage()});
+        Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
         clearLog();
-        scene.update(scene.backgroundRemoval(), imagePath(path));
+        scene.update(scene.backgroundRemoval(), replacement(path));
         CHECK(scene.width() == 1280);
         CHECK(scene.height() == 720);
-        CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
         CHECK(eventually(loggedLoadFailure));
-        CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
+        CHECK(maxDifference(scene.capture(), reference.removed) <= 1);
     }
 }
 
-TEST_CASE("SP-01022.5 Changing the image does not recreate the pipeline")
+TEST_CASE("SP-01022.4 Changing the image does not recreate the pipeline")
 {
-    Scene scene(kPortrait, {backgroundImage()});
-    REQUIRE(eventually([&] { return showsQuadrants(scene.capture()); }));
+    const Reference reference = makeReference();
+    Scene scene(kPortrait, {replaced()});
+    REQUIRE(eventually([&] { return showsQuadrants(scene.capture(), reference); }));
     clearLog();
-    scene.update(scene.backgroundRemoval(), imagePath(kPortrait));
+    scene.update(scene.backgroundRemoval(), replacement(kPortrait));
     CHECK(eventually([&] {
         const Image image = scene.capture();
-        return !showsQuadrants(image) && opaque(image);
+        return !showsQuadrants(image, reference) && opaque(image);
     }));
-    CHECK(countLogLines(createdLine(1280, 720)) == 0);
+    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 0);
 }
 
-TEST_CASE("SP-01022.6 The blur settings have no effect")
+TEST_CASE("SP-01022.5 A changed file is loaded again")
 {
-    Scene scene(kPortrait, {backgroundImage()});
-    scene.update(scene.backgroundRemoval(), R"({"v2_BlurBg": true, "v2_BlurBg_Factor": 20})");
-    CHECK(eventually([&] { return showsQuadrants(scene.capture()); }));
-}
-
-TEST_CASE("SP-01022.7 The frame in which the target is resized draws nothing")
-{
-    // Showing but not active, so that nothing renders the source but the test: the filter learns
-    // the size of its target by rendering, and the next tick recreates the pipeline (SP-00002).
-    Scene scene(kPortrait, {{"scale_filter", R"({"resolution": "640x360"})"}, backgroundImage()},
-                Visibility::ShowingOnly);
-    static_cast<void>(capture(scene.source(), 640, 360));
-    REQUIRE(waitFrames(2));
-    REQUIRE(eventually([&] { return showsQuadrants(capture(scene.source(), 640, 360)); }));
-
-    clearLog();
-    scene.update(scene.filter(0), R"({"resolution": "1280x720"})");
-    CHECK(scene.width() == 1280);
-    CHECK(scene.height() == 720);
-    // Nothing has rendered the source at 1280 x 720 yet, so the pipeline is still that of 640 x 360.
-    // It is checked before the rendering below: that rendering lets the next tick recreate the
-    // pipeline, and a tick may come before any check after it.
-    CHECK(countLogLines(createdLine(1280, 720)) == 0);
-    // The pipeline of 640 x 360 draws nothing rather than the image at that size (SP-00001).
-    CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
-
-    REQUIRE(waitFrames(2));
-    CHECK(countLogLines(createdLine(1280, 720)) == 1);
-    // The filter holds the image, so the new pipeline draws it at once.
-    CHECK(showsQuadrants(capture(scene.source(), 1280, 720)));
-}
-
-TEST_CASE("SP-01022.8 A changed file is loaded again")
-{
+    const Reference reference = makeReference();
     const TemporaryFile copy(".png");
     std::filesystem::copy_file(kQuadrants, copy.path());
-    Scene scene(kPortrait, {backgroundImage(copy.path().string())});
-    REQUIRE(eventually([&] { return showsQuadrants(scene.capture()); }));
+    Scene scene(kPortrait, {replaced(copy.path().string())});
+    REQUIRE(eventually([&] { return showsQuadrants(scene.capture(), reference); }));
 
     // The modification time is compared in whole seconds (SP-00010), so it is moved past the one the
     // filter saw rather than waited for.
@@ -264,6 +238,6 @@ TEST_CASE("SP-01022.8 A changed file is loaded again")
     std::filesystem::last_write_time(copy.path(), modified + std::chrono::seconds(2));
     CHECK(eventually([&] {
         const Image image = scene.capture();
-        return !showsQuadrants(image) && opaque(image);
+        return !showsQuadrants(image, reference) && opaque(image);
     }));
 }
