@@ -226,6 +226,15 @@ class AppletGraphicsOpenGL final : public AppletGraphics
         glBindTexture(GL_TEXTURE_2D, 0);
     }
 
+    void setBackground(const std::uint8_t *bgra, std::size_t width, std::size_t height) override
+    {
+        glBindTexture(GL_TEXTURE_2D, textureOf(pipeline_.background(width, height)));
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_BGRA,
+                        GL_UNSIGNED_INT_8_8_8_8_REV, bgra);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+
     void composite() override
     {
         pipeline_.composite(probability_);

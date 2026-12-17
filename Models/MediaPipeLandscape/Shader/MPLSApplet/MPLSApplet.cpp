@@ -3,9 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // An SDL3 app that evaluates MediaPipe Selfie Segmenter (landscape) on the frames of a camera and draws them with
-// MPLSCompositor, the background removed or blurred as the plugin draws it, on the renderer OBS Studio runs on by
-// default, as AppletGraphics runs them: MPLSOpsOpenGL on macOS and Linux, and MPLSOpsD3D11 on
-// Windows.
+// MPLSCompositor, the background removed, replaced or blurred as the plugin draws it, on the renderer OBS Studio runs
+// on by default, as AppletGraphics runs them: MPLSOpsOpenGL on macOS and Linux, and MPLSOpsD3D11 on Windows.
 // Each frame is shrunk to the model input as the plugin draws its target into it: one bilinear sample per model pixel,
 // at its centre, over the whole frame, rounded to 8 bits as the plugin's input render target stores it. The
 // experimental InferenceGate of SP-00022 decides from each frame whether the next one runs the network, in the closed
@@ -28,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <fstream>
 #include <memory>
@@ -361,6 +361,8 @@ struct Options
     bool blur = false;
     float strength = 4.0F;
     float focus = 0.0F;
+    /// A BMP file drawn behind the person in place of the background; empty for none.
+    std::string background;
     bool mirror = true;
     bool gate = true;
     /// A file whose lines, appended while the app runs, press the keys they name; empty for none.
@@ -381,7 +383,8 @@ constexpr char kUsage[] = R"(Usage: MPLSApplet [options]
   --radius N           The radius of the box filter of the guided filter, in texels of its means, 1 to 8 (default 4).
   --no-refinement      Draw the probability as it is, with no refinement or mask threshold.
   --threshold T        The mask threshold, from which a pixel is in the foreground, 0 to 1 (default 0.5).
-  --blur               Blur the background instead of removing it.
+  --background FILE    Draw the image of the BMP file behind the person instead of removing the background.
+  --blur               Blur the background, or the image behind the person, instead of removing it.
   --strength S         The strength of the blur (default 4).
   --focus P            The focus point of the blur (default 0).
   --no-mirror          Show the frames as the camera gives them, not mirrored.
@@ -481,6 +484,10 @@ auto parseOptions(int argc, char **argv) -> Options
             {
                 throw std::invalid_argument("--threshold must be from 0 to 1");
             }
+        }
+        else if (option == "--background")
+        {
+            options.background = value();
         }
         else if (option == "--blur")
         {
@@ -756,6 +763,10 @@ class Applet final
                              .backgroundColor = kBackgroundColor};
         graphics_ = AppletGraphics::create("MPLSApplet", graphicsSettings_);
         std::printf("Graphics: %s\n", graphics_->description().c_str());
+        if (!options.background.empty())
+        {
+            loadBackground(options.background);
+        }
 
         gateLog_ = std::make_unique<GateLog>(logDirectory());
         const std::string title = gateLog_->path.empty() ? "MPLSApplet - Cannot write the log of the gate"
@@ -838,6 +849,38 @@ class Applet final
 
   private:
     /// Sets settings_ from the options and graphicsSettings_.
+    /// Draws the image of the BMP file behind the person, covering the frame as Replace Background of the filter does.
+    void loadBackground(const std::string &path)
+    {
+        SDL_Surface *const loaded = SDL_LoadBMP(path.c_str());
+        if (loaded == nullptr)
+        {
+            throwSDLError("Cannot load the background " + path);
+        }
+        // SDL_PIXELFORMAT_BGRA32: the bytes B, G, R and A in this order, as the camera frames are uploaded. An image
+        // with alpha is premultiplied, as the filter decodes an image.
+        SDL_Surface *const converted = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_BGRA32);
+        SDL_DestroySurface(loaded);
+        if (converted == nullptr || !SDL_PremultiplySurfaceAlpha(converted, false))
+        {
+            SDL_DestroySurface(converted);
+            throwSDLError("Cannot convert the background " + path);
+        }
+        const auto width = static_cast<std::size_t>(converted->w);
+        const auto height = static_cast<std::size_t>(converted->h);
+        std::vector<std::uint8_t> bgra(width * height * 4);
+        for (std::size_t row = 0; row < height; ++row)
+        {
+            std::memcpy(bgra.data() + row * width * 4,
+                        static_cast<const std::uint8_t *>(converted->pixels) +
+                            row * static_cast<std::size_t>(converted->pitch),
+                        width * 4);
+        }
+        SDL_DestroySurface(converted);
+        graphics_->setBackground(bgra.data(), width, height);
+        std::printf("Background: %s, %zu x %zu\n", path.c_str(), width, height);
+    }
+
     void describeSettings()
     {
         const AppletGraphics::Settings &s = graphicsSettings_;
@@ -847,7 +890,11 @@ class Applet final
                                             : "5 x 5 average",
                            s.refine && s.guidedFilter ? format(" eps %g radius %d", s.eps, s.radius).c_str() : "",
                            static_cast<double>(s.refine ? s.threshold : MPLSCompositor::kForegroundThreshold),
-                           s.blur ? format("blur %.2f at %.2f", s.strength, s.focus).c_str() : "remove background",
+                           s.blur ? format("%sblur %.2f at %.2f", options_.background.empty() ? "" : "background, ",
+                                           s.strength, s.focus)
+                                        .c_str()
+                           : options_.background.empty() ? "remove background"
+                                                         : "background",
                            options_.mirror ? "on" : "off", options_.gate ? "on" : "off", options_.tolerance,
                            static_cast<double>(options_.windowMilliseconds) / 1000.0);
     }

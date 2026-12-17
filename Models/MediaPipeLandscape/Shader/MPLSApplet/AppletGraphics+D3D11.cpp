@@ -132,6 +132,12 @@ class AppletGraphicsD3D11 final : public AppletGraphics
                                      static_cast<UINT>(width * 4), 0);
     }
 
+    void setBackground(const std::uint8_t *bgra, std::size_t width, std::size_t height) override
+    {
+        context()->UpdateSubresource(imageOf(pipeline_.background(width, height)).texture.Get(), 0, nullptr, bgra,
+                                     static_cast<UINT>(width * 4), 0);
+    }
+
     void composite() override
     {
         pipeline_.composite(*probability_);
