@@ -262,6 +262,20 @@ auto waitFrames(int frames) -> bool
     return seen >= frames;
 }
 
+auto eventually(const std::function<bool()> &condition) -> bool
+{
+    using namespace std::chrono_literals;
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    while (!condition())
+    {
+        if (std::chrono::steady_clock::now() >= deadline || !waitFrames(1))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 auto testDataFile(const char *name) -> std::string
 {
     return std::string(TEST_DATA_DIR) + "/" + name;

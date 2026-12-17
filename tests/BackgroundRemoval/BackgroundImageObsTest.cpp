@@ -102,6 +102,49 @@ auto nothingDrawn(const Image &image) -> bool
     return true;
 }
 
+auto opaque(const Image &image) -> bool
+{
+    for (std::size_t index = 0; index < image.pixelCount(); ++index)
+    {
+        if (image.rgba[index * 4 + 3] != 255)
+        {
+            return false;
+        }
+    }
+    return image.pixelCount() > 0;
+}
+
+/// A file in the temporary folder that is removed with it.
+class TemporaryFile final
+{
+  public:
+    explicit TemporaryFile(const std::string &extension)
+        : path_(std::filesystem::temp_directory_path() /
+                ("obs-backgroundremoval-test-" +
+                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + extension))
+    {
+    }
+
+    ~TemporaryFile()
+    {
+        std::error_code error;
+        std::filesystem::remove(path_, error);
+    }
+
+    TemporaryFile(const TemporaryFile &) = delete;
+    auto operator=(const TemporaryFile &) -> TemporaryFile & = delete;
+    TemporaryFile(TemporaryFile &&) = delete;
+    auto operator=(TemporaryFile &&) -> TemporaryFile & = delete;
+
+    [[nodiscard]] auto path() const -> const std::filesystem::path &
+    {
+        return path_;
+    }
+
+  private:
+    std::filesystem::path path_;
+};
+
 } // namespace
 
 // MARK: SP-01022 Background image pipeline
@@ -112,7 +155,7 @@ TEST_CASE("SP-01022.1 The image is drawn at the size of the target")
     CHECK(scene.width() == 1280);
     CHECK(scene.height() == 720);
     CHECK(countLogLines(createdLine(1280, 720)) >= 1);
-    CHECK(showsQuadrants(scene.capture()));
+    CHECK(eventually([&] { return showsQuadrants(scene.capture()); }));
 }
 
 TEST_CASE("SP-01022.2 An image of another shape covers the output")
@@ -121,8 +164,11 @@ TEST_CASE("SP-01022.2 An image of another shape covers the output")
     scene.update(scene.backgroundRemoval(), imagePath(kSquareQuadrants));
     CHECK(scene.width() == 1280);
     CHECK(scene.height() == 720);
-    const Image image = scene.capture();
-    CHECK(showsQuadrants(image));
+    Image image;
+    CHECK(eventually([&] {
+        image = scene.capture();
+        return showsQuadrants(image);
+    }));
     CHECK(image.alpha(0, 0) == 255);
     CHECK(image.alpha(image.width - 1, 0) == 255);
     CHECK(image.alpha(0, image.height - 1) == 255);
@@ -135,18 +181,15 @@ TEST_CASE("SP-01022.3 The image follows a preceding scale filter")
     CHECK(scene.width() == 640);
     CHECK(scene.height() == 360);
     CHECK(countLogLines(createdLine(640, 360)) >= 1);
-    CHECK(showsQuadrants(scene.capture()));
+    CHECK(eventually([&] { return showsQuadrants(scene.capture()); }));
 }
 
 TEST_CASE("SP-01022.4 An image that cannot be loaded draws nothing")
 {
-    const std::filesystem::path textFile =
-        std::filesystem::temp_directory_path() /
-        ("obs-backgroundremoval-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
-         ".png");
-    std::ofstream(textFile) << "This is not an image.\n";
+    const TemporaryFile textFile(".png");
+    std::ofstream(textFile.path()) << "This is not an image.\n";
 
-    for (const std::string &path : {std::string(), testDataFile("does-not-exist.png"), textFile.string()})
+    for (const std::string &path : {std::string(), testDataFile("does-not-exist.png"), textFile.path().string()})
     {
         CAPTURE(path);
         Scene scene(kPortrait, {backgroundImage()});
@@ -155,26 +198,29 @@ TEST_CASE("SP-01022.4 An image that cannot be loaded draws nothing")
         CHECK(scene.width() == 1280);
         CHECK(scene.height() == 720);
         CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
-        CHECK(loggedLoadFailure());
+        CHECK(eventually(loggedLoadFailure));
+        CHECK(nothingDrawn(capture(scene.source(), 1280, 720)));
     }
-
-    std::filesystem::remove(textFile);
 }
 
-TEST_CASE("SP-01022.5 Changing the image recreates the pipeline")
+TEST_CASE("SP-01022.5 Changing the image does not recreate the pipeline")
 {
     Scene scene(kPortrait, {backgroundImage()});
+    REQUIRE(eventually([&] { return showsQuadrants(scene.capture()); }));
     clearLog();
-    scene.update(scene.backgroundRemoval(), imagePath(kSquareQuadrants));
-    CHECK(countLogLines(createdLine(1280, 720)) == 1);
-    CHECK(showsQuadrants(scene.capture()));
+    scene.update(scene.backgroundRemoval(), imagePath(kPortrait));
+    CHECK(eventually([&] {
+        const Image image = scene.capture();
+        return !showsQuadrants(image) && opaque(image);
+    }));
+    CHECK(countLogLines(createdLine(1280, 720)) == 0);
 }
 
 TEST_CASE("SP-01022.6 The blur settings have no effect")
 {
     Scene scene(kPortrait, {backgroundImage()});
     scene.update(scene.backgroundRemoval(), R"({"v2_BlurBg": true, "v2_BlurBg_Factor": 20})");
-    CHECK(showsQuadrants(scene.capture()));
+    CHECK(eventually([&] { return showsQuadrants(scene.capture()); }));
 }
 
 TEST_CASE("SP-01022.7 The frame in which the target is resized draws nothing")
@@ -185,7 +231,7 @@ TEST_CASE("SP-01022.7 The frame in which the target is resized draws nothing")
                 Visibility::ShowingOnly);
     static_cast<void>(capture(scene.source(), 640, 360));
     REQUIRE(waitFrames(2));
-    REQUIRE(showsQuadrants(capture(scene.source(), 640, 360)));
+    REQUIRE(eventually([&] { return showsQuadrants(capture(scene.source(), 640, 360)); }));
 
     clearLog();
     scene.update(scene.filter(0), R"({"resolution": "1280x720"})");
@@ -200,5 +246,24 @@ TEST_CASE("SP-01022.7 The frame in which the target is resized draws nothing")
 
     REQUIRE(waitFrames(2));
     CHECK(countLogLines(createdLine(1280, 720)) == 1);
+    // The filter holds the image, so the new pipeline draws it at once.
     CHECK(showsQuadrants(capture(scene.source(), 1280, 720)));
+}
+
+TEST_CASE("SP-01022.8 A changed file is loaded again")
+{
+    const TemporaryFile copy(".png");
+    std::filesystem::copy_file(kQuadrants, copy.path());
+    Scene scene(kPortrait, {backgroundImage(copy.path().string())});
+    REQUIRE(eventually([&] { return showsQuadrants(scene.capture()); }));
+
+    // The modification time is compared in whole seconds (SP-00010), so it is moved past the one the
+    // filter saw rather than waited for.
+    const auto modified = std::filesystem::last_write_time(copy.path());
+    std::filesystem::copy_file(kPortrait, copy.path(), std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::last_write_time(copy.path(), modified + std::chrono::seconds(2));
+    CHECK(eventually([&] {
+        const Image image = scene.capture();
+        return !showsQuadrants(image) && opaque(image);
+    }));
 }

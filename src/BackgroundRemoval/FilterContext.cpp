@@ -76,6 +76,11 @@ void FilterContext::update(obs_data_t *settings) noexcept
     obs_data_clear(settings_.get());
     obs_data_apply(settings_.get(), settings);
 
+    // The image is loaded only while the background image pipeline is selected (SP-00010).
+    const bool drawsImage = selectedPipelineId() == PipelineIds::kBackgroundImage;
+    const char *const imagePath = obs_data_get_string(settings_.get(), kBackgroundImagePathKey);
+    backgroundImage_.setPath(drawsImage && imagePath ? imagePath : "");
+
     // Switching between Auto and the pipeline it selects recreates the pipeline too.
     if (selectedPipelineId() != previousPipelineId || (pipeline_ && !pipeline_->update()))
     {
@@ -87,6 +92,8 @@ void FilterContext::videoTick(float seconds) noexcept
 {
     if (source_ == nullptr)
         return;
+
+    backgroundImage_.tick(seconds);
 
     // Starts the frame before any return below, and even while the parent is not showing: the parent
     // may become shown in its own video_tick after this one and be rendered in this frame, which must
@@ -154,7 +161,7 @@ try
         return std::make_unique<MPLSPipeline>(settings_.get(), source_, targetWidth_, targetHeight_);
     case PipelineIds::kBackgroundImage:
         obs_log(LOG_INFO, "Creating the background image pipeline (%ux%u)", targetWidth_, targetHeight_);
-        return std::make_unique<BackgroundImagePipeline>(settings_.get(), source_, targetWidth_, targetHeight_);
+        return std::make_unique<BackgroundImagePipeline>(backgroundImage_, source_, targetWidth_, targetHeight_);
     default:
         obs_log(LOG_ERROR, "Unknown rendering pipeline ID: %lld", static_cast<long long>(pipelineId));
         return nullptr;

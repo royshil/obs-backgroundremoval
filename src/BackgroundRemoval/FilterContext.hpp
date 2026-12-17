@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 
+#include <BackgroundRemoval/BackgroundImage/BackgroundImage.hpp>
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
 
 namespace BackgroundRemoval
@@ -102,7 +103,10 @@ class FilterContext final
     /// fails clears it too, so that it is not tried again until one of them changes (SP-00002).
     bool willRecreatePipelineOnNextTick_ = true;
 
-    /// Declared after settings_, so that it is destroyed first.
+    /// The image of v2_BackgroundImagePath while something draws it, which the pipelines borrow.
+    BackgroundImage backgroundImage_;
+
+    /// Declared after settings_ and backgroundImage_, so that it is destroyed first.
     std::unique_ptr<IRenderingPipeline> pipeline_;
 
     /// Set when creating a pipeline threw, a failure that cannot be recovered from: the filter

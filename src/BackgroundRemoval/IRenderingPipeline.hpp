@@ -58,7 +58,7 @@ inline constexpr const char *kLoadBudgetKey = "v2_LoadBudget";
 ///
 /// A constructor throws only on a failure that cannot be recovered from, such as an effect that
 /// does not compile; the filter then stops creating pipelines. A failure that the user can fix, such
-/// as a background image that cannot be loaded, is logged, and the pipeline draws nothing.
+/// as a background image that cannot be loaded, is logged, and the pipeline draws without it.
 class IRenderingPipeline
 {
   public:
@@ -67,8 +67,7 @@ class IRenderingPipeline
     // MARK: - OBS lifecycle handlers
 
     /// Reads the settings again after the filter's settings changed.
-    /// @return false when the pipeline cannot follow the new settings, such as a new background
-    /// image, and has to be recreated.
+    /// @return false when the pipeline cannot follow the new settings and has to be recreated.
     [[nodiscard]] virtual auto update() noexcept -> bool = 0;
 
     /// Starts a video frame. Called once per frame from video_tick, before every videoRender() of

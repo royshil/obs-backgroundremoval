@@ -26,9 +26,9 @@ a scene does not draw a source whose size is 0.
 
 1. The filter decides in `video_tick` whether to recreate the pipeline, and creates or destroys it
    inside the graphics context.
-2. The pipeline is recreated when the pipeline selection or the target's size changes, and, for the
-   background image pipeline, when its image changes (SP-00010). A combination that failed to create
-   is not retried until one of them changes again.
+2. The pipeline is recreated when the pipeline selection or the target's size changes, and never
+   for the background image, which the filter loads apart from the pipeline (SP-00010). A
+   combination that failed to create is not retried until one of them changes again.
 3. The target's size is its base size, `obs_source_get_base_width/height(target)`. It reflects
    any size-changing filter before this one. `obs_source_get_width/height` of the parent source
    would return the size of its first filter, possibly this filter, under the parent's filter
@@ -76,6 +76,7 @@ a scene does not draw a source whose size is 0.
 - SP-01012: Disabled filter
 - SP-01013: Shown outside the program output
 - SP-01015: Repeated pipeline selection changes
+- SP-01022: Background image pipeline
 - SP-01024: Once per video frame
 - SP-02001: Preview only
 - SP-03001: Rendering does not stall
