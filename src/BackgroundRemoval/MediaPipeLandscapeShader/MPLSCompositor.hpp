@@ -9,12 +9,12 @@
 #include <memory>
 #include <vector>
 
-#include "MaskCompositorOps.hpp"
+#include "MPLSCompositorOps.hpp"
 
 namespace BackgroundRemoval
 {
 
-/// Draws a source frame with a foreground probability mask, with the passes of a backend (MaskCompositorOps).
+/// Draws a source frame with a foreground probability mask, with the passes of a backend (MPLSCompositorOps).
 ///
 /// The probability is first refined, in one of two ways (MaskRefinement), or used as it is (kNone):
 /// - kAverage, at the size of the probability: each texel becomes the share of the foreground
@@ -33,11 +33,11 @@ namespace BackgroundRemoval
 /// distance of the pixel from the focus point in mask space, up to the strength.
 ///
 /// It decides which passes to run and with what parameters, and depends on no graphics API. Use it
-/// as its backend requires, such as inside the OBS graphics context for MaskCompositorOpsEffect.
-class MaskCompositor final
+/// as its backend requires, such as inside the OBS graphics context for MPLSOpsEffect.
+class MPLSCompositor final
 {
   public:
-    using Image = MaskCompositorOps::Image;
+    using Image = MPLSCompositorOps::Image;
 
     /// The largest blur strength.
     static constexpr float kMaxBlurStrength = 20.0F;
@@ -70,13 +70,13 @@ class MaskCompositor final
     };
 
     /// Draws with the passes of ops, which it borrows.
-    explicit MaskCompositor(MaskCompositorOps &ops) noexcept;
-    ~MaskCompositor() noexcept;
+    explicit MPLSCompositor(MPLSCompositorOps &ops) noexcept;
+    ~MPLSCompositor() noexcept;
 
-    MaskCompositor(const MaskCompositor &) = delete;
-    auto operator=(const MaskCompositor &) -> MaskCompositor & = delete;
-    MaskCompositor(MaskCompositor &&) = delete;
-    auto operator=(MaskCompositor &&) -> MaskCompositor & = delete;
+    MPLSCompositor(const MPLSCompositor &) = delete;
+    auto operator=(const MPLSCompositor &) -> MPLSCompositor & = delete;
+    MPLSCompositor(MPLSCompositor &&) = delete;
+    auto operator=(MPLSCompositor &&) -> MPLSCompositor & = delete;
 
     /// Sets how the probability is refined; default kAverage.
     void setMaskRefinement(MaskRefinement value) noexcept;
@@ -91,8 +91,8 @@ class MaskCompositor final
     /// frame less.
     void setGuidedFilterEps(float value) noexcept;
 
-    /// Sets the radius of the box filter of the guided filter in [1, MaskCompositorOps::kMaxGuidedFilterRadius] texels
-    /// of its images, default MaskCompositorOps::kGuidedFilterRadius.
+    /// Sets the radius of the box filter of the guided filter in [1, MPLSCompositorOps::kMaxGuidedFilterRadius] texels
+    /// of its images, default MPLSCompositorOps::kGuidedFilterRadius.
     void setGuidedFilterRadius(int value) noexcept;
 
     /// Blurs instead of removing the background; default false.
@@ -108,7 +108,7 @@ class MaskCompositor final
 
     /// Refines the probability mask (an image of any size, the probability in red), and blurs
     /// frame when blur is enabled, into images of the compositor. Call it every frame before
-    /// draw(). With MaskCompositorOpsEffect, call it while the caller's render state is saved: it
+    /// draw(). With MPLSOpsEffect, call it while the caller's render state is saved: it
     /// changes the render target, projection, viewport and blend state.
     /// @throws std::runtime_error when an image cannot be created.
     void prepare(const Image &frame, const Image &probability);
@@ -145,7 +145,7 @@ class MaskCompositor final
     void runGuidedFilter(const Image &frame, const Image &probability);
     void ensurePyramid(std::uint32_t width, std::uint32_t height, std::size_t levels);
 
-    MaskCompositorOps &ops_;
+    MPLSCompositorOps &ops_;
 
     MaskRefinement maskRefinement_ = MaskRefinement::kAverage;
     bool blurEnabled_ = false;
@@ -153,7 +153,7 @@ class MaskCompositor final
     float blurFocusPoint_ = 0.0F;
     float maskThreshold_ = kForegroundThreshold;
     float guidedFilterEps_ = kGuidedFilterEps;
-    int guidedFilterRadius_ = MaskCompositorOps::kGuidedFilterRadius;
+    int guidedFilterRadius_ = MPLSCompositorOps::kGuidedFilterRadius;
 
     /// The refined mask; see refinedMask().
     std::unique_ptr<Image> refinedMask_;

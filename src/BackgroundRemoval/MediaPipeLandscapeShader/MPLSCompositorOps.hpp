@@ -11,14 +11,14 @@
 namespace BackgroundRemoval
 {
 
-/// The passes MaskCompositor draws with, on a backend: the effect of OBS in the plugin (MaskCompositorOpsEffect), or
-/// another one outside OBS. MaskCompositor decides which passes to run and with what parameters; a backend only runs
+/// The passes MPLSCompositor draws with, on a backend: the effect of OBS in the plugin (MPLSOpsEffect), or
+/// another one outside OBS. MPLSCompositor decides which passes to run and with what parameters; a backend only runs
 /// them.
 ///
 /// Images are sampled at the centre of each texel, bilinearly with clamped addressing, as OBS samples a texture with a
 /// linear sampler. A colour image holds the frame premultiplied, with 8 bits per channel as it is encoded; the draws
-/// decode it from sRGB, as OBS draws an sRGB-aware filter (MaskCompositor::draw()).
-class MaskCompositorOps
+/// decode it from sRGB, as OBS draws an sRGB-aware filter (MPLSCompositor::draw()).
+class MPLSCompositorOps
 {
   public:
     /// The default radius of the box filter of the guided filter, in texels of its images; the window is 2 r + 1 texels
@@ -166,7 +166,7 @@ class MaskCompositorOps
         float threshold;
     };
 
-    virtual ~MaskCompositorOps() = default;
+    virtual ~MPLSCompositorOps() = default;
 
     /// @throws std::runtime_error when the image cannot be created.
     virtual auto createImage(std::uint32_t width, std::uint32_t height, Format format) -> std::unique_ptr<Image> = 0;
@@ -186,11 +186,11 @@ class MaskCompositorOps
     virtual void run(const DrawBlurredOp &op) noexcept = 0;
 
   protected:
-    MaskCompositorOps() = default;
-    MaskCompositorOps(const MaskCompositorOps &) = default;
-    auto operator=(const MaskCompositorOps &) -> MaskCompositorOps & = default;
-    MaskCompositorOps(MaskCompositorOps &&) = default;
-    auto operator=(MaskCompositorOps &&) -> MaskCompositorOps & = default;
+    MPLSCompositorOps() = default;
+    MPLSCompositorOps(const MPLSCompositorOps &) = default;
+    auto operator=(const MPLSCompositorOps &) -> MPLSCompositorOps & = default;
+    MPLSCompositorOps(MPLSCompositorOps &&) = default;
+    auto operator=(MPLSCompositorOps &&) -> MPLSCompositorOps & = default;
 };
 
 } // namespace BackgroundRemoval

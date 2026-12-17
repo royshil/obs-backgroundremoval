@@ -14,8 +14,7 @@
 #include <obs.h>
 
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
 
 #include "InferenceGate.hpp"
 #include "MPLSNetwork.hpp"
@@ -30,7 +29,7 @@ namespace BackgroundRemoval
 /// so it runs wherever OBS itself renders, with no inference runtime. The inference gate
 /// (InferenceGate, SP-00023) decides from each frame whether the network runs on the next one; it
 /// reads back the model input one tick late, and a frame on which the network does not run keeps the
-/// probability of the last one on which it ran. The source frame is then drawn by MaskCompositor with
+/// probability of the last one on which it ran. The source frame is then drawn by MPLSCompositor with
 /// the background removed or blurred. The pipeline is the part that is a filter of OBS: it reads the
 /// settings and renders the filter's target.
 ///
@@ -40,11 +39,10 @@ class MPLSPipeline final : public IRenderingPipeline
   public:
     /// Processes and draws frames of sourceWidth x sourceHeight, the size of the filter's target,
     /// with the blur settings in settings, which it borrows (IRenderingPipeline). Evaluates the
-    /// network and draws with effects shared by all pipelines (makeMPLSEffect() and
-    /// makeMaskCompositorEffect()).
+    /// network and draws with the effect shared by all pipelines (makeMPLSEffect()).
     /// @throws std::runtime_error when an effect cannot be created or a texture cannot be created.
-    /// @throws MPLSEffectError or MaskCompositorEffectError when an effect lacks a technique or a
-    /// parameter, and MPLSLayerError when the weight textures of a layer cannot be created.
+    /// @throws MPLSEffectError when the effect lacks a technique or a parameter, and MPLSLayerError when the weight
+    /// textures of a layer cannot be created.
     MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth, std::uint32_t sourceHeight);
     ~MPLSPipeline() noexcept override;
 
@@ -163,8 +161,7 @@ class MPLSPipeline final : public IRenderingPipeline
     obs_source_t *const source_;
     MPLSOpsEffect ops_;
     MPLSNetwork network_;
-    MaskCompositorOpsEffect compositorOps_;
-    MaskCompositor compositor_;
+    MPLSCompositor compositor_;
     const std::uint32_t sourceWidth_;
     const std::uint32_t sourceHeight_;
     /// The filter's target, rendered at its own size.

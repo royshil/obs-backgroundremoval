@@ -96,7 +96,7 @@ class RenderStateGuard final
 
 MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth,
                            std::uint32_t sourceHeight)
-    : settings_(settings), source_(source), network_(ops_), compositor_(compositorOps_), sourceWidth_(sourceWidth),
+    : settings_(settings), source_(source), network_(ops_), compositor_(ops_), sourceWidth_(sourceWidth),
       sourceHeight_(sourceHeight)
 {
     if (!settings_ || !source_ || sourceWidth_ == 0 || sourceHeight_ == 0)
@@ -120,12 +120,12 @@ auto MPLSPipeline::update() noexcept -> bool
 {
     // Without refinement the probability is drawn as it is, compared with 0.5.
     const bool refineMask = obs_data_get_bool(settings_, kRefineMaskEnabledKey);
-    compositor_.setMaskRefinement(!refineMask ? MaskCompositor::MaskRefinement::kNone
+    compositor_.setMaskRefinement(!refineMask ? MPLSCompositor::MaskRefinement::kNone
                                   : obs_data_get_int(settings_, kMaskRefinementMethodKey) == kMaskRefinementGuidedFilter
-                                      ? MaskCompositor::MaskRefinement::kGuidedFilter
-                                      : MaskCompositor::MaskRefinement::kAverage);
+                                      ? MPLSCompositor::MaskRefinement::kGuidedFilter
+                                      : MPLSCompositor::MaskRefinement::kAverage);
     compositor_.setMaskThreshold(refineMask ? static_cast<float>(obs_data_get_double(settings_, kMaskThresholdKey))
-                                            : MaskCompositor::kForegroundThreshold);
+                                            : MPLSCompositor::kForegroundThreshold);
     compositor_.setBlurEnabled(obs_data_get_bool(settings_, kBlurBgKey));
     compositor_.setBlurStrength(static_cast<float>(obs_data_get_double(settings_, kBlurBgFactorKey)));
     // An int setting, a percentage (SP-00011).
@@ -219,7 +219,7 @@ void MPLSPipeline::videoRender() noexcept
     // process it on the first, and draw the same composite again on the others.
     if (!frameRequested_)
     {
-        compositor_.draw(MaskCompositorOpsEffect::wrap(sourceTexture_.get()));
+        compositor_.draw(MPLSOpsEffect::wrap(sourceTexture_.get()));
         return;
     }
 
@@ -261,8 +261,7 @@ void MPLSPipeline::videoRender() noexcept
             network_.infer();
             ++inferences_;
         }
-        compositor_.prepare(MaskCompositorOpsEffect::wrap(sourceTexture_.get()),
-                            MaskCompositorOpsEffect::wrap(ops_.probability()));
+        compositor_.prepare(MPLSOpsEffect::wrap(sourceTexture_.get()), MPLSOpsEffect::wrap(ops_.probability()));
         gs_stage_texture(inputStage_.get(), ops_.inputTexture());
         ++processedFrames_;
 
@@ -306,7 +305,7 @@ void MPLSPipeline::videoRender() noexcept
         return;
     }
 
-    compositor_.draw(MaskCompositorOpsEffect::wrap(sourceTexture_.get()));
+    compositor_.draw(MPLSOpsEffect::wrap(sourceTexture_.get()));
 }
 
 } // namespace BackgroundRemoval

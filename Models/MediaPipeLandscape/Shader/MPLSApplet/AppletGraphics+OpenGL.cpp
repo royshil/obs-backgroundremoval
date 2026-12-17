@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// AppletGraphics on OpenGL, for macOS and Linux: MPLSOpsOpenGL and MaskCompositorOpsOpenGL on the OpenGL 4.1 core
+// AppletGraphics on OpenGL, for macOS and Linux: MPLSOpsOpenGL on the OpenGL 4.1 core
 // context of the window, which also draws the output into the window.
 
 #include "AppletGraphics.hpp"
@@ -15,7 +15,6 @@
 #include <stdexcept>
 #include <string>
 
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsOpenGL.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsOpenGL.hpp>
 
 namespace BackgroundRemoval
@@ -164,8 +163,8 @@ class AppletGraphicsOpenGL final : public AppletGraphics
   public:
     AppletGraphicsOpenGL(const char *title, const Settings &settings)
         : window_(title), pipeline_(settings),
-          probability_(MaskCompositorOpsOpenGL::wrap(pipeline_.mplsOps.probabilityTexture(), MPLSOps::kModelWidth,
-                                                     MPLSOps::kModelHeight))
+          probability_(
+              MPLSOpsOpenGL::wrap(pipeline_.ops.probabilityTexture(), MPLSOps::kModelWidth, MPLSOps::kModelHeight))
     {
         videoProgram_ = linkProgram(kVideoShader);
         overlayProgram_ = linkProgram(kOverlayShader);
@@ -264,7 +263,7 @@ class AppletGraphicsOpenGL final : public AppletGraphics
         glClear(GL_COLOR_BUFFER_BIT);
         glActiveTexture(GL_TEXTURE0);
         glBindVertexArray(vertexArray_);
-        if (const MaskCompositorOps::Image *const output = pipeline_.output())
+        if (const MPLSCompositorOps::Image *const output = pipeline_.output())
         {
             const CentredRectangle video = fitFrame(output->width, output->height, drawableWidth, drawableHeight);
             glViewport(video.x, video.y, video.width, video.height);
@@ -294,16 +293,16 @@ class AppletGraphicsOpenGL final : public AppletGraphics
     }
 
   private:
-    [[nodiscard]] static auto textureOf(const MaskCompositorOps::Image &image) noexcept -> GLuint
+    [[nodiscard]] static auto textureOf(const MPLSCompositorOps::Image &image) noexcept -> GLuint
     {
-        return static_cast<const MaskCompositorOpsOpenGL::GLImage &>(image).texture;
+        return static_cast<const MPLSOpsOpenGL::GLImage &>(image).texture;
     }
 
     // The window and its context first, so that they go after every object of OpenGL.
     Window window_;
-    AppletPipeline<MPLSOpsOpenGL, MaskCompositorOpsOpenGL> pipeline_;
+    AppletPipeline<MPLSOpsOpenGL> pipeline_;
     /// The probability of the network, the R8 texture of MPLSOpsOpenGL, as the plugin keeps it.
-    MaskCompositorOpsOpenGL::GLImage probability_;
+    MPLSOpsOpenGL::GLImage probability_;
 
     GLuint videoProgram_ = 0;
     GLuint overlayProgram_ = 0;

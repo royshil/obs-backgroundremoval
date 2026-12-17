@@ -39,11 +39,11 @@ family Apple7.
 
 ## Verified by
 
-- Reading the backends: `MaskCompositorOpsD3D11`, `MPLSOpsD3D11` and MPLSApplet compile every shader
-  for `vs_4_0` or `ps_4_0`.
-- Reading the shaders: `MaskCompositorCodeHLSL.hpp` samples through a filter only the frame, the
+- Reading the backends: `MPLSOpsD3D11` and MPLSApplet compile every shader for `vs_4_0` or
+  `ps_4_0`.
+- Reading the shaders: `MPLSCompositorCodeHLSL.hpp` samples through a filter only the frame, the
   probability and the masks (8 bits), the levels of the blur pyramid (8 bits) and the coefficients
-  of the guided filter (16-bit floats, `MaskCompositorOps::Format::kHalf`). The tensors of the
+  of the guided filter (16-bit floats, `MPLSCompositorOps::Format::kHalf`). The tensors of the
   network and the means of the guided filter, of 32-bit floats, are read with `Load`.
   `MPLSOpsEffect` samples through a filter only the frame, and the OpenGL backends sample what
   their HLSL counterparts do.

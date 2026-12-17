@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <BackgroundRemoval/MaskCompositor/BlurLevels.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/BlurLevels.hpp>
 
 #include "BlurModel.hpp"
 

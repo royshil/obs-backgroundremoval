@@ -13,8 +13,8 @@
 #include <string>
 #include <vector>
 
-#include <BackgroundRemoval/MaskCompositor/BlurLevels.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositor.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/BlurLevels.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
 
 #include "ObsHarness.hpp"
 
@@ -63,10 +63,10 @@ auto levelBoundaries() -> std::vector<double>
     using namespace BackgroundRemoval;
     const auto levelsAt = [](double strength) { return std::max(blurLevels(strength), kBlurStopLevel); };
     std::vector<double> boundaries;
-    for (std::size_t levels = levelsAt(0.0); levels < levelsAt(MaskCompositor::kMaxBlurStrength); ++levels)
+    for (std::size_t levels = levelsAt(0.0); levels < levelsAt(MPLSCompositor::kMaxBlurStrength); ++levels)
     {
         double low = 0.0;
-        double high = MaskCompositor::kMaxBlurStrength;
+        double high = MPLSCompositor::kMaxBlurStrength;
         for (int i = 0; i < 60; ++i)
         {
             const double middle = (low + high) / 2.0;

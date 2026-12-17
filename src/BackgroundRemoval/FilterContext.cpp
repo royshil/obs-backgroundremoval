@@ -12,7 +12,6 @@
 #include <obs-module.h>
 
 #include <BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.hpp>
-#include <BackgroundRemoval/MaskCompositor/MaskCompositorOpsEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
@@ -163,12 +162,6 @@ try
 }
 catch (const std::bad_alloc &)
 {
-    isCrashed_ = true;
-    return nullptr;
-}
-catch (const MaskCompositorEffectError &error)
-{
-    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.name());
     isCrashed_ = true;
     return nullptr;
 }

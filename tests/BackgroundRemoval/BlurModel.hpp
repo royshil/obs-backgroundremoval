@@ -4,7 +4,7 @@
 
 #pragma once
 
-// A CPU model of the blur of MaskCompositor, in double precision, with the sampling conventions of
+// A CPU model of the blur of MPLSCompositor, in double precision, with the sampling conventions of
 // the GPU: texel i of an axis of N texels has its center at uv (i + 0.5) / N, and textures are
 // sampled bilinearly with clamp addressing. The pyramid sizes and the level weights come from the
 // plugin itself.
@@ -16,7 +16,7 @@
 #include <functional>
 #include <vector>
 
-#include <BackgroundRemoval/MaskCompositor/BlurLevels.hpp>
+#include <BackgroundRemoval/MediaPipeLandscapeShader/BlurLevels.hpp>
 
 namespace BackgroundRemoval::BlurModel
 {

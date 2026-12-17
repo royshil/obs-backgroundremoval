@@ -368,8 +368,8 @@ float convTranspose2x2(int outWidth, int outHeight, int width, int slices)
 
 vec4 convTranspose2x2Sigmoid(int outWidth, int outHeight, int width, int slices)
 {
-	float probability = 1.0 / (1.0 + exp(-convTranspose2x2(outWidth, outHeight, width, slices)));
-	return vec4(probability, probability, probability, 1.0);
+	float foreground = 1.0 / (1.0 + exp(-convTranspose2x2(outWidth, outHeight, width, slices)));
+	return vec4(foreground, foreground, foreground, 1.0);
 }
 
 /* MARK: Decoder inputs: resize by 2x, then pointwise convolution */

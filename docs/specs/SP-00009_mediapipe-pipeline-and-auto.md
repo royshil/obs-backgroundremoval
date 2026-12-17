@@ -51,7 +51,7 @@ copy does not hold up the frame being drawn.
 ### Drawing
 
 6. The probability is refined at its own size, sampled at the size of the target, and decides
-   whether each pixel is in the foreground, as `MaskCompositor` does (SP-00003).
+   whether each pixel is in the foreground, as `MPLSCompositor` does (SP-00003).
 7. With `v2_BlurBg` false, the background is transparent and the foreground is drawn as it is. With
    `v2_BlurBg` true, the whole frame is drawn with the focal blur of SP-00004, its transparency
    blurred along with it, so that an opaque source stays opaque (SP-00004 requirement 4).

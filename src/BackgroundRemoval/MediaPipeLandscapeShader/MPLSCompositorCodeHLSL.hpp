@@ -4,13 +4,13 @@
 
 #pragma once
 
-// The pixel shaders of MaskCompositor shared by the backends that run them as HLSL: MaskCompositorOpsEffect, through
-// the effect parser of libobs, and MaskCompositorOpsD3D11, through D3DCompile. Each backend declares the textures, the
-// parameters, linearSampler and VertData itself, then appends MaskCompositorCodeHLSL::kPixelShaders. The pixel shaders
-// return TARGET, which libobs translates and MaskCompositorOpsD3D11 defines as SV_Target. They keep to the HLSL that
+// The pixel shaders of MPLSCompositor shared by the backends that run them as HLSL: MPLSOpsEffect, through the effect
+// parser of libobs, and MPLSOpsD3D11, through D3DCompile. Each backend declares the textures, the
+// parameters, linearSampler and VertData itself, then appends MPLSCompositorCodeHLSL::kPixelShaders. The pixel shaders
+// return TARGET, which libobs translates and MPLSOpsD3D11 defines as SV_Target. They keep to the HLSL that
 // libobs also turns into GLSL, since the plugin runs the effect on OpenGL as well.
 
-namespace BackgroundRemoval::MaskCompositorCodeHLSL
+namespace BackgroundRemoval::MPLSCompositorCodeHLSL
 {
 
 // clang-format off
@@ -295,4 +295,4 @@ float4 PS_DrawBlurred(VertData v_in) : TARGET
 )HLSL";
 // clang-format on
 
-} // namespace BackgroundRemoval::MaskCompositorCodeHLSL
+} // namespace BackgroundRemoval::MPLSCompositorCodeHLSL

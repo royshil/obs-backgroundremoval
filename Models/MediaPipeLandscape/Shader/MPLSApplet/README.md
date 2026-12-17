@@ -7,38 +7,38 @@ SPDX-License-Identifier: Apache-2.0
 # MPLSApplet
 
 An app and small tools that run MediaPipe Selfie Segmenter (landscape) and the mask compositor of the plugin outside
-OBS: `MPLSNetwork` and `MaskCompositor`, compiled from `src/BackgroundRemoval`, on the backends of the renderer OBS
-Studio runs on by default: OpenGL on macOS and Linux, `MPLSOpsOpenGL` and `MaskCompositorOpsOpenGL`, and Direct3D 11
-on Windows, `MPLSOpsD3D11` and `MaskCompositorOpsD3D11`. They study the plugin outside OBS, such as the parameters of
-an inference gate. The plugin does not build or ship them.
+OBS: `MPLSNetwork` and `MPLSCompositor`, compiled from `src/BackgroundRemoval`, on the backends of the renderer OBS
+Studio runs on by default: OpenGL on macOS and Linux, `MPLSOpsOpenGL`, and Direct3D 11 on Windows, `MPLSOpsD3D11`. Each
+backend runs both the network and the compositor, as `MPLSOpsEffect` does in the plugin. They study the plugin outside
+OBS, such as the parameters of an inference gate. The plugin does not build or ship them.
 
-The backends are in the sources of the plugin, beside `MPLSOpsEffect` and `MaskCompositorOpsEffect`, whose passes they
-port, so that a change to those passes meets them, but the plugin does not build them either. Each backend carries its
-own copy of what it needs of OpenGL besides a context, or of Direct3D 11 besides a device. The context,
-`OpenGLContext`, and the device, `D3D11Device`, are the tools'.
+The backends are in the sources of the plugin, beside `MPLSOpsEffect`, whose passes they port, so that a change to those
+passes meets them, but the plugin does not build them either. Each backend carries its own copy of what it needs of
+OpenGL besides a context, or of Direct3D 11 besides a device. The context, `OpenGLContext`, and the device,
+`D3D11Device`, are the tools'.
 
-The backends draw the passes as the renderers of OBS Studio draw those of `MPLSOpsEffect` and
-`MaskCompositorOpsEffect`, without the rest of libobs, whose own work would blur what the passes cost, so that the
-cost of a change to the passes here stands for its cost in the plugin.
+The backends draw the passes as the renderers of OBS Studio draw those of `MPLSOpsEffect`, without the rest of libobs,
+whose own work would blur what the passes cost, so that the cost of a change to the passes here stands for its cost in
+the plugin.
 
 - **OpenGL.** The backends run on an OpenGL 4.1 core context, the profile OBS runs on macOS. `MPLSOpsOpenGL` generates
   one GLSL program per layer, per step of a ReduceMean pass and per gate drawn in one pass, from `MPLSCodeGLSL.hpp`,
-  ported one to one from the pixel shaders of `MPLSCodeHLSL.hpp` and generated from the same X-macros with every shape
-  a literal, reading texels with `texelFetch()` as libobs-opengl translates `Load()`; each pass draws a sprite over
-  its target, bound to a framebuffer of its own. The input is in 8 bits per channel, the tensors in RGBA32F textures,
-  the weights in RGBA16F textures read texel by texel, and the output in an R8 texture. It computes the same sums in
-  the same order. `MaskCompositorOpsOpenGL` draws one fragment per texel at its centre, samples bilinearly with
-  clamped addressing, and keeps colour in `GL_SRGB8_ALPHA8` textures, which the passes of the blur read and write as
-  they are stored and the draws read decoded and blend into by the source alpha in linear space, with
+  ported one to one from the pixel shaders of `MPLSCodeHLSL.hpp` and generated from the same X-macros with every shape a
+  literal, reading texels with `texelFetch()` as libobs-opengl translates `Load()`; each pass draws a sprite over its
+  target, bound to a framebuffer of its own. The input is in 8 bits per channel, the tensors in RGBA32F textures, the
+  weights in RGBA16F textures read texel by texel, and the output in an R8 texture. It computes the same sums in the
+  same order. The passes of the compositor draw one fragment per texel at its centre, sample bilinearly with clamped
+  addressing, and keep colour in `GL_SRGB8_ALPHA8` textures, which the passes of the blur read and write as they are
+  stored and the draws read decoded and blend into by the source alpha in linear space, with
   `GL_EXT_texture_sRGB_decode` and `GL_FRAMEBUFFER_SRGB`, as libobs-opengl draws an sRGB-aware filter.
-- **Direct3D 11.** libobs-d3d11 compiles the HLSL of an effect after replacing a few tokens of it, such as
-  `texture2d` and `TARGET`, so the backends take the HLSL functions of the effects as they are, declare the textures
-  and parameters at registers of their own, and compile each pixel shader as libobs-d3d11 does, for `ps_4_0` at
+- **Direct3D 11.** libobs-d3d11 compiles the HLSL of an effect after replacing a few tokens of it, such as `texture2d`
+  and `TARGET`, so the backends take the HLSL functions of the effects as they are, declare the textures and parameters
+  at registers of their own, and compile each pixel shader as libobs-d3d11 does, for `ps_4_0` at
   `D3DCOMPILE_OPTIMIZATION_LEVEL3`. Each pass draws a strip of four vertices over its target, as `gs_draw_sprite()`,
   from a vertex shader that makes the vertices and their uv as libobs does, without a vertex buffer. `MPLSOpsD3D11`
   generates one pixel shader per layer, per step of a ReduceMean pass and per gate drawn in one pass, from the X-macros
-  of `MPLSLayers.hpp`, with every shape a literal, in the formats of the OpenGL backend. `MaskCompositorOpsD3D11`
-  samples bilinearly with clamped addressing and keeps colour in `B8G8R8A8_TYPELESS` textures, as libobs-d3d11 makes
+  of `MPLSLayers.hpp`, with every shape a literal, in the formats of the OpenGL backend. The passes of the compositor
+  sample bilinearly with clamped addressing and keep colour in `B8G8R8A8_TYPELESS` textures, as libobs-d3d11 makes
   `GS_BGRA`: the passes of the blur read and write them through `B8G8R8A8_UNORM` views, as they are stored, and the
   draws read them through `B8G8R8A8_UNORM_SRGB` views and blend into the output by the source alpha through a
   `B8G8R8A8_UNORM_SRGB` target, in linear space, as libobs-d3d11 draws an sRGB-aware filter.
