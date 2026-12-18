@@ -48,7 +48,7 @@ is done in an unspecified way and not by a global allocation function ([except.t
    is to assign `true` to a `bool` member that marks the object as failed for good, such as
    `isCrashed_` of `FilterContext`, without reading it. Only a member function of that object
    assigns it, to its own member; a static callback never sets it through a pointer to the
-   object, such as the `std::shared_ptr` that libobs holds. It is never assigned in the
+   object, such as the data pointer that libobs holds. It is never assigned in the
    function-try-block of a constructor or a destructor, where referring to a member is undefined
    behavior ([except.handle]/11).
 3. Any other `std::exception` is logged, together with `what()` and what the function was doing,
