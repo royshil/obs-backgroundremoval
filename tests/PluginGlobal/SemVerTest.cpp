@@ -264,3 +264,46 @@ TEST_CASE("SP-01021.10 A version that is not valid is unordered with every versi
     checkUnordered(rejected, rejected);
     checkUnordered(rejected, unparsed);
 }
+
+namespace
+{
+
+// The versions of SP-01021.8, in ascending order of precedence.
+constexpr std::string_view kOrderedVersions[] = {
+    "1.0.0-1",       "1.0.0-2",          "1.0.0-10",       "1.0.0--",    "1.0.0-1a",     "1.0.0-Z",       "1.0.0-alpha",
+    "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-alphabet", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1",
+    "1.0.0",         "1.0.1-0",          "1.0.1",          "1.1.0",      "2.0.0",        "10.0.0",
+};
+
+constexpr auto orderedAtCompileTime() noexcept -> bool
+{
+    for (std::size_t i = 0; i < std::size(kOrderedVersions); ++i)
+    {
+        const SemVer lhs{kOrderedVersions[i]};
+        if (!lhs.isValid())
+        {
+            return false;
+        }
+        for (std::size_t j = 0; j < std::size(kOrderedVersions); ++j)
+        {
+            const SemVer rhs{kOrderedVersions[j]};
+            if (std::is_lt(lhs <=> rhs) != (i < j) || std::is_gt(lhs <=> rhs) != (i > j) || (lhs == rhs) != (i == j))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+TEST_CASE("SP-01021.11 Versions are parsed and compared at compile time")
+{
+    // A failure here fails the build, on every compiler that builds the test.
+    static_assert(orderedAtCompileTime());
+    static_assert(!SemVer{"01.2.3"}.isValid());
+
+    constexpr bool ordered = orderedAtCompileTime();
+    CHECK(ordered);
+}

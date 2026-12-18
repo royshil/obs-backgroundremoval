@@ -166,3 +166,11 @@ Feature: Semantic version
     When parsing "01.2.3" into another version fails
     Then that version is cleared and not valid
     And it is unordered with the valid version, in either order, with itself and with the version that has not been parsed
+
+  @SP-01021.11
+  Scenario: Versions are parsed and compared at compile time
+    Given the versions of SP-01021.8, in the same order
+    When they are parsed and every two of them are compared in a constant expression
+    Then the compiler accepts it, and the one listed earlier is less than the one listed later
+    And a version is equal only to itself
+    And "01.2.3" parsed in a constant expression is not valid

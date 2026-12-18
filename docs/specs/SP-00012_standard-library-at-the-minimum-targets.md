@@ -58,6 +58,14 @@ The plugin needs no `std::from_chars` at all. `PluginGlobal::SemVer` in
 `constexpr` parser, and a version number of at most 18 digits always fits in a `long long`
 (SP-01021).
 
+### `PluginGlobal::SemVer` as a constant expression
+
+`src/PluginGlobal/PluginVersion.hpp` parses `PLUGIN_VERSION` and compares versions in
+`static_assert`s, so every build of the plugin evaluates `SemVer` as a constant expression: with MSVC
+on Windows, GCC on Linux and Apple clang on macOS. SP-01021.11 parses and compares every version of
+SP-01021.8 in a `static_assert`, which the test builds of Linux and macOS evaluate; the Windows
+build does not build the tests. GCC 16 accepts both.
+
 ### `std::jthread`
 
 | Standard library                           | `std::jthread` and `<stop_token>`                                                                                                                                                            |
