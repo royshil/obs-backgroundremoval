@@ -100,12 +100,21 @@ struct FilterSpec
     std::string settingsJson = "{}";
 };
 
+/// A source other than an image, by type and settings as JSON.
+struct SourceSpec
+{
+    std::string id;
+    std::string settingsJson = "{}";
+};
+
 /// An image source with a chain of filters, shown as requested. The log is cleared before the
 /// filters are added, so it holds everything they log from their creation on.
 class Scene final
 {
   public:
     Scene(const std::string &imageFile, std::vector<FilterSpec> filters, Visibility visibility = Visibility::Program);
+    /// The same with the source of `source` in place of the image source.
+    Scene(const SourceSpec &source, std::vector<FilterSpec> filters, Visibility visibility = Visibility::Program);
     ~Scene();
     Scene(const Scene &) = delete;
     auto operator=(const Scene &) -> Scene & = delete;
@@ -153,6 +162,9 @@ class Scene final
     void addSecondSource(const std::string &imageFile, const std::vector<FilterSpec> &filters);
 
   private:
+    /// Adds the filters to source_ and shows it in a scene.
+    void build(const std::vector<FilterSpec> &filters);
+
     OBSSourceAutoRelease source_;
     std::vector<OBSSourceAutoRelease> filters_;
     OBSSceneAutoRelease scene_;

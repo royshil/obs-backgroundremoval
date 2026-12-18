@@ -80,8 +80,13 @@ a scene does not draw a source whose size is 0.
 - SP-01024: Once per video frame
 - SP-01027: Background replacement settings
 - SP-01028: Null pipeline
+- SP-01029: Pipeline creation failure
 - SP-02001: Preview only
 - SP-03001: Rendering does not stall
 
-Not tested: Requirement 8. It covers failures that only a broken build or an exhausted system
-causes, which no test can bring about without changing the code under test. Review checks it.
+SP-01029 checks Requirement 8 through a target wider than any GPU texture, whose texture the
+MediaPipe pipeline fails to create, a `std::exception`. It runs on OpenGL and Direct3D 11, which
+report the failure, but not on Metal, which aborts the process in its validation of the texture
+descriptor. An effect that does not compile, a layer that is wired wrongly and `std::bad_alloc`
+stop the filter the same way, but only a broken build or an exhausted system causes them, which no
+test can bring about without changing the code under test. Review checks them.
