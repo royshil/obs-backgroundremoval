@@ -39,4 +39,4 @@ The maintainers are Roy Shilkrot (`royshil`) and Kaito Udagawa (`umireon`). Thes
 
 ## DEFINITION: FilterContext
 
-In this project, a `FilterContext` is the state of one Background Removal filter, and it is always held in a `std::shared_ptr`. Agents MUST NOT replace that `std::shared_ptr` with a raw pointer or a `std::unique_ptr`, even where no thread of the plugin holds a `FilterContext` today. Work that the plugin runs on a thread of its own, to keep the UI thread free or to use another core, can hold a `FilterContext` safely only through a copy of that `std::shared_ptr`; without it, there is no safe way to hold one.
+`FilterContext` is the context object of a source in OBS Studio, the Background Removal filter: `create` makes it, and `destroy` disposes of it. A `FilterContext` MUST always be held in a `std::shared_ptr`, even where no thread of the plugin holds one. A thread that the plugin runs on its own, to keep the UI thread free or to use another core, can hold a `FilterContext` safely only through a copy of that `std::shared_ptr`; without it, there is no safe way to hold one.
