@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <compare>
+
 #include <plugin-support.h>
 
 #include "SemVer.hpp"
@@ -15,6 +17,13 @@ constexpr SemVer currentVersion() noexcept
 {
     return SemVer{PLUGIN_VERSION};
 }
+
+// SemVer parses and compares as a constant expression on every compiler that builds the plugin, MSVC,
+// GCC and Clang alike, so a PLUGIN_VERSION that is not a semantic version fails the build (SP-01021).
+static_assert(currentVersion().isValid(), "PLUGIN_VERSION is not a semantic version");
+static_assert(currentVersion() == currentVersion());
+static_assert((currentVersion() <=> SemVer{}) == std::partial_ordering::unordered);
+static_assert(SemVer{"1.0.0-alpha"} < SemVer{"1.0.0-alpha.1"} && SemVer{"1.0.0-rc.1"} < SemVer{"1.0.0"});
 
 #ifdef PLUGIN_ENABLE_UPDATE_CHECKER
 
