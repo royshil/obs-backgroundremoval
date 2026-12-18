@@ -94,10 +94,10 @@ class RenderStateGuard final
 
 } // namespace
 
-MPLSPipeline::MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth,
-                           std::uint32_t sourceHeight)
-    : settings_(settings), source_(source), network_(ops_), compositor_(ops_), sourceWidth_(sourceWidth),
-      sourceHeight_(sourceHeight)
+MPLSPipeline::MPLSPipeline(obs_data_t *settings, const BackgroundImage &backgroundImage, obs_source_t *source,
+                           std::uint32_t sourceWidth, std::uint32_t sourceHeight)
+    : settings_(settings), backgroundImage_(backgroundImage), source_(source), network_(ops_), compositor_(ops_),
+      sourceWidth_(sourceWidth), sourceHeight_(sourceHeight)
 {
     if (!settings_ || !source_ || sourceWidth_ == 0 || sourceHeight_ == 0)
     {
@@ -126,6 +126,7 @@ auto MPLSPipeline::update() noexcept -> bool
                                       : MPLSCompositor::MaskRefinement::kAverage);
     compositor_.setMaskThreshold(refineMask ? static_cast<float>(obs_data_get_double(settings_, kMaskThresholdKey))
                                             : MPLSCompositor::kForegroundThreshold);
+    replaceBackground_ = obs_data_get_bool(settings_, kReplaceBgKey);
     compositor_.setBlurEnabled(obs_data_get_bool(settings_, kBlurBgKey));
     compositor_.setBlurStrength(static_cast<float>(obs_data_get_double(settings_, kBlurBgFactorKey)));
     // An int setting, a percentage (SP-00011).
@@ -261,6 +262,9 @@ void MPLSPipeline::videoRender() noexcept
             network_.infer();
             ++inferences_;
         }
+        // Until the background image is loaded, and when it cannot be, the background is removed (SP-00001).
+        background_ = MPLSOpsEffect::wrap(replaceBackground_ ? backgroundImage_.texture() : nullptr);
+        compositor_.setBackground(background_.texture ? &background_ : nullptr);
         compositor_.prepare(MPLSOpsEffect::wrap(sourceTexture_.get()), MPLSOpsEffect::wrap(ops_.probability()));
         gs_stage_texture(inputStage_.get(), ops_.inputTexture());
         ++processedFrames_;

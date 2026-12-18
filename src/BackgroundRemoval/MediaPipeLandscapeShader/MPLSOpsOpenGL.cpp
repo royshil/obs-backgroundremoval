@@ -229,6 +229,7 @@ uniform sampler2D blurred;
 uniform sampler2D mask;
 uniform sampler2D probability;
 uniform sampler2D guide;
+uniform sampler2D background;
 
 uniform vec2 halfPixel;
 uniform float threshold;
@@ -240,6 +241,7 @@ uniform float levelOffset;
 uniform float levelScale;
 uniform float eps;
 uniform float boxRadius;
+uniform vec4 backgroundRegion;
 
 float foregroundAt(vec2 uv)
 {
@@ -366,6 +368,14 @@ void main()
 	float q = clamp(coefficients.r * luma + coefficients.g, 0.0, 1.0);
 	o_color = vec4(q, q, q, 1.0);
 }
+#elif defined(PASS_REPLACE_BACKGROUND)
+void main()
+{
+	vec2 uv = v_uv;
+	vec4 person = texture(image, uv) * step(threshold, texture(mask, uv).r);
+	vec4 backdrop = texture(background, uv * backgroundRegion.xy + backgroundRegion.zw);
+	o_color = person + backdrop * (1.0 - person.a);
+}
 #elif defined(PASS_REMOVE_BACKGROUND)
 void main()
 {
@@ -415,6 +425,7 @@ struct Params
     float levelScale = 0.0F;
     float eps = 0.0F;
     float boxRadius = 0.0F;
+    std::array<float, 4> backgroundRegion = {0.0F, 0.0F, 0.0F, 0.0F};
 };
 
 /// The texture units of the programs, and the names of their samplers.
@@ -425,11 +436,12 @@ enum CompositorTextureUnit : GLuint
     kMask,
     kProbability,
     kGuide,
+    kBackground,
     kCompositorTextureUnitCount,
 };
 
-constexpr std::array<const char *, kCompositorTextureUnitCount> kCompositorSamplerNames = {"image", "blurred", "mask",
-                                                                                           "probability", "guide"};
+constexpr std::array<const char *, kCompositorTextureUnitCount> kCompositorSamplerNames = {
+    "image", "blurred", "mask", "probability", "guide", "background"};
 
 auto glImage(const MPLSCompositorOps::Image &image) noexcept -> const MPLSOpsOpenGL::GLImage &
 {
@@ -688,13 +700,17 @@ struct MPLSOpsOpenGL::CompositorImpl
         GLint levelScale = -1;
         GLint eps = -1;
         GLint boxRadius = -1;
+        GLint backgroundRegion = -1;
     };
 
-    /// Whether a pass reads colour decoded from sRGB, and writes it encoded with blending, as the draws do.
+    /// Whether a pass reads colour as it is stored and writes it so, reads it decoded from sRGB and writes it encoded
+    /// with blending, as the draws do, or reads it decoded and writes it encoded without blending, as a pass that
+    /// makes a frame does.
     enum class Space
     {
         kRaw,
         kLinear,
+        kEncoded,
     };
 
     GLuint vertexArray = 0;
@@ -711,6 +727,7 @@ struct MPLSOpsOpenGL::CompositorImpl
     Program guidedFinalize;
     Program downsample;
     Program upsample;
+    Program replaceBackground;
     Program removeBackground;
     Program drawFrame;
     Program drawBlurred;
@@ -724,7 +741,7 @@ struct MPLSOpsOpenGL::CompositorImpl
     {
         for (const Program *program :
              {&refineMask, &copyMask, &guideInputs, &boxFilterHorizontal, &boxFilterVertical, &guidedCoefficients,
-              &guidedFinalize, &downsample, &upsample, &removeBackground, &drawFrame, &drawBlurred})
+              &guidedFinalize, &downsample, &upsample, &replaceBackground, &removeBackground, &drawFrame, &drawBlurred})
         {
             glDeleteProgram(program->id);
         }
@@ -772,6 +789,7 @@ struct MPLSOpsOpenGL::CompositorImpl
         program.levelScale = glGetUniformLocation(program.id, "levelScale");
         program.eps = glGetUniformLocation(program.id, "eps");
         program.boxRadius = glGetUniformLocation(program.id, "boxRadius");
+        program.backgroundRegion = glGetUniformLocation(program.id, "backgroundRegion");
         return program;
     }
 
@@ -790,8 +808,8 @@ struct MPLSOpsOpenGL::CompositorImpl
     /// Draws one pass that covers target, of width x height, with the textures and the params. The first draw into the
     /// output clears it.
     void draw(const Program &program, GLuint target, std::uint32_t width, std::uint32_t height, Space space,
-              const Params &params, GLuint image, GLuint blurred, GLuint mask, GLuint probability,
-              GLuint guide = 0) noexcept
+              const Params &params, GLuint image, GLuint blurred, GLuint mask, GLuint probability, GLuint guide = 0,
+              GLuint background = 0) noexcept
     {
         if (!target)
         {
@@ -818,6 +836,11 @@ struct MPLSOpsOpenGL::CompositorImpl
             glEnable(GL_BLEND);
             glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         }
+        else if (space == Space::kEncoded)
+        {
+            glEnable(GL_FRAMEBUFFER_SRGB);
+            glDisable(GL_BLEND);
+        }
         else
         {
             glDisable(GL_FRAMEBUFFER_SRGB);
@@ -835,9 +858,12 @@ struct MPLSOpsOpenGL::CompositorImpl
         glUniform1f(program.levelScale, params.levelScale);
         glUniform1f(program.eps, params.eps);
         glUniform1f(program.boxRadius, params.boxRadius);
+        glUniform4f(program.backgroundRegion, params.backgroundRegion[0], params.backgroundRegion[1],
+                    params.backgroundRegion[2], params.backgroundRegion[3]);
 
-        const std::array<GLuint, kCompositorTextureUnitCount> textures = {image, blurred, mask, probability, guide};
-        const GLuint sampler = space == Space::kLinear ? decodingSampler : rawSampler;
+        const std::array<GLuint, kCompositorTextureUnitCount> textures = {image,       blurred, mask,
+                                                                          probability, guide,   background};
+        const GLuint sampler = space == Space::kRaw ? rawSampler : decodingSampler;
         for (GLuint unit = 0; unit < kCompositorTextureUnitCount; ++unit)
         {
             glActiveTexture(GL_TEXTURE0 + unit);
@@ -951,6 +977,7 @@ void MPLSOpsOpenGL::createCompositorPasses()
         impl.guidedFinalize = CompositorImpl::makeProgram(vertexShader, "PASS_GUIDED_FINALIZE");
         impl.downsample = CompositorImpl::makeProgram(vertexShader, "PASS_DOWNSAMPLE");
         impl.upsample = CompositorImpl::makeProgram(vertexShader, "PASS_UPSAMPLE");
+        impl.replaceBackground = CompositorImpl::makeProgram(vertexShader, "PASS_REPLACE_BACKGROUND");
         impl.removeBackground = CompositorImpl::makeProgram(vertexShader, "PASS_REMOVE_BACKGROUND");
         impl.drawFrame = CompositorImpl::makeProgram(vertexShader, "PASS_DRAW_FRAME");
         impl.drawBlurred = CompositorImpl::makeProgram(vertexShader, "PASS_DRAW_BLURRED");
@@ -1253,6 +1280,18 @@ void MPLSOpsOpenGL::run(const UpsampleOp &op) noexcept
     compositor_->draw(compositor_->upsample, glImage(op.target).texture, op.target.width, op.target.height,
                       CompositorImpl::Space::kRaw, params, glImage(op.unblurred).texture, glImage(op.lower).texture,
                       glImage(op.mask).texture, 0);
+}
+
+// The frame and the background read decoded and the composite written encoded, as OBS stores a frame rendered in the
+// sRGB color space; the mask as it is.
+void MPLSOpsOpenGL::run(const ReplaceBackgroundOp &op) noexcept
+{
+    Params params;
+    params.threshold = op.threshold;
+    params.backgroundRegion = op.region;
+    compositor_->draw(compositor_->replaceBackground, glImage(op.target).texture, op.target.width, op.target.height,
+                      CompositorImpl::Space::kEncoded, params, glImage(op.frame).texture, 0, glImage(op.mask).texture,
+                      0, 0, glImage(op.background).texture);
 }
 
 void MPLSOpsOpenGL::run(const RemoveBackgroundOp &op) noexcept

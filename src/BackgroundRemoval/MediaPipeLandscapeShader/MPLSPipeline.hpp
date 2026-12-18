@@ -13,6 +13,7 @@
 
 #include <obs.h>
 
+#include <BackgroundRemoval/BackgroundImage/BackgroundImage.hpp>
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
 
@@ -30,20 +31,22 @@ namespace BackgroundRemoval
 /// (InferenceGate, SP-00023) decides from each frame whether the network runs on the next one; it
 /// reads back the model input one tick late, and a frame on which the network does not run keeps the
 /// probability of the last one on which it ran. The source frame is then drawn by MPLSCompositor with
-/// the background removed or blurred. The pipeline is the part that is a filter of OBS: it reads the
-/// settings and renders the filter's target.
+/// the background removed or replaced with the background image, and blurred. The pipeline is the part that is a filter
+/// of OBS: it reads the settings and renders the filter's target.
 ///
 /// Construct, render and destroy instances only inside the OBS graphics context.
 class MPLSPipeline final : public IRenderingPipeline
 {
   public:
     /// Processes and draws frames of sourceWidth x sourceHeight, the size of the filter's target,
-    /// with the blur settings in settings, which it borrows (IRenderingPipeline). Evaluates the
-    /// network and draws with the effect shared by all pipelines (makeMPLSEffect()).
+    /// with the settings in settings and the background image, both of which it borrows
+    /// (IRenderingPipeline). Evaluates the network and draws with the effect shared by all pipelines
+    /// (makeMPLSEffect()).
     /// @throws std::runtime_error when an effect cannot be created or a texture cannot be created.
     /// @throws MPLSEffectError when the effect lacks a technique or a parameter, and MPLSLayerError when the weight
     /// textures of a layer cannot be created.
-    MPLSPipeline(obs_data_t *settings, obs_source_t *source, std::uint32_t sourceWidth, std::uint32_t sourceHeight);
+    MPLSPipeline(obs_data_t *settings, const BackgroundImage &backgroundImage, obs_source_t *source,
+                 std::uint32_t sourceWidth, std::uint32_t sourceHeight);
     ~MPLSPipeline() noexcept override;
 
     MPLSPipeline(const MPLSPipeline &) = delete;
@@ -51,9 +54,9 @@ class MPLSPipeline final : public IRenderingPipeline
     MPLSPipeline(MPLSPipeline &&) = delete;
     auto operator=(MPLSPipeline &&) -> MPLSPipeline & = delete;
 
-    /// Reads the blur settings, and places the focus ratio at focusPointFromRatio(), and the tolerance
-    /// of the gate at toleranceFromBudget(). A new tolerance takes effect with the next stream of the
-    /// gate. Always follows the new settings.
+    /// Reads the settings of the mask, the background and the blur, and places the focus ratio at
+    /// focusPointFromRatio(), and the tolerance of the gate at toleranceFromBudget(). A new tolerance takes effect with
+    /// the next stream of the gate. Always follows the new settings.
     [[nodiscard]] auto update() noexcept -> bool override;
 
     /// The default of v2_LoadBudget (SP-00011).
@@ -158,6 +161,7 @@ class MPLSPipeline final : public IRenderingPipeline
     void endStream() noexcept;
 
     obs_data_t *const settings_;
+    const BackgroundImage &backgroundImage_;
     obs_source_t *const source_;
     MPLSOpsEffect ops_;
     MPLSNetwork network_;
@@ -173,6 +177,10 @@ class MPLSPipeline final : public IRenderingPipeline
     std::optional<InferenceGate> gate_;
     /// F of the current stream.
     InferenceGate::FrameRate streamFrameRate_{};
+    /// Whether the background is replaced with backgroundImage_, as of the last update().
+    bool replaceBackground_ = false;
+    /// The texture of backgroundImage_ as the compositor's background, as of the last processed frame.
+    MPLSOpsEffect::EffectImage background_;
     /// T from the load budget, as of the last update().
     double tolerance_ = toleranceFromBudget(kDefaultLoadBudget);
     /// Whether the network ran on the frame in inputStage_.

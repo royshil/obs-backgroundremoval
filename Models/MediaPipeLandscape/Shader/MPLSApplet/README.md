@@ -29,7 +29,7 @@ the plugin.
   weights in RGBA16F textures read texel by texel, and the output in an R8 texture. It computes the same sums in the
   same order. The passes of the compositor draw one fragment per texel at its centre, sample bilinearly with clamped
   addressing, and keep colour in `GL_SRGB8_ALPHA8` textures, which the passes of the blur read and write as they are
-  stored and the draws read decoded and blend into by the source alpha in linear space, with
+  stored, the composite over a background image reads decoded and writes encoded, and the draws read decoded and blend into by the source alpha in linear space, with
   `GL_EXT_texture_sRGB_decode` and `GL_FRAMEBUFFER_SRGB`, as libobs-opengl draws an sRGB-aware filter.
 - **Direct3D 11.** libobs-d3d11 compiles the HLSL of an effect after replacing a few tokens of it, such as `texture2d`
   and `TARGET`, so the backends take the HLSL functions of the effects as they are, declare the textures and parameters
@@ -39,8 +39,9 @@ the plugin.
   generates one pixel shader per layer, per step of a ReduceMean pass and per gate drawn in one pass, from the X-macros
   of `MPLSLayers.hpp`, with every shape a literal, in the formats of the OpenGL backend. The passes of the compositor
   sample bilinearly with clamped addressing and keep colour in `B8G8R8A8_TYPELESS` textures, as libobs-d3d11 makes
-  `GS_BGRA`: the passes of the blur read and write them through `B8G8R8A8_UNORM` views, as they are stored, and the
-  draws read them through `B8G8R8A8_UNORM_SRGB` views and blend into the output by the source alpha through a
+  `GS_BGRA`: the passes of the blur read and write them through `B8G8R8A8_UNORM` views, as they are stored, the
+  composite over a background image reads them through `B8G8R8A8_UNORM_SRGB` views and writes through a
+  `B8G8R8A8_UNORM_SRGB` target without blending, and the draws read them through `B8G8R8A8_UNORM_SRGB` views and blend into the output by the source alpha through a
   `B8G8R8A8_UNORM_SRGB` target, in linear space, as libobs-d3d11 draws an sRGB-aware filter.
 
 What each system needs of its own:
@@ -57,7 +58,7 @@ What each system needs of its own:
 The app and the commands:
 
 - `MPLSApplet`, an SDL3 app, evaluates the network on the frames of a camera and draws them with the
-  compositor, the background removed or blurred, as the plugin draws its output. Each frame is shrunk to the input of
+  compositor, the background removed, replaced with an image or blurred, as the plugin draws its output. Each frame is shrunk to the input of
   the network as the plugin draws its target into it, with one bilinear sample at the centre of each input pixel over
   the whole frame, rounded to 8 bits as the plugin's input render target stores it. `InferenceGate`, the gate of
   [SP-00022](../../../../docs/specs/SP-00022_inference-gate.md) that the plugin uses, decides from each frame whether
@@ -112,8 +113,9 @@ each offers, with their numbers, which `--camera` and `--format` take, and marks
 the cameras can differ. macOS asks for the camera the first time, for the app when it is opened as an app, and for the
 terminal when it is launched from one. On Linux the camera is opened from `/dev/video*`, which needs the user to have
 access to it, as the session of a seat grants or the group `video` does. On Windows the app needs the desktop of a
-signed-in user to draw on, which a session of SSH has not. The removed background shows as grey. `--blur` blurs it
-instead, and `--strength` and `--focus` set the strength and the focus point of the blur, as the settings of the filter
+signed-in user to draw on, which a session of SSH has not. The removed background shows as grey. `--background` draws
+the image of a BMP file behind the person instead, covering the frame, as Replace Background of the filter does.
+`--blur` blurs the background, or that image behind the person, and `--strength` and `--focus` set the strength and the focus point of the blur, as the settings of the filter
 do. `--guided-filter` refines the mask with the guided filter, as the method Guided Filter under Refine Mask of the
 filter does, `--eps` and `--radius` set its regularization eps and the radius of its box filter, `--threshold` sets the
 mask threshold as Mask Threshold does, and `--no-refinement` draws the probability as it is, as Refine Mask turned off

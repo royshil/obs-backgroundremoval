@@ -32,9 +32,8 @@ hide, at the moment they are least likely to notice.
 
 - SP-01013: Shown outside the program output
 - SP-01014: Unknown pipeline
-- SP-01022: Background image pipeline, whose case 7 checks the frame in which the target's size
-  changes (Requirement 3)
+- SP-01028: Null pipeline
 
-Not tested: the rest of Requirement 3. No case checks that frame for the MediaPipe pipeline, or a
-frame after a GPU failure; SP-01011 checks the output only after the pipeline is recreated. Review
-checks it.
+Not tested: Requirement 3. No case checks the frame in which the target's size changes, or a frame
+after a GPU failure; SP-01011 checks the output only after the pipeline is recreated. Review checks
+it.

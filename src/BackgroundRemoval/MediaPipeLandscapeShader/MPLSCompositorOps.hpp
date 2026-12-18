@@ -138,6 +138,21 @@ class MPLSCompositorOps
         float threshold;
     };
 
+    /// Composites frame over background into target, a kColor image of the size of frame: where mask is at least
+    /// threshold, frame over background, and elsewhere background alone. Both are read decoded from sRGB and composited
+    /// premultiplied, in linear space, and target is written encoded from it, as a colour image holds the frame, so
+    /// that the passes after it take it for the frame. background, of any size, is sampled at uv * (region[0],
+    /// region[1]) + (region[2], region[3]).
+    struct ReplaceBackgroundOp
+    {
+        const Image &frame;
+        const Image &mask;
+        const Image &background;
+        Image &target;
+        float threshold;
+        std::array<float, 4> region;
+    };
+
     /// Draws frame with the background removed: where mask is below threshold.
     struct RemoveBackgroundOp
     {
@@ -179,6 +194,7 @@ class MPLSCompositorOps
     virtual void run(const GuidedFinalizeOp &op) noexcept = 0;
     virtual void run(const DownsampleOp &op) noexcept = 0;
     virtual void run(const UpsampleOp &op) noexcept = 0;
+    virtual void run(const ReplaceBackgroundOp &op) noexcept = 0;
 
     /// The draws write the frame, at its size, to the output of the backend, in straight alpha.
     virtual void run(const RemoveBackgroundOp &op) noexcept = 0;

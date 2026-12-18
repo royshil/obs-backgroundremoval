@@ -73,6 +73,11 @@ class AppletGraphics
     /// Uploads a frame of width x height BGRA pixels, top row first, its rows packed, which the compositor draws.
     virtual void upload(const std::uint8_t *bgra, std::size_t width, std::size_t height) = 0;
 
+    /// Uploads an image of width x height BGRA pixels, premultiplied, top row first, its rows packed, which the
+    /// compositor draws behind the foreground in place of the background colour, as Replace Background of the filter
+    /// does.
+    virtual void setBackground(const std::uint8_t *bgra, std::size_t width, std::size_t height) = 0;
+
     /// Composites the frame last uploaded with the probability of the last run of the network into the output, and
     /// waits until the GPU has drawn it.
     virtual void composite() = 0;
@@ -146,6 +151,15 @@ template <typename OpsBackend> class AppletPipeline final
         return *frame_;
     }
 
+    /// The image the compositor draws behind the foreground, made of width x height, to upload an image to.
+    auto background(std::size_t width, std::size_t height) -> const MPLSCompositorOps::Image &
+    {
+        background_ = ops.createImage(static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
+                                      MPLSCompositorOps::Format::kColor);
+        compositor_.setBackground(background_.get());
+        return *background_;
+    }
+
     /// Draws the frame with the probability given into the output, without waiting for the GPU.
     void composite(const MPLSCompositorOps::Image &probability)
     {
@@ -168,6 +182,8 @@ template <typename OpsBackend> class AppletPipeline final
     /// The camera frame, and what the compositor draws, in sRGB textures of the size of the frame.
     std::unique_ptr<MPLSCompositorOps::Image> frame_;
     std::unique_ptr<MPLSCompositorOps::Image> output_;
+    /// The image behind the foreground, or null.
+    std::unique_ptr<MPLSCompositorOps::Image> background_;
     bool composited_ = false;
 };
 

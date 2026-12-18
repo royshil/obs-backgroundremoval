@@ -11,8 +11,9 @@ platforms: All
 ## Principle
 
 The Background Removal filter, `background_removal`, stores its settings in the scene under keys
-that start with `v2_`. A key keeps its name, its type and its meaning for as long as the filter
-reads it. A setting whose meaning changes gets a new key. The keys of release 1.x are not read.
+that start with `v2_` and abbreviate background as `Bg`. A key keeps its name, its type and its
+meaning for as long as the filter reads it. A setting whose meaning changes gets a new key. The keys
+of release 1.x are not read.
 
 ## Rationale
 
@@ -44,7 +45,8 @@ no migration.
     | `v2_BlurBg`               | bool   |   false | true blurs the background instead of removing it                            | SP-00004     |
     | `v2_BlurBg_Factor`        | double |       4 | 0 to 20, in steps of 0.1                                                    | SP-00004     |
     | `v2_BlurBg_FocusRatio`    | int    |    -100 | -100 to 100, as a percentage                                                | SP-00004     |
-    | `v2_BackgroundImagePath`  | string |   empty | The path of an image file                                                   | SP-00010     |
+    | `v2_ReplaceBg`            | bool   |   false | true replaces the background with the image of `v2_BgImagePath`             | SP-00010     |
+    | `v2_BgImagePath`          | string |   empty | The path of an image file                                                   | SP-00010     |
     | `v2_LoadBudget`           | double |     0.5 | 0 to 1, in steps of 0.05                                                    | SP-00023     |
     | `v2_RefineMaskEnabled`    | bool   |    true | false uses the probability as it is, with no refinement or mask threshold   | SP-03002     |
     | `v2_MaskRefinementMethod` | int    |       0 | 0 for the 5 x 5 average, 1 for the guided filter                            | SP-00003     |
@@ -56,7 +58,8 @@ no migration.
 4. A key is added to this table, with its type, default and values, before it is first written in a
    release. A key that has been released is never removed from the scene, renamed, or given another
    type or meaning. A setting that needs one of those changes gets a new key, and the old key is no
-   longer read.
+   longer read. A key is released once a stable release writes it: the keys of a pre-release, such
+   as a beta, may still change before the first stable release that writes them.
 5. The keys of release 1.x are not read, written or removed. Scenes keep them as they are.
 
 ### Properties that are not settings
@@ -69,16 +72,24 @@ no migration.
     | `v2_GeneralGroup`  | The group of the general settings                     |
     | `v2_AboutButton`   | The button that opens the About dialog                |
 
-    `v2_BlurBg` is both the setting above and the checkable group that holds the blur settings.
+    `v2_BlurBg` is both the setting above and the checkable group that holds the blur settings, and
+    `v2_ReplaceBg` the checkable group that holds `v2_BgImagePath`.
 
 7. These keys start with `v2_` as well, so that no key of the properties can collide with a key of
    release 1.x or with a setting added later.
+
+### Names
+
+8. A key names the background `Bg`, never `Background`, as in `v2_BlurBg`, `v2_ReplaceBg` and
+   `v2_BgImagePath`, so that every key of the background reads the same way.
 
 ## Verified by
 
 - SP-01012: Disabled filter
 - SP-01014: Unknown pipeline
 - SP-01015: Repeated pipeline selection changes
-- SP-01022: Background image pipeline
+- SP-01022: Background image
+- SP-01027: Background replacement settings
 - SP-03004: Blur strength
 - SP-03005: Blur focus ratio
+- SP-03008: Background replacement

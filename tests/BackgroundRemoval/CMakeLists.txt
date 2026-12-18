@@ -162,6 +162,8 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         ObsTestMain.cpp
         ObsHarness.cpp
         BackgroundImageObsTest.cpp
+        BackgroundReplacementObsTest.cpp
+        NullPipelineObsTest.cpp
         FilterSizeObsTest.cpp
         FilterOutputObsTest.cpp
         FrameOnceObsTest.cpp
@@ -212,14 +214,13 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01013.2
         SP-01014.1
         SP-01014.2
+        SP-01014.3
         SP-01015.1
         SP-01022.1
         SP-01022.2
         SP-01022.3
         SP-01022.4
         SP-01022.5
-        SP-01022.6
-        SP-01022.7
         SP-01024.1
         SP-01024.2
         SP-01024.3
@@ -231,6 +232,12 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01025.6
         SP-01025.7
         SP-01025.8
+        SP-01027.1
+        SP-01027.2
+        SP-01028.1
+        SP-01028.2
+        SP-01028.3
+        SP-01028.4
     )
     add_spec_tests(BackgroundRemovalObsTest ${OBS_SPEC_CASES})
     set_tests_properties(${OBS_SPEC_CASES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)
@@ -252,6 +259,10 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-03007.1
         SP-03007.2
         SP-03007.3
+        SP-03008.1
+        SP-03008.2
+        SP-03008.3
+        SP-03008.4
     )
     add_spec_tests(BackgroundRemovalObsTest ${OBS_QUALITY_CASES})
     set_tests_properties(

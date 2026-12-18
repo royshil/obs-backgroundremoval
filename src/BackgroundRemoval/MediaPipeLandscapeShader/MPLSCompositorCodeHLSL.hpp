@@ -200,6 +200,21 @@ float4 PS_RemoveBackground(VertData v_in) : TARGET
 }
 
 /*
+ * The frame over the background image, premultiplied, in linear space: the frame where it is the
+ * foreground, over the background image sampled at uv * backgroundRegion.xy + backgroundRegion.zw,
+ * and the background image alone elsewhere. The target stores it encoded, as it stores the frame.
+ * The pass reads every texture itself (SP-00007 requirement 2).
+ * Uniforms: image (the frame), background, mask, threshold, backgroundRegion.
+ */
+float4 PS_ReplaceBackground(VertData v_in) : TARGET
+{
+	float2 uv = v_in.uv;
+	float4 person = image.Sample(linearSampler, uv) * step(threshold, mask.Sample(linearSampler, uv).r);
+	float4 backdrop = background.Sample(linearSampler, uv * backgroundRegion.xy + backgroundRegion.zw);
+	return person + backdrop * (1.0 - person.a);
+}
+
+/*
  * The downsample filter of Dual filtering (Marius Bjorge, "Bandwidth-Efficient Rendering",
  * SIGGRAPH 2015): the center at weight 1/2 and the four corners of the output texel at 1/8 each.
  * halfPixel is half a texel of the output, the lower resolution, in uv.

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 
+#include <BackgroundRemoval/BackgroundImage/BackgroundImage.hpp>
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
 
 namespace BackgroundRemoval
@@ -24,8 +25,8 @@ constexpr std::int64_t kAuto = 0;
 /// MediaPipe Selfie Segmenter (landscape) on OBS pixel shaders; see MPLSPipeline. 2026-11-20, 0.
 constexpr std::int64_t kMPLS = 5318912;
 
-/// The background image only; see BackgroundImagePipeline. 2026-11-29, 0.
-constexpr std::int64_t kBackgroundImage = 5321216;
+/// Draws nothing; see NullPipeline (SP-00025). 2026-12-17, 0.
+constexpr std::int64_t kNull = 5325824;
 
 } // namespace PipelineIds
 
@@ -102,7 +103,10 @@ class FilterContext final
     /// fails clears it too, so that it is not tried again until one of them changes (SP-00002).
     bool willRecreatePipelineOnNextTick_ = true;
 
-    /// Declared after settings_, so that it is destroyed first.
+    /// The image of v2_BgImagePath while something draws it, which the pipelines borrow.
+    BackgroundImage backgroundImage_;
+
+    /// Declared after settings_ and backgroundImage_, so that it is destroyed first.
     std::unique_ptr<IRenderingPipeline> pipeline_;
 
     /// Set when creating a pipeline threw, a failure that cannot be recovered from: the filter

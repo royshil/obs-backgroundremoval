@@ -200,6 +200,7 @@ Texture2D blurred : register(t1);
 Texture2D mask : register(t2);
 Texture2D probability : register(t3);
 Texture2D guide : register(t4);
+Texture2D background : register(t5);
 
 cbuffer Params : register(b0)
 {
@@ -213,6 +214,7 @@ cbuffer Params : register(b0)
 	float levelScale;
 	float eps;
 	float boxRadius;
+	float4 backgroundRegion;
 };
 
 SamplerState linearSampler : register(s0);
@@ -239,9 +241,10 @@ struct Params
     float eps = 0.0F;
     float boxRadius = 0.0F;
     std::array<float, 1> padding = {0.0F};
+    std::array<float, 4> backgroundRegion = {0.0F, 0.0F, 0.0F, 0.0F};
 };
 
-static_assert(sizeof(Params) == 48, "Params is not packed as the constant buffer");
+static_assert(sizeof(Params) == 64, "Params is not packed as the constant buffer");
 
 /// The registers of the textures of the pixel shaders, as kCompositorDeclarations declares them.
 enum CompositorTextureRegister : UINT
@@ -251,6 +254,7 @@ enum CompositorTextureRegister : UINT
     kMask,
     kProbability,
     kGuide,
+    kBackground,
     kCompositorTextureRegisterCount,
 };
 
@@ -451,12 +455,14 @@ struct MPLSOpsD3D11::Impl
 
 struct MPLSOpsD3D11::CompositorImpl
 {
-    /// Whether a pass reads colour as it is stored and writes it so, or reads it decoded from sRGB and writes it
-    /// encoded with blending, as the draws do.
+    /// Whether a pass reads colour as it is stored and writes it so, reads it decoded from sRGB and writes it encoded
+    /// with blending, as the draws do, or reads it decoded and writes it encoded without blending, as a pass that
+    /// makes a frame does.
     enum class Space
     {
         kRaw,
         kLinear,
+        kEncoded,
     };
 
     ComPtr<ID3D11Device> device;
@@ -475,6 +481,7 @@ struct MPLSOpsD3D11::CompositorImpl
     ComPtr<ID3D11PixelShader> guidedFinalize;
     ComPtr<ID3D11PixelShader> downsample;
     ComPtr<ID3D11PixelShader> upsample;
+    ComPtr<ID3D11PixelShader> replaceBackground;
     ComPtr<ID3D11PixelShader> removeBackground;
     ComPtr<ID3D11PixelShader> drawFrame;
     ComPtr<ID3D11PixelShader> drawBlurred;
@@ -497,7 +504,8 @@ struct MPLSOpsD3D11::CompositorImpl
     void draw(ID3D11PixelShader *shader, ID3D11RenderTargetView *target, std::uint32_t width, std::uint32_t height,
               Space space, const Params &values, ID3D11ShaderResourceView *image, ID3D11ShaderResourceView *blurred,
               ID3D11ShaderResourceView *maskView, ID3D11ShaderResourceView *probabilityView,
-              ID3D11ShaderResourceView *guideView = nullptr) noexcept
+              ID3D11ShaderResourceView *guideView = nullptr,
+              ID3D11ShaderResourceView *backgroundView = nullptr) noexcept
     {
         if (!target)
         {
@@ -534,7 +542,7 @@ struct MPLSOpsD3D11::CompositorImpl
         ID3D11SamplerState *const samplerState = sampler.Get();
         immediate.PSSetSamplers(0, 1, &samplerState);
         const std::array<ID3D11ShaderResourceView *, kCompositorTextureRegisterCount> textures = {
-            image, blurred, maskView, probabilityView, guideView};
+            image, blurred, maskView, probabilityView, guideView, backgroundView};
         immediate.PSSetShaderResources(0, kCompositorTextureRegisterCount, textures.data());
         immediate.Draw(4, 0);
 
@@ -548,7 +556,7 @@ struct MPLSOpsD3D11::CompositorImpl
     static auto viewOf(const Image &image, Space space) noexcept -> ID3D11ShaderResourceView *
     {
         const D3D11Image &d3d11 = d3d11Image(image);
-        return space == Space::kLinear ? d3d11.decodingView.Get() : d3d11.view.Get();
+        return space == Space::kRaw ? d3d11.view.Get() : d3d11.decodingView.Get();
     }
 };
 
@@ -676,6 +684,7 @@ void MPLSOpsD3D11::createCompositorPasses(ID3D11Device *device)
     impl.guidedFinalize = impl.makePixelShader(source, "PS_GuidedFinalize");
     impl.downsample = impl.makePixelShader(source, "PS_Downsample");
     impl.upsample = impl.makePixelShader(source, "PS_Upsample");
+    impl.replaceBackground = impl.makePixelShader(source, "PS_ReplaceBackground");
     impl.removeBackground = impl.makePixelShader(source, "PS_RemoveBackground");
     impl.drawFrame = impl.makePixelShader(source, "PS_DrawFrame");
     impl.drawBlurred = impl.makePixelShader(source, "PS_DrawBlurred");
@@ -1075,6 +1084,20 @@ void MPLSOpsD3D11::run(const UpsampleOp &op) noexcept
         compositor_->upsample.Get(), d3d11Image(op.target).target.Get(), op.target.width, op.target.height,
         CompositorImpl::Space::kRaw, params, CompositorImpl::viewOf(op.unblurred, CompositorImpl::Space::kRaw),
         CompositorImpl::viewOf(op.lower, CompositorImpl::Space::kRaw), d3d11Image(op.mask).view.Get(), nullptr);
+}
+
+// The frame and the background read decoded and the composite written encoded, as OBS stores a frame rendered in the
+// sRGB color space; the mask as it is.
+void MPLSOpsD3D11::run(const ReplaceBackgroundOp &op) noexcept
+{
+    Params params;
+    params.threshold = op.threshold;
+    params.backgroundRegion = op.region;
+    compositor_->draw(compositor_->replaceBackground.Get(), d3d11Image(op.target).encodingTarget.Get(), op.target.width,
+                      op.target.height, CompositorImpl::Space::kEncoded, params,
+                      CompositorImpl::viewOf(op.frame, CompositorImpl::Space::kEncoded), nullptr,
+                      d3d11Image(op.mask).view.Get(), nullptr, nullptr,
+                      CompositorImpl::viewOf(op.background, CompositorImpl::Space::kEncoded));
 }
 
 // As render_filter_tex() draws an sRGB-aware filter: the frame and the blur read decoded, the mask as it is, and the

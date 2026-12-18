@@ -11,9 +11,9 @@
 
 #include <obs-module.h>
 
-#include <BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.hpp>
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
+#include <BackgroundRemoval/NullPipeline.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
 #include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
@@ -41,7 +41,8 @@ void getDefaults(obs_data_t *settings) noexcept
     obs_data_set_default_bool(settings, kBlurBgKey, false);
     obs_data_set_default_double(settings, kBlurBgFactorKey, 4.0);
     obs_data_set_default_int(settings, kBlurBgFocusRatioKey, -100);
-    obs_data_set_default_string(settings, kBackgroundImagePathKey, "");
+    obs_data_set_default_bool(settings, kReplaceBgKey, false);
+    obs_data_set_default_string(settings, kBgImagePathKey, "");
     obs_data_set_default_double(settings, kLoadBudgetKey, MPLSPipeline::kDefaultLoadBudget);
 }
 
@@ -76,6 +77,15 @@ void FilterContext::update(obs_data_t *settings) noexcept
     obs_data_clear(settings_.get());
     obs_data_apply(settings_.get(), settings);
 
+    // The image is loaded only while the background is replaced (SP-00010).
+    const bool drawsImage = obs_data_get_bool(settings_.get(), kReplaceBgKey);
+    const char *const imagePath = obs_data_get_string(settings_.get(), kBgImagePathKey);
+    backgroundImage_.setPath(drawsImage && imagePath ? imagePath : "");
+    if (drawsImage && (!imagePath || imagePath[0] == '\0'))
+    {
+        obs_log_warning("The background image could not be loaded: no image is chosen");
+    }
+
     // Switching between Auto and the pipeline it selects recreates the pipeline too.
     if (selectedPipelineId() != previousPipelineId || (pipeline_ && !pipeline_->update()))
     {
@@ -87,6 +97,8 @@ void FilterContext::videoTick(float seconds) noexcept
 {
     if (source_ == nullptr)
         return;
+
+    backgroundImage_.tick(seconds);
 
     // Starts the frame before any return below, and even while the parent is not showing: the parent
     // may become shown in its own video_tick after this one and be rendered in this frame, which must
@@ -151,10 +163,10 @@ try
     case PipelineIds::kAuto:
     case PipelineIds::kMPLS:
         obs_log(LOG_INFO, "Creating the MediaPipe (Landscape) shader pipeline (%ux%u)", targetWidth_, targetHeight_);
-        return std::make_unique<MPLSPipeline>(settings_.get(), source_, targetWidth_, targetHeight_);
-    case PipelineIds::kBackgroundImage:
-        obs_log(LOG_INFO, "Creating the background image pipeline (%ux%u)", targetWidth_, targetHeight_);
-        return std::make_unique<BackgroundImagePipeline>(settings_.get(), source_, targetWidth_, targetHeight_);
+        return std::make_unique<MPLSPipeline>(settings_.get(), backgroundImage_, source_, targetWidth_, targetHeight_);
+    case PipelineIds::kNull:
+        obs_log(LOG_INFO, "Creating the null pipeline (%ux%u)", targetWidth_, targetHeight_);
+        return std::make_unique<NullPipeline>();
     default:
         obs_log(LOG_ERROR, "Unknown rendering pipeline ID: %lld", static_cast<long long>(pipelineId));
         return nullptr;
@@ -276,17 +288,21 @@ obs_properties_t *getProperties(void *) noexcept
         obs_properties_add_list(pGeneral, kPipelineIdKey, tr(tPipeline{}), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
     obs_property_list_add_int(pipeline, tr(tAuto{}), PipelineIds::kAuto);
     obs_property_list_add_int(pipeline, tr(tMediaPipeLandscapeDefaultGPU{}), PipelineIds::kMPLS);
-    obs_property_list_add_int(pipeline, tr(tBackgroundImageOnly{}), PipelineIds::kBackgroundImage);
+    obs_property_list_add_int(pipeline, tr(tNone{}), PipelineIds::kNull);
     obs_property_set_long_description(pipeline, tr(tPipelineDescription{}));
-
-    obs_property_t *const backgroundImage =
-        obs_properties_add_path(pGeneral, kBackgroundImagePathKey, tr(tBackgroundImage{}), OBS_PATH_FILE,
-                                tr(tBackgroundImageFilter{}), nullptr);
-    obs_property_set_long_description(backgroundImage, tr(tBackgroundImageDescription{}));
 
     obs_property_t *const loadBudget =
         obs_properties_add_float_slider(pGeneral, kLoadBudgetKey, tr(tLoadBudget{}), 0.0, 1.0, 0.05);
     obs_property_set_long_description(loadBudget, tr(tLoadBudgetDescription{}));
+
+    // MARK: - Replace Background Properties
+
+    obs_properties_t *const pReplace = obs_properties_create();
+    obs_properties_add_group(p, kReplaceBgKey, tr(tReplaceBackground{}), OBS_GROUP_CHECKABLE, pReplace);
+
+    obs_property_t *const backgroundImage = obs_properties_add_path(
+        pReplace, kBgImagePathKey, tr(tBackgroundImage{}), OBS_PATH_FILE, tr(tBackgroundImageFilter{}), nullptr);
+    obs_property_set_long_description(backgroundImage, tr(tBackgroundImageDescription{}));
 
     // MARK: - Blur Background Properties
 

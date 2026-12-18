@@ -39,8 +39,8 @@ class PipelineHarness final
         obs_data_set_default_double(settings_, BackgroundRemoval::kLoadBudgetKey,
                                     BackgroundRemoval::MPLSPipeline::kDefaultLoadBudget);
         obs_enter_graphics();
-        pipeline_ =
-            std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, scene.filter(handleIndex), width_, height_);
+        pipeline_ = std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, noBackgroundImage_,
+                                                                      scene.filter(handleIndex), width_, height_);
         obs_leave_graphics();
     }
 
@@ -122,6 +122,8 @@ class PipelineHarness final
     /// Settings with no blur and the default load budget. The pipeline borrows them, so they
     /// outlive it.
     obs_data_t *const settings_ = obs_data_create();
+    /// No background image, which the pipeline borrows.
+    const BackgroundRemoval::BackgroundImage noBackgroundImage_;
     const std::uint32_t width_;
     const std::uint32_t height_;
     std::unique_ptr<BackgroundRemoval::MPLSPipeline> pipeline_;

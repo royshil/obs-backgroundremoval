@@ -56,9 +56,10 @@ its translator, and the plugin does not depend on which version fixes it.
 
 ## Verified by
 
-- SP-01022: Background image pipeline
+- SP-01022: Background image
 - SP-03003: MediaPipe Selfie Segmenter inference
 - SP-03004: Blur strength
 - SP-03005: Blur focus ratio
 - SP-03006: Kept pixels
 - SP-03007: Translucent source
+- SP-03008: Background replacement

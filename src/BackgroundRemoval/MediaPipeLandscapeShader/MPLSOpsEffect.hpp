@@ -96,6 +96,8 @@ struct MPLSEffect final
     gs_eparam_t *const epGuide;
     gs_eparam_t *const epEps;
     gs_eparam_t *const epBoxRadius;
+    gs_eparam_t *const epBackground;
+    gs_eparam_t *const epBackgroundRegion;
 };
 
 /// The effect of MPLSOpsEffect, compiled on the first call inside the graphics context and shared by every pipeline;
@@ -187,6 +189,7 @@ class MPLSOpsEffect final : public MPLSOps, public MPLSCompositorOps
     void run(const GuidedFinalizeOp &op) noexcept override;
     void run(const DownsampleOp &op) noexcept override;
     void run(const UpsampleOp &op) noexcept override;
+    void run(const ReplaceBackgroundOp &op) noexcept override;
     void run(const RemoveBackgroundOp &op) noexcept override;
     void run(const DrawFrameOp &op) noexcept override;
     void run(const DrawBlurredOp &op) noexcept override;

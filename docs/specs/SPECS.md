@@ -18,7 +18,7 @@
 - [SP-00007: Shader forms that every renderer translates alike](SP-00007_shader-forms-every-renderer-translates-alike.md)
 - [SP-00008: Pipeline IDs are assigned by date](SP-00008_pipeline-ids-by-date.md)
 - [SP-00009: The MediaPipe pipeline, which Auto selects](SP-00009_mediapipe-pipeline-and-auto.md)
-- [SP-00010: The background image pipeline](SP-00010_background-image-pipeline.md)
+- [SP-00010: The background image](SP-00010_background-image.md)
 - [SP-00011: Settings keys start with v2_ and keep their meaning](SP-00011_settings-keys-v2.md)
 - [SP-00012: Standard library features available at the minimum targets](SP-00012_standard-library-at-the-minimum-targets.md)
 - [SP-00013: A C module over a C++ static library](SP-00013_c-module-over-cpp-static-library.md)
@@ -33,6 +33,7 @@
 - [SP-00022: Inference gate](SP-00022_inference-gate.md)
 - [SP-00023: The inference gate in the MediaPipe pipeline](SP-00023_inference-gate-in-the-mediapipe-pipeline.md)
 - [SP-00024: GPU features available at the minimum targets](SP-00024_gpu-features-at-the-minimum-targets.md)
+- [SP-00025: The pipeline None draws nothing](SP-00025_null-pipeline.md)
 
 ## Plugin unit test cases
 
@@ -50,11 +51,13 @@
 - [SP-01014: Unknown pipeline](SP-01014_bgrm-unknown-pipeline.feature)
 - [SP-01015: Repeated pipeline selection changes](SP-01015_bgrm-repeated-pipeline-selection-changes.feature)
 - [SP-01021: Semantic version](SP-01021_pg-semver.feature)
-- [SP-01022: Background image pipeline](SP-01022_bgrm-background-image-pipeline.feature)
+- [SP-01022: Background image](SP-01022_bgrm-background-image.feature)
 - [SP-01023: Compiled-in locale strings](SP-01023_pl-locale.feature)
 - [SP-01024: Once per video frame](SP-01024_bgrm-once-per-video-frame.feature)
 - [SP-01025: Inference gate](SP-01025_bgrm-inference-gate.feature)
 - [SP-01026: Inference gate rule](SP-01026_bgrm-inference-gate-rule.feature)
+- [SP-01027: Background replacement settings](SP-01027_bgrm-background-replacement-settings.feature)
+- [SP-01028: Null pipeline](SP-01028_bgrm-null-pipeline.feature)
 
 ## Plugin user scenario cases
 
@@ -72,3 +75,4 @@
 - [SP-03005: Blur focus ratio](SP-03005_bgrm-blur-focus-ratio.feature)
 - [SP-03006: Kept pixels](SP-03006_bgrm-kept-pixels.feature)
 - [SP-03007: Translucent source](SP-03007_bgrm-translucent-source.feature)
+- [SP-03008: Background replacement](SP-03008_bgrm-background-replacement.feature)

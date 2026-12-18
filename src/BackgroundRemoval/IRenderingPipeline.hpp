@@ -37,8 +37,12 @@ inline constexpr long long kMaskRefinementGuidedFilter = 1;
 /// The value of the refined mask from which a pixel is in the foreground, in [0, 1], default 0.5.
 inline constexpr const char *kMaskThresholdKey = "v2_MaskThreshold";
 
-/// The image of the background image pipeline.
-inline constexpr const char *kBackgroundImagePathKey = "v2_BackgroundImagePath";
+/// Draws the background behind the person with the image of kBgImagePathKey instead of making it transparent;
+/// default false. With kBlurBgKey, the blur applies to the image behind the person.
+inline constexpr const char *kReplaceBgKey = "v2_ReplaceBg";
+
+/// The image of the background, drawn when kReplaceBgKey is set.
+inline constexpr const char *kBgImagePathKey = "v2_BgImagePath";
 
 /// How much of the time the network may run, in [0, 1], default 0.5: 1 runs it on any change beyond the noise, 0 as
 /// seldom as the inference gate allows. A felt dial, not a share: the MediaPipe pipeline maps it to the tolerance of
@@ -58,7 +62,7 @@ inline constexpr const char *kLoadBudgetKey = "v2_LoadBudget";
 ///
 /// A constructor throws only on a failure that cannot be recovered from, such as an effect that
 /// does not compile; the filter then stops creating pipelines. A failure that the user can fix, such
-/// as a background image that cannot be loaded, is logged, and the pipeline draws nothing.
+/// as a background image that cannot be loaded, is logged, and the pipeline draws without it.
 class IRenderingPipeline
 {
   public:
@@ -67,8 +71,7 @@ class IRenderingPipeline
     // MARK: - OBS lifecycle handlers
 
     /// Reads the settings again after the filter's settings changed.
-    /// @return false when the pipeline cannot follow the new settings, such as a new background
-    /// image, and has to be recreated.
+    /// @return false when the pipeline cannot follow the new settings and has to be recreated.
     [[nodiscard]] virtual auto update() noexcept -> bool = 0;
 
     /// Starts a video frame. Called once per frame from video_tick, before every videoRender() of

@@ -71,7 +71,8 @@ TEST_CASE("BENCH once per video frame")
     obs_data_t *const settings = obs_data_create();
     obs_enter_graphics();
     {
-        BackgroundRemoval::MPLSPipeline pipeline(settings, scene.filter(0), width, height);
+        const BackgroundRemoval::BackgroundImage noBackgroundImage;
+        BackgroundRemoval::MPLSPipeline pipeline(settings, noBackgroundImage, scene.filter(0), width, height);
         gs_texrender_t *texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
         gs_stagesurf_t *stage = gs_stagesurface_create(BackgroundRemoval::MPLSPipeline::kModelWidth,
                                                        BackgroundRemoval::MPLSPipeline::kModelHeight, GS_R8);

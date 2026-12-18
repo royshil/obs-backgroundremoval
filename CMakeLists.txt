@@ -124,7 +124,7 @@ target_include_directories(${CMAKE_PROJECT_NAME}_pluginlibs PUBLIC "${CMAKE_CURR
 target_sources(
     ${CMAKE_PROJECT_NAME}_pluginlibs
     PRIVATE
-        src/BackgroundRemoval/BackgroundImage/BackgroundImagePipeline.cpp
+        src/BackgroundRemoval/BackgroundImage/BackgroundImage.cpp
         src/BackgroundRemoval/FilterContext.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.cpp

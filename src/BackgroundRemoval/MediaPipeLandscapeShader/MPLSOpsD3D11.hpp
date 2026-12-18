@@ -38,8 +38,10 @@ namespace BackgroundRemoval
 /// libobs-d3d11 compiles them; each pass a strip of four vertices over its target, with one fragment per texel at its
 /// centre; textures sampled bilinearly with clamped addressing. Colour images are B8G8R8A8_TYPELESS textures, as
 /// libobs-d3d11 makes GS_BGRA: the passes of prepare() read and write them through B8G8R8A8_UNORM views, as they are
-/// stored, and the draws read them through B8G8R8A8_UNORM_SRGB views, decoded, and blend into the output by the source
-/// alpha through an B8G8R8A8_UNORM_SRGB target, in linear space, as libobs-d3d11 draws an sRGB-aware filter.
+/// stored, except the composite over the background image, which reads them decoded and writes through a
+/// B8G8R8A8_UNORM_SRGB target without blending, and the draws read them through B8G8R8A8_UNORM_SRGB views, decoded, and
+/// blend into the output by the source alpha through an B8G8R8A8_UNORM_SRGB target, in linear space, as libobs-d3d11
+/// draws an sRGB-aware filter.
 ///
 /// It runs on the immediate context of the device it is given, on one thread at a time.
 class MPLSOpsD3D11 final : public MPLSOps, public MPLSCompositorOps
@@ -113,6 +115,7 @@ class MPLSOpsD3D11 final : public MPLSOps, public MPLSCompositorOps
     void run(const GuidedFinalizeOp &op) noexcept override;
     void run(const DownsampleOp &op) noexcept override;
     void run(const UpsampleOp &op) noexcept override;
+    void run(const ReplaceBackgroundOp &op) noexcept override;
     void run(const RemoveBackgroundOp &op) noexcept override;
     void run(const DrawFrameOp &op) noexcept override;
     void run(const DrawBlurredOp &op) noexcept override;
