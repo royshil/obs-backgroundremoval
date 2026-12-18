@@ -164,6 +164,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         BackgroundImageObsTest.cpp
         BackgroundReplacementObsTest.cpp
         NullPipelineObsTest.cpp
+        PipelineFailureObsTest.cpp
         FilterSizeObsTest.cpp
         FilterOutputObsTest.cpp
         FrameOnceObsTest.cpp
@@ -239,6 +240,12 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01028.3
         SP-01028.4
     )
+    # SP-01029 makes the pipeline fail to create a texture wider than the renderer allows. OpenGL and
+    # Direct3D 11 report the failure, but Metal aborts the process in its validation of the texture
+    # descriptor, so the cases are left out when the tests run on Metal.
+    if(NOT (APPLE AND OBS_TEST_MACOS_GRAPHICS_MODULE STREQUAL "libobs-metal"))
+        list(APPEND OBS_SPEC_CASES SP-01029.1 SP-01029.2)
+    endif()
     add_spec_tests(BackgroundRemovalObsTest ${OBS_SPEC_CASES})
     set_tests_properties(${OBS_SPEC_CASES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)
 

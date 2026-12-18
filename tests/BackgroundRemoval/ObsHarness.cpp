@@ -485,6 +485,17 @@ Scene::Scene(const std::string &imageFile, std::vector<FilterSpec> filters, Visi
     : visibility_(visibility)
 {
     source_ = createImageSource(imageFile, "Portrait");
+    build(filters);
+}
+
+Scene::Scene(const SourceSpec &source, std::vector<FilterSpec> filters, Visibility visibility) : visibility_(visibility)
+{
+    source_ = createSource(source.id.c_str(), "Source", source.settingsJson);
+    build(filters);
+}
+
+void Scene::build(const std::vector<FilterSpec> &filters)
+{
     clearLog();
     int index = 0;
     for (const FilterSpec &spec : filters)
