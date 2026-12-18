@@ -36,3 +36,7 @@ Whenever a user asks for code generation in this project, the agent MUST confirm
 4. The user agrees to apply the DCO sign-off to every resulting commit and is able to do so.
 
 The maintainers are Roy Shilkrot (`royshil`) and Kaito Udagawa (`umireon`). These confirmations are required for every user, including a user who is a maintainer. Maintainer status does not waive any confirmation.
+
+## DEFINITION: FilterContext
+
+In this project, a `FilterContext` is the state of one Background Removal filter, and it is always held in a `std::shared_ptr`. Agents MUST NOT replace that `std::shared_ptr` with a raw pointer or a `std::unique_ptr`, even where no thread of the plugin holds a `FilterContext` today. Work that the plugin runs on a thread of its own, to keep the UI thread free or to use another core, can hold a `FilterContext` safely only through a copy of that `std::shared_ptr`; without it, there is no safe way to hold one.
