@@ -34,7 +34,7 @@ auto countLogLines(const std::string &line) -> std::size_t;
 [[nodiscard]] auto waitFrames(int frames) -> bool;
 
 /// Waits, frame by frame, until condition holds, for at most 10 seconds; returns whether it held.
-/// For what the plugin does on a thread of its own, such as decoding the background image.
+/// For what the plugin does in a later video tick, such as loading the background image.
 [[nodiscard]] auto eventually(const std::function<bool()> &condition) -> bool;
 
 /// The full path of a file in tests/data.

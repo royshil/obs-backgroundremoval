@@ -4,10 +4,6 @@
 
 #include "BackgroundImage.hpp"
 
-#include <exception>
-#include <system_error>
-#include <utility>
-
 #include <sys/stat.h>
 
 #include <util/bmem.h>
@@ -43,8 +39,6 @@ auto modificationTimeOf(const std::string &path) noexcept -> std::time_t
 
 BackgroundImage::~BackgroundImage() noexcept
 {
-    joinDecoding();
-    bfree(decoded_.data);
     destroyTexture();
 }
 
@@ -58,38 +52,18 @@ void BackgroundImage::setPath(const std::string &path) noexcept
     modified_.reset();
     sinceCheck_ = 0.0F;
     destroyTexture();
-
-    if (decoder_.joinable())
-    {
-        // The decoding of the former path finishes on its own; tick() drops its result and starts this one.
-        decodingStale_ = true;
-        return;
-    }
-    startDecoding();
 }
 
 void BackgroundImage::tick(float seconds) noexcept
 {
-    if (decoder_.joinable())
+    // An empty path draws no image; FilterContext warns when the replacement is on with no image chosen.
+    if (path_.empty())
     {
-        if (!decodedReady_.load(std::memory_order_acquire))
-        {
-            return;
-        }
-        joinDecoding();
-        Decoded decoded = std::exchange(decoded_, Decoded{});
-        if (std::exchange(decodingStale_, false))
-        {
-            bfree(decoded.data);
-            startDecoding();
-            return;
-        }
-        createTexture(decoded);
         return;
     }
-
-    if (path_.empty() || !modified_)
+    if (!modified_)
     {
+        load();
         return;
     }
     sinceCheck_ += seconds;
@@ -100,89 +74,58 @@ void BackgroundImage::tick(float seconds) noexcept
     sinceCheck_ = 0.0F;
     if (modificationTimeOf(path_) != *modified_)
     {
-        // The image that was loaded stays until the new one is decoded.
-        startDecoding();
+        // The image that was loaded stays when the new one cannot be decoded.
+        load();
     }
 }
 
-void BackgroundImage::startDecoding() noexcept
+void BackgroundImage::load() noexcept
 {
-    // An empty path draws no image; FilterContext warns when the replacement is on with no image chosen.
-    if (path_.empty())
+    modified_ = modificationTimeOf(path_);
+    sinceCheck_ = 0.0F;
+
+#if defined(_WIN32)
+    // libobs decodes a JPEG XR image with WIC, which needs COM on the calling thread.
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+#endif
+    // Decoded as the OBS Studio image source decodes it, with premultiplied alpha; an animated image gives its first
+    // frame. gs_create_texture_file_data2() is exported by OBS Studio 30 to 33, while the gs_image_file4 functions are
+    // not exported by OBS Studio 33.
+    gs_color_format format = GS_UNKNOWN;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::uint8_t *const data =
+        gs_create_texture_file_data2(path_.c_str(), GS_IMAGE_ALPHA_PREMULTIPLY, &format, &width, &height);
+#if defined(_WIN32)
+    if (SUCCEEDED(com))
     {
+        CoUninitialize();
+    }
+#endif
+
+    if (!data || format == GS_UNKNOWN || width == 0 || height == 0)
+    {
+        bfree(data);
+        obs_log_warning("The background image could not be loaded: %s", path_.c_str());
         return;
     }
 
-    modified_ = modificationTimeOf(path_);
-    sinceCheck_ = 0.0F;
-    decodedReady_.store(false, std::memory_order_relaxed);
-    try
+    obs_enter_graphics();
+    const std::uint8_t *levels[] = {data};
+    gs_texture_t *const texture = gs_texture_create(width, height, format, 1, levels, 0);
+    if (texture)
     {
-        decoder_ = std::thread([this, path = path_]() noexcept {
-#if defined(_WIN32)
-            // libobs decodes a JPEG XR image with WIC, which needs COM on the calling thread.
-            const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-#endif
-            // Decoded as the OBS Studio image source decodes it, with premultiplied alpha; an animated image gives its
-            // first frame. gs_create_texture_file_data2() is exported by OBS Studio 30 to 33, while the gs_image_file4
-            // functions are not exported by OBS Studio 33.
-            Decoded decoded;
-            decoded.data = gs_create_texture_file_data2(path.c_str(), GS_IMAGE_ALPHA_PREMULTIPLY, &decoded.format,
-                                                        &decoded.width, &decoded.height);
-            if (!decoded.data || decoded.format == GS_UNKNOWN || decoded.width == 0 || decoded.height == 0)
-            {
-                bfree(decoded.data);
-                decoded = Decoded{};
-                obs_log_warning("The background image could not be loaded: %s", path.c_str());
-            }
-#if defined(_WIN32)
-            if (SUCCEEDED(com))
-            {
-                CoUninitialize();
-            }
-#endif
-            decoded_ = decoded;
-            decodedReady_.store(true, std::memory_order_release);
-        });
+        gs_texture_destroy(texture_);
+        texture_ = texture;
+        width_ = width;
+        height_ = height;
     }
-    catch (const std::system_error &error)
+    else
     {
-        obs_log_warning("The background image could not be loaded: %s", error.what());
+        obs_log_warning("The background image could not be loaded: %s", path_.c_str());
     }
-}
-
-void BackgroundImage::joinDecoding() noexcept
-{
-    if (decoder_.joinable())
-    {
-        decoder_.join();
-    }
-}
-
-void BackgroundImage::createTexture(Decoded &decoded) noexcept
-{
-    // A decoding or a texture that failed keeps the image that was loaded, if any: a new path has dropped it already,
-    // so only a reload of the same file keeps one.
-    if (decoded.data)
-    {
-        obs_enter_graphics();
-        const std::uint8_t *levels[] = {decoded.data};
-        gs_texture_t *const texture = gs_texture_create(decoded.width, decoded.height, decoded.format, 1, levels, 0);
-        if (texture)
-        {
-            gs_texture_destroy(texture_);
-            texture_ = texture;
-            width_ = decoded.width;
-            height_ = decoded.height;
-        }
-        else
-        {
-            obs_log_warning("The background image could not be loaded: %s", path_.c_str());
-        }
-        obs_leave_graphics();
-    }
-    bfree(decoded.data);
-    decoded.data = nullptr;
+    obs_leave_graphics();
+    bfree(data);
 }
 
 void BackgroundImage::destroyTexture() noexcept

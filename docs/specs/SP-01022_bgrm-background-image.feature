@@ -15,7 +15,7 @@ Feature: Background image
     And the source is shown in the program output, so it is active and showing
     And "the background" is the pixels that the filter with default settings, over the same filters, draws transparent
     And "the output shows the quadrants" means that every pixel of the background more than 2 pixels away from the edges between the quadrants is opaque and within 2 of the color of its quadrant, in each channel, and that the background is more than a tenth of the output
-    And "eventually" means within 10 seconds while the source is rendered, since the image is decoded on a thread of its own
+    And "eventually" means within 10 seconds while the source is rendered, since the image is loaded by a later video tick
 
   @SP-01022.1
   Scenario: The image is drawn behind the person at the size of the target

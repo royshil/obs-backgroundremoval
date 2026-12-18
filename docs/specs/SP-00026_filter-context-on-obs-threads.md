@@ -64,12 +64,6 @@ plugin keeps one without such threads.
 4. The destructor of `FilterContext` releases its graphics resources inside the graphics context,
    which it enters itself.
 
-## Known gap
-
-`BackgroundImage`, a member of `FilterContext`, decodes the image on a `std::thread` of its own
-(SP-00010), against Requirement 3. Its destructor joins the thread, so the thread never outlives
-the context, but the decoding is to move to the threads of OBS Studio when SP-00010 is revised.
-
 ## Rejected alternatives
 
 - A `std::shared_ptr` that each callback copies: libobs already keeps the callbacks apart from

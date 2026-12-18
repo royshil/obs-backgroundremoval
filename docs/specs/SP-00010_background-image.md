@@ -12,8 +12,8 @@ platforms: All
 
 The filter can replace the background with an image that the user chooses. The MediaPipe pipeline
 keeps the person from the source and draws the image behind them (SP-00009). The filter loads the
-image itself, apart from any pipeline, on a thread of its own, and loads it again when the file
-changes. The image covers the output.
+image itself, apart from any pipeline, on the graphics thread as the OBS Studio image source does,
+and loads it again when the file changes. The image covers the output.
 
 ## Rationale
 
@@ -23,10 +23,12 @@ belongs to the filter rather than to a pipeline. A new image then changes what t
 without recreating the network, and a new size of the target or a new pipeline does not decode the
 image again.
 
-Decoding a photograph takes far longer than a frame. On the graphics thread it would stop every
-source of OBS Studio for that time, so it runs on a thread of its own, and only the texture is
-created on the graphics thread, which is quick. Users edit the image while they stream, so the
-filter follows the file as the OBS Studio image source does, by its modification time.
+Decoding a photograph takes longer than a frame, and on the graphics thread it holds up every
+source of OBS Studio for that time. It happens only when the user chooses an image or the file
+changes, and the OBS Studio image source decodes on the same thread for the same reason, so the
+filter accepts that pause rather than run a thread of its own: the filter context stays on the
+threads of OBS Studio (SP-00026). Users edit the image while they stream, so the filter follows the
+file as the image source does, by its modification time.
 
 An image rarely has the shape of the output, and a camera frame has no margin to leave empty: the
 image covers the output, as the virtual backgrounds of video calls do. A user who wants another
@@ -45,36 +47,36 @@ framing prepares the image to the shape of the output.
 
 ### Loading
 
-5. The image is decoded with `gs_create_texture_file_data2()` and the alpha mode
-   `GS_IMAGE_ALPHA_PREMULTIPLY` on a `std::thread` of its own (SP-00012), which initializes COM on
-   Windows, where libobs decodes JPEG XR with WIC. The `gs_image_file4` functions are not used: OBS
-   Studio 33 does not export them.
-6. The first `video_tick` after the decoding has finished creates the texture inside the graphics
-   context, and the texture is destroyed inside the graphics context.
-7. A new path drops the image that was loaded at once, and nothing is drawn as the image until the
-   new one is loaded. A path that changes while a decoding is in progress lets that decoding finish,
-   drops its result, and decodes the new path after it.
+5. The image is decoded in `video_tick`, on the graphics thread, with
+   `gs_create_texture_file_data2()` and the alpha mode `GS_IMAGE_ALPHA_PREMULTIPLY`, with COM
+   initialized around it on Windows, where libobs decodes JPEG XR with WIC. The `gs_image_file4`
+   functions are not used: OBS Studio 33 does not export them. No thread of the plugin decodes it
+   (SP-00026).
+6. The texture is created right after the decoding, inside the graphics context, and is destroyed
+   inside the graphics context.
+7. A new path drops the image that was loaded at once, and the next `video_tick` loads the new one.
 8. Once a second, `video_tick` compares the modification time of the file with the one it had when
-   its decoding started, and decodes the file again when they differ. The image that was loaded
+   it was last loaded, and loads the file again when they differ. The image that was loaded
    stays until the new one is loaded, and stays when the new one cannot be decoded.
 9. An animated image shows its first frame only.
 10. When the image is drawn with an empty path, or the file of a new path cannot be decoded, the
     filter logs a warning and holds no image. It does not try again until the path or the modification time of the file changes. A
     missing image is the user's to fix, not a failure of the pipeline, so it throws no exception
     (SP-00002).
-11. Destroying the filter waits for a decoding in progress.
 
 ### Drawing
 
-12. The image covers the output: it is scaled by the same factor in both directions until it fills
+11. The image covers the output: it is scaled by the same factor in both directions until it fills
     the output, centered, and what extends beyond the output is cut off.
-13. The image is sampled linearly and decoded from sRGB, as the OBS Studio image source draws it, so
+12. The image is sampled linearly and decoded from sRGB, as the OBS Studio image source draws it, so
     that its colors match the image source. Its alpha is kept.
-14. While the filter holds no image, nothing is drawn as the image: the MediaPipe pipeline removes
+13. While the filter holds no image, nothing is drawn as the image: the MediaPipe pipeline removes
     the background (SP-00001).
 
 ## Known limits
 
+- Decoding holds up the graphics thread, and so every source of OBS Studio, for the time it takes,
+  when an image is chosen and when its file changes. A large photograph can take several frames.
 - The modification time is compared in whole seconds, so a change in the same second as the
   decoding before it is not picked up until the file changes again.
 - The modification time is read on the graphics thread, in `video_tick`, as the OBS Studio image
@@ -96,8 +98,9 @@ framing prepares the image to the shape of the output.
   behind the person.
 - Loading the image in the pipeline and recreating the pipeline for a new image: it recreates the
   network for each image, and decodes the image again for each new size of the target.
-- Decoding the image on the graphics thread: a large image holds up every source for several
-  frames.
+- Decoding the image on a `std::thread` of its own, or on a worker shared by the filters: it gives
+  the filter context to a thread that OBS Studio does not manage (SP-00026), to avoid a pause that
+  comes only when the image is chosen or its file changes.
 
 ## Verified by
 
