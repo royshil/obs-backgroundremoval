@@ -292,10 +292,10 @@ set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
 string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
 set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal and low-light enhancement for OBS Studio")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal for OBS Studio")
 # Debian wants the lines of a description to fit in 80 columns.
 set(CPACK_PACKAGE_DESCRIPTION
-    "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video, as well as enhance low-light scenes."
+    "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video."
 )
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/royshil/obs-backgroundremoval")
 

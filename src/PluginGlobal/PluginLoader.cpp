@@ -269,7 +269,7 @@ const char *pluginloader_get_name(void) noexcept
 
 const char *pluginloader_get_description(void) noexcept
 {
-    return "A plugin for OBS Studio that allows you to replace the background in portrait images and video, as well as enhance low-light scenes";
+    return "A plugin for OBS Studio that allows you to replace the background in portrait images and video";
 }
 
 const char *pluginloader_get_author(void) noexcept

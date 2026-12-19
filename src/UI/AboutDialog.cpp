@@ -92,7 +92,7 @@ void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnable
     headerLayout->addWidget(logoLabel);
 
     auto *productLayout = new QVBoxLayout;
-    productNameLabel->setText(tr("Portrait Background Removal / Virtual Green-screen and Low-Light Enhancement"));
+    productNameLabel->setText(tr("Portrait Background Removal / Virtual Green-screen"));
     QFont productNameFont = productNameLabel->font();
     productNameFont.setPointSizeF(productNameFont.pointSizeF() * 1.5);
     productNameFont.setBold(true);
@@ -137,9 +137,8 @@ void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnable
             .arg(tr("Community")));
     linksLayout->addWidget(communityLink);
     linksLayout->addWidget(communitySeparator);
-    obsForumLink->setText(QStringLiteral("<a href=\"https://obsproject.com/forum/resources/"
-                                         "background-removal-virtual-green-screen-low-light-enhance.1260/\">%1</a>")
-                              .arg(tr("OBS Forum")));
+    obsForumLink->setText(
+        QStringLiteral("<a href=\"https://obsproject.com/forum/resources/1260/\">%1</a>").arg(tr("OBS Forum")));
     linksLayout->addWidget(obsForumLink);
     linksLayout->addStretch();
     rootLayout->addLayout(linksLayout);
