@@ -140,6 +140,9 @@ When the About dialog is closed with update notifications set to a value, the ta
 
 Because it keeps `version`, closing the About dialog keeps the invariant of the startup.
 
+When update notifications are enabled as the dialog closes and `update.ini` is valid with
+`check_for_updates` true, the plugin then fetches the latest version (SP-00019).
+
 ## Known limits
 
 Each of these can show the dialog once more, or keep it away, but none shows it at every startup.

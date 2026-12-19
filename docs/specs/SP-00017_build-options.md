@@ -37,7 +37,8 @@ are therefore switched on explicitly, and their names say what they do.
 2. Without `ENABLE_UPDATE_CHECKER`, the plugin neither links libcurl nor fetches anything; the
    startup procedure and the About dialog behave the same otherwise.
 3. Every build of CI sets `ENABLE_UPDATE_CHECKER`. Beyond that:
-    - The Linux jobs always build and run the tests.
+    - The Ubuntu, Debian and Arch Linux jobs build and run the tests, and the quality job runs the
+      quality cases (SP-03000). The DEB and RPM jobs build the packages only, without the tests.
     - The macOS job builds and runs the tests, except in a release build. Its tests run on
       `libobs-metal` (SP-00007, SP-03000).
     - The Windows job builds the plugin only, without the tests.

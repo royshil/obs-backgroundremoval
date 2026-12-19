@@ -28,7 +28,8 @@ a scene does not draw a source whose size is 0.
    inside the graphics context.
 2. The pipeline is recreated when the pipeline selection or the target's size changes, and never
    for the background image, which the filter loads apart from the pipeline (SP-00010). A
-   combination that failed to create is not retried until one of them changes again.
+   selection that yields no pipeline, such as an unknown pipeline ID, is not tried again until one
+   of them changes again. A pipeline whose constructor throws stops the filter (Requirement 8).
 3. The target's size is its base size, `obs_source_get_base_width/height(target)`. It reflects
    any size-changing filter before this one. `obs_source_get_width/height` of the parent source
    would return the size of its first filter, possibly this filter, under the parent's filter

@@ -47,10 +47,6 @@ The guarantee rests on these behaviors of libobs, as of OBS Studio 30.2.3 (`vend
 So no callback runs while `destroy` does, the context is deleted in `destroy` only, and its
 destructor can release its graphics resources there.
 
-The plugin used to keep the context in a `std::shared_ptr` that every callback copied, for an
-architecture in which threads of the plugin held the context. That architecture is gone, and the
-plugin keeps one without such threads.
-
 ## Requirements
 
 1. `create` makes the `FilterContext` and gives it to libobs as the data of the source; `destroy`

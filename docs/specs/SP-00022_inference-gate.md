@@ -924,3 +924,8 @@ second; 0.05 is the inference on the first frame alone:
 A gate that follows this spec gives rates close to those of the rule on every input. Each
 recommended mutation raises the rate at least twofold on some input, to an inference on nearly every
 frame. The exact values depend on the draw of the noise.
+
+The input "Repeated frames during motion" also makes two required mutations of section 16.1
+systematic: block differences rounded to integers, and a duplicate on which the network ran not
+made the mask source. On that input, in the closed loop driven by the mutation, each keeps the mask
+on some frame for which the rule requests the network.

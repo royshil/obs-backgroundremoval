@@ -36,7 +36,9 @@ platform, so CI checks it once for each backend that it can run:
 
 - OpenGL in a job of its own on the GitHub-hosted `ubuntu-26.04` runner, directly on the runner and
   not in a container, with libobs and OBS Studio from Ubuntu.
-- Metal in the macOS job, which runs its tests on the Metal renderer of OBS Studio.
+- Metal in the macOS job, which runs its tests on the Metal renderer of OBS Studio. SP-03002 is
+  not run there: its tests create a graphics context without starting libobs, which the Metal
+  backend cannot do.
 
 The other jobs of CI leave the quality cases out.
 
