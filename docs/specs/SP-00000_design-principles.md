@@ -24,6 +24,9 @@ them, so that later changes can be checked against them instead of rediscovering
   not taken, each with why it is not used.
 - Under `## Findings`, when there are any, the facts that back the requirements as they stand:
   what each platform provides, measurements, and how they were checked.
+- Under `## Known limits`, when there are any, what the decision knowingly leaves open and what it
+  costs the user.
+- Under `## Example`, when the principle defines a format, an instance of it.
 
 A spec records the decision, not how it came about. Dates, removed files and earlier states of the
 code stay in the commit history, since a chronology says nothing about whether the decision holds

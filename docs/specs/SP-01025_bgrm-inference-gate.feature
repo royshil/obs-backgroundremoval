@@ -15,6 +15,7 @@ Feature: Inference gate
     And two Color Correction filters on the source, the first with default settings
     And a MediaPipe pipeline is created for the target of the second filter at 1280 x 720, outside any filter, with no settings but the default load budget of 0.5
     And "a frame" means that the pipeline starts a frame with a tick of 1/30 s and renders once
+    And "the frames processed" is the number of times the pipeline has rendered the target and prepared its composite, with the mask inferred or kept by the inference gate
     And "the inferences" is the number of frames on which the pipeline ran the network
     And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
 

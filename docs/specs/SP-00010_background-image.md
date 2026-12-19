@@ -59,10 +59,10 @@ framing prepares the image to the shape of the output.
    it was last loaded, and loads the file again when they differ. The image that was loaded
    stays until the new one is loaded, and stays when the new one cannot be decoded.
 9. An animated image shows its first frame only.
-10. When the image is drawn with an empty path, or the file of a new path cannot be decoded, the
-    filter logs a warning and holds no image. It does not try again until the path or the modification time of the file changes. A
-    missing image is the user's to fix, not a failure of the pipeline, so it throws no exception
-    (SP-00002).
+10. When `v2_ReplaceBg` is true and the path is empty, or the file of a path cannot be decoded, the
+    filter logs a warning and holds no image. It does not decode a file that could not be decoded
+    again until the path or the modification time of the file changes. A missing image is the user's
+    to fix, not a failure of the pipeline, so it throws no exception (SP-00002).
 
 ### Drawing
 

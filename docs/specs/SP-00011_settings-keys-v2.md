@@ -22,8 +22,8 @@ that wrote them. When a key is renamed or changes its type, OBS Studio silently 
 default for scenes saved before, so the user's setting is lost without a message.
 
 The keys of release 1.x, such as `blur_background`, `threshold` and `useGPU`, belong to the ONNX
-Runtime pipelines and mean things the shader pipelines cannot honor. Reading them would carry
-settings over that no longer have the effect they had. The `v2_` prefix keeps the two sets apart,
+Runtime pipelines and mean things the shader pipelines cannot honor. Reading them would carry over
+settings whose effect the shader pipelines do not have. The `v2_` prefix keeps the two sets apart,
 and the filter starts from its defaults on scenes saved with 1.x. This break is deliberate and has
 no migration.
 
@@ -48,7 +48,7 @@ no migration.
     | `v2_ReplaceBg`            | bool   |   false | true replaces the background with the image of `v2_BgImagePath`             | SP-00010     |
     | `v2_BgImagePath`          | string |   empty | The path of an image file                                                   | SP-00010     |
     | `v2_LoadBudget`           | double |     0.5 | 0 to 1, in steps of 0.05                                                    | SP-00023     |
-    | `v2_RefineMaskEnabled`    | bool   |    true | false uses the probability as it is, with no refinement or mask threshold   | SP-03002     |
+    | `v2_RefineMaskEnabled`    | bool   |    true | false uses the probability as it is, with no refinement or mask threshold   | SP-00003     |
     | `v2_MaskRefinementMethod` | int    |       0 | 0 for the 5 x 5 average, 1 for the guided filter                            | SP-00003     |
     | `v2_MaskThreshold`        | double |     0.5 | the refined mask from which a pixel is foreground, 0 to 1, in steps of 0.01 | SP-03002     |
 
@@ -72,8 +72,9 @@ no migration.
     | `v2_GeneralGroup`  | The group of the general settings                     |
     | `v2_AboutButton`   | The button that opens the About dialog                |
 
-    `v2_BlurBg` is both the setting above and the checkable group that holds the blur settings, and
-    `v2_ReplaceBg` the checkable group that holds `v2_BgImagePath`.
+    `v2_BlurBg` is both the setting above and the checkable group that holds the blur settings,
+    `v2_ReplaceBg` the checkable group that holds `v2_BgImagePath`, and `v2_RefineMaskEnabled` the
+    checkable group that holds `v2_MaskRefinementMethod` and `v2_MaskThreshold`.
 
 7. These keys start with `v2_` as well, so that no key of the properties can collide with a key of
    release 1.x or with a setting added later.

@@ -12,6 +12,13 @@
 
 #include <curl/curl.h>
 
+// curl_global_init is called on the fetch thread while OBS runs other threads, which libcurl allows only
+// where it is thread-safe: from 7.84.0, when libcurl is built with atomics or SRWLOCK, as the libcurl of
+// every supported platform is (SP-00019).
+#if LIBCURL_VERSION_NUM < 0x075400
+#error "libcurl 7.84.0 or later is required for a thread-safe curl_global_init"
+#endif
+
 namespace PluginGlobal
 {
 
