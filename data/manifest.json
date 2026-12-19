@@ -1,10 +1,10 @@
 {
   "display_name": "OBS Background Removal",
   "id": "com.royshilkrot.obs-backgroundremoval",
-  "version": "2.0.0-beta.2",
+  "version": "2.1.0",
   "name": "obs-backgroundremoval",
-  "description": "OBS Plugin: Portrait Background Removal / Virtual Green-screen and Low-Light Enhancement",
-  "long_description": "A plugin for OBS Studio that allows you to replace the background in portrait images and video, as well as enhance low-light scenes.",
+  "description": "OBS Plugin: Portrait Background Removal / Virtual Green-screen",
+  "long_description": "A plugin for OBS Studio that allows you to replace the background in portrait images and video.",
   "os_arch": "windows-x64, macos, ubuntu-x86_64",
   "urls": {
     "repository": "https://github.com/royshil/obs-backgroundremoval",
