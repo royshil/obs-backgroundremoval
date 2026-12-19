@@ -44,8 +44,10 @@ void update(void *data, obs_data_t *settings) noexcept;
 void videoTick(void *data, float seconds) noexcept;
 void videoRender(void *data, gs_effect_t *effect) noexcept;
 
-/// The state of one Background Removal filter. The OBS callbacks hold it in a std::shared_ptr and
-/// call update(), videoTick() and videoRender().
+/// The context object of one Background Removal filter. create() gives it to libobs as the data of
+/// the source, and destroy() deletes it. The other OBS callbacks call update(), videoTick() and
+/// videoRender() on it. It and what it owns are never given to a thread that OBS Studio does not
+/// manage (SP-00026).
 class FilterContext final
 {
   public:
@@ -111,7 +113,7 @@ class FilterContext final
 
     /// Set when creating a pipeline threw, a failure that cannot be recovered from: the filter
     /// creates no pipeline again and draws nothing. The handler of std::bad_alloc only sets it
-    /// (SP-00020). Only member functions set it, never an OBS callback through the shared_ptr.
+    /// (SP-00020). Only member functions set it, never an OBS callback through the pointer to the object.
     bool isCrashed_ = false;
 };
 

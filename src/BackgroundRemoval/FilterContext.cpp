@@ -7,7 +7,6 @@
 #include <compare>
 #include <exception>
 #include <new>
-#include <utility>
 
 #include <obs-module.h>
 
@@ -214,7 +213,7 @@ try
 {
     auto ctx = std::make_unique<FilterContext>(source);
     ctx->update(settings);
-    return new std::shared_ptr<FilterContext>(std::move(ctx));
+    return ctx.release();
 }
 catch (const std::bad_alloc &)
 {
@@ -232,9 +231,12 @@ catch (...)
     return nullptr;
 }
 
+// Only destroy() deletes the FilterContext, and no callback runs at the same time: libobs calls it
+// once the last reference to the source is released, and holds a reference while it calls the other
+// callbacks (SP-00026).
 void destroy(void *data) noexcept
 {
-    delete static_cast<std::shared_ptr<FilterContext> *>(data);
+    delete static_cast<FilterContext *>(data);
 }
 
 namespace
@@ -341,10 +343,7 @@ obs_properties_t *getProperties(void *) noexcept
 
 void update(void *data, obs_data_t *settings) noexcept
 {
-    if (data == nullptr)
-        return;
-
-    if (const auto ctx = *static_cast<std::shared_ptr<FilterContext> *>(data); ctx)
+    if (auto *const ctx = static_cast<FilterContext *>(data); ctx != nullptr)
     {
         ctx->update(settings);
     }
@@ -352,10 +351,7 @@ void update(void *data, obs_data_t *settings) noexcept
 
 void videoTick(void *data, float seconds) noexcept
 {
-    if (data == nullptr)
-        return;
-
-    if (const auto ctx = *static_cast<std::shared_ptr<FilterContext> *>(data); ctx)
+    if (auto *const ctx = static_cast<FilterContext *>(data); ctx != nullptr)
     {
         ctx->videoTick(seconds);
     }
@@ -363,10 +359,7 @@ void videoTick(void *data, float seconds) noexcept
 
 void videoRender(void *data, gs_effect_t *) noexcept
 {
-    if (data == nullptr)
-        return;
-
-    if (const auto ctx = *static_cast<std::shared_ptr<FilterContext> *>(data); ctx)
+    if (auto *const ctx = static_cast<FilterContext *>(data); ctx != nullptr)
     {
         ctx->videoRender();
     }

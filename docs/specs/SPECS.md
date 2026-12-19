@@ -34,6 +34,7 @@
 - [SP-00023: The inference gate in the MediaPipe pipeline](SP-00023_inference-gate-in-the-mediapipe-pipeline.md)
 - [SP-00024: GPU features available at the minimum targets](SP-00024_gpu-features-at-the-minimum-targets.md)
 - [SP-00025: The pipeline None draws nothing](SP-00025_null-pipeline.md)
+- [SP-00026: The filter context stays on the threads of OBS Studio](SP-00026_filter-context-on-obs-threads.md)
 
 ## Plugin unit test cases
 
