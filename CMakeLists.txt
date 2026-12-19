@@ -294,9 +294,7 @@ set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal for OBS Studio")
 # Debian wants the lines of a description to fit in 80 columns.
-set(CPACK_PACKAGE_DESCRIPTION
-    "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video."
-)
+set(CPACK_PACKAGE_DESCRIPTION "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video.")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/royshil/obs-backgroundremoval")
 
 set(CPACK_ARCHIVE_THREADS 0)
