@@ -66,15 +66,15 @@ SP-01021.11 parses and compares every version of SP-01021.8 in a `static_assert`
 builds with the tests evaluate. The compilers of the CI builds accept both wherever they compile
 them:
 
-| Compiler                        | Build                        | `PluginVersion.hpp` | SP-01021.11 |
-| ------------------------------- | ---------------------------- | ------------------- | ----------- |
-| GCC 13.3.0                      | DEB, on Ubuntu 24.04         | Accepted            | Not built   |
-| GCC 14.2.0                      | Debian 13                    | Accepted            | Accepted    |
-| GCC 15.2.0                      | Ubuntu 26.04                 | Accepted            | Accepted    |
-| GCC 16.2.1                      | Arch Linux                   | Accepted            | Accepted    |
-| GCC 16.2.1                      | RPM, on Fedora 44            | Accepted            | Not built   |
-| MSVC 19.52 (Visual Studio 2026) | Windows                      | Accepted            | Not built   |
-| Apple clang 21.0.0              | macOS                        | Accepted            | Accepted    |
+| Compiler                        | Build                | `PluginVersion.hpp` | SP-01021.11 |
+| ------------------------------- | -------------------- | ------------------- | ----------- |
+| GCC 13.3.0                      | DEB, on Ubuntu 24.04 | Accepted            | Not built   |
+| GCC 14.2.0                      | Debian 13            | Accepted            | Accepted    |
+| GCC 15.2.0                      | Ubuntu 26.04         | Accepted            | Accepted    |
+| GCC 16.2.1                      | Arch Linux           | Accepted            | Accepted    |
+| GCC 16.2.1                      | RPM, on Fedora 44    | Accepted            | Not built   |
+| MSVC 19.52 (Visual Studio 2026) | Windows              | Accepted            | Not built   |
+| Apple clang 21.0.0              | macOS                | Accepted            | Accepted    |
 
 ### `std::jthread`
 
