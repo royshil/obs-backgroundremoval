@@ -9,7 +9,7 @@ option(ENABLE_UPDATE_CHECKER "Enable update checker" OFF)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
 
-project(obs-backgroundremoval VERSION 2.0.0 LANGUAGES C CXX)
+project(obs-backgroundremoval VERSION 2.1.0 LANGUAGES C CXX)
 
 if(NOT DEFINED PLUGIN_VERSION)
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PLUGIN_VERSION LIMIT_COUNT 1)
