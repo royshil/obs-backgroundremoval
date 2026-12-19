@@ -9,7 +9,7 @@ Feature: Compiled-in locale strings
   current locale backs obs_module_set_locale and obs_module_free_locale, and tr gives
   the string of a tag in it. It needs neither libobs nor Qt. The locales are en-US and
   the 13 others of SP-00014.
-  SP-01023.2 and SP-01023.3 tested the lookup by key, which is gone, and are not reused.
+  SP-01023.2 and SP-01023.3 are not assigned.
 
   Background:
     Given the current locale has been reset
@@ -29,14 +29,7 @@ Feature: Compiled-in locale strings
     When the locale "ja-JP" is selected
     Then the current locale is ja-JP
     And tr of the tag of "Strength" gives "強さ"
-
-  Scenario Outline: A name that is not exactly a locale's selects en-US
-    Given the locale "ja-JP" has been selected
-    When the locale <name> is selected
-    Then the current locale is en-US
-    And tr of the tag of "Strength" gives "Strength"
-
-    Examples:
+    And each of these names, selected after "ja-JP", selects en-US, where tr of the tag of "Strength" gives "Strength":
       | name     |
       | "en-US"  |
       | "ja-jp"  |

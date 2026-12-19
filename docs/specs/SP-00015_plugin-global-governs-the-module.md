@@ -23,9 +23,9 @@ Most of the plugin's code belongs to a feature: the filter in `src/BackgroundRem
 in `src/UI`. A change there reaches that feature and nothing else. Some code belongs to no single
 feature, because its subject is the module itself. The plugin loader is one: it is what
 `src/plugin-main.c` calls, and it decides when each feature is set up and torn down. The version of
-the plugin is another: the plugin knows its own version, fetches the latest release, compares the
-two, and shows the result in more than one feature. `PluginGlobal::SemVer` exists to manage the
-remote version, so it is bound to the module as strongly as the version is.
+the plugin is another: the plugin knows its own version, fetches the latest release and compares the
+two. The filter shows the result, and the About dialog shows the version. `PluginGlobal::SemVer`
+exists to manage the remote version, so it is bound to the module as strongly as the version is.
 
 The features form a hierarchy under the module, and what is bound to the module is open to all of
 them. A feature that needs `SemVer`, or any other part of `src/PluginGlobal`, uses it directly,

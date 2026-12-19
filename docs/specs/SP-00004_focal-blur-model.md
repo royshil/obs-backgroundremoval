@@ -33,7 +33,7 @@ honest and simple to use.
    Each pipeline places the ratio on its own mask, since where the person, the background and the
    balance between them lie there depends on the distribution of the model's output.
 3. The distance from the focus point is computed from the foreground probability alone, which is
-   the refined mask transformed. The transform is currently the identity.
+   the refined mask itself.
 4. The output is the blurred frame alone, with the transparency of the frame blurred along with
    it: an opaque source stays opaque and a translucent one stays translucent. The person is not
    composited back sharp, so that the focus point keeps its meaning.

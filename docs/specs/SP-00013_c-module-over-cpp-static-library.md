@@ -57,26 +57,11 @@ they run the code that ships.
 
 ## Findings
 
-### Exports without `--exclude-libs`
+### Exports of libstdc++ and ways to hide them
 
-With the module built from `src/plugin-main.c` and the C++ in the static library, the full plugin
-build exported:
-
-| Platform                                           | Exports                                          |
-| -------------------------------------------------- | ------------------------------------------------ |
-| macOS, universal (Apple clang)                     | The 11 entry points                              |
-| Windows x64 (MSVC 19.51)                           | The 11 entry points                              |
-| Debian forky, Ubuntu resolute and Arch Linux (GCC) | The 11 entry points, and 12 symbols of libstdc++ |
-
-The 12 symbols were six members of `std::_Hashtable` for strings, used by an
-`std::unordered_set<std::string>`, three helpers of `std::from_chars` and `std::to_chars`, and the
-`typeinfo`, its name and the `vtable` of `std::bad_optional_access`.
-
-### Ways to hide them
-
-A static library with the same uses of `std::unordered_set<std::string>`, `std::from_chars`,
-`std::to_chars` and `std::optional::value()`, linked by GCC 16.2.0 (Debian forky) into a shared
-library with a C entry point:
+A static library that uses `std::unordered_set<std::string>`, `std::from_chars`, `std::to_chars` and
+`std::optional::value()`, linked by GCC 16.2.0 (Debian forky) into a shared library with a C entry
+point, exports symbols of libstdc++ beside the entry point unless the link hides them:
 
 | Link                                            | Exports                                   | Loads and runs |
 | ----------------------------------------------- | ----------------------------------------- | -------------- |
@@ -108,5 +93,6 @@ libobs and run the filter, on each of these:
 ## Verified by
 
 - The exported symbols of the built module are exactly the 11 entry points of SP-00014 on every
-  platform.
+  platform, checked by reading them (`nm -D --defined-only` on Linux, `nm -gU` on macOS,
+  `dumpbin /exports` on Windows). No CI job checks them.
 - The tests that load the built module into libobs pass on every platform.

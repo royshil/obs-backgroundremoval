@@ -89,8 +89,9 @@ find_package(Qt6 COMPONENTS Widgets REQUIRED)
 
 # MARK: cURL dependency
 
+# libcurl 7.84.0 or later, whose curl_global_init is thread-safe, so that the fetch thread can call it (SP-00019).
 if(ENABLE_UPDATE_CHECKER AND NOT TARGET CURL::libcurl)
-    find_package(CURL REQUIRED)
+    find_package(CURL 7.84.0 REQUIRED)
 endif()
 
 # MARK: - Plugin main
@@ -325,7 +326,7 @@ set(PLUGIN_DEBIAN_DEPENDS
     "libqt6widgets6t64 (>= 6.4.0) | libqt6widgets6 (>= 6.4.0)"
 )
 if(ENABLE_UPDATE_CHECKER)
-    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.16.2)")
+    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.84.0)")
 endif()
 list(JOIN PLUGIN_DEBIAN_DEPENDS ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
 set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")

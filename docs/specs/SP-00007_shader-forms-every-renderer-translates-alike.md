@@ -35,7 +35,7 @@ its translator, and the plugin does not depend on which version fixes it.
    textures through helper functions too. A pixel shader entry point may do both only when a quality
    case that runs on Metal covers it, as SP-03004 and SP-03005 cover `PS_Upsample` of
    `MPLSCompositor`: the same renderer binds the frame in place of the probability in an entry point
-   of the guided filter that read the probability itself and the frame through a function. An
+   of the guided filter that reads the probability itself and the frame through a function. An
    entry point that no such case covers reads every texture itself or every texture through
    functions.
 3. No name in a shader of an effect, of a variable, a parameter or a function, is the name of a

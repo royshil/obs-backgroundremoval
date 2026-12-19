@@ -21,7 +21,7 @@ The cases are tested by driving OBS Studio through the platform's accessibility 
 would: finding and operating windows, dialogs, and controls by their accessible names and roles.
 A case that only needs OBS Studio to start can instead be tested by starting it with a prepared
 config directory, and reading what it logs and writes there. A test names the case it implements
-by its tag, such as `SP-02001.1`.
+by its tag, such as `SP-02001.1`. SP-02001 has no test yet.
 
 ## What to write
 
