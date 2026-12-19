@@ -14,7 +14,7 @@ Feature: Pipeline creation failure
     And a color source of 65536 x 16 pixels, wider than the textures of any renderer of OBS Studio
     And the source has the Background Removal filter only, with default settings
     And the source is shown in the program output, so it is active and showing
-    And "nothing of the source is drawn" means that every channel of every pixel of the source rendered at its size, alpha included, is 0
+    And "nothing of the source is drawn" means that every channel of every pixel of the source as rendered, alpha included, is 0
 
   @SP-01029.1
   Scenario: A pipeline that cannot be created draws nothing

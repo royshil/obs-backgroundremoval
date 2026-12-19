@@ -31,17 +31,17 @@ whole interface to libobs. `obs-module.h` does not describe that interface consi
 - The header pulls in all of `obs.h` to declare a handful of functions.
 
 The ABI itself is very stable, so writing it out costs little. The names libobs looks up, the
-macro bodies and every prototype the plugin needs are the same in the libobs headers vendored from
-August 2024 (version 30.2.3) and in OBS Studio 33.0.3.
+macro bodies and every prototype the plugin needs are the same in the libobs headers vendored at
+version 30.2.3 and in OBS Studio 33.0.3.
 
 A `.ini` file under `data/locale` is outside the signature of the release binaries: Authenticode
 covers only the `.dll`, and OBS Studio never verifies the resource seal of a macOS bundle.
 Whoever can edit the file can change what the plugin shows, markup included, since Qt renders
 rich text in `OBS_TEXT_INFO` labels, whose links it opens, and in tooltips from long
-descriptions. The code replaces the files, written by hand.
+descriptions. The strings are therefore written by hand in the code.
 
 Each key is a named struct, and each locale a class with one pure virtual function per key, so the
-compiler catches a mistyped key or a missing translation, which the `.ini` files showed silently
+compiler catches a mistyped key or a missing translation, which a locale file would show silently
 as the key or the English text. The text is a member of the struct, not a template argument, so
 that mangled names stay well under the 4096 characters at which MSVC truncates them with warning
 C4503. The strings are under CC0-1.0.
@@ -191,9 +191,9 @@ visibility as the C++ sources are, exported the 11 functions and no internal nam
 | Linux                               | GCC 16.2.0 (Debian forky), `-shared`                                                                                                   | The 11 functions (`nm -D --defined-only`)          | `blog`, and libc                                |
 | Windows x64                         | MSVC 19.51 (Visual Studio 2026) with `/std:c17 /utf-8 /Zc:preprocessor /W4 /WX`, linked with `vendor/obs-deps/lib/x64-windows/obs.lib` | The 11 functions, undecorated (`dumpbin /exports`) | `blog` from `obs.dll`                           |
 
-A loader that finds the functions by name, as libobs does, found all 11 and called each of them;
-`obs_module_ver` returned `0x1e020003` (30.2.3), the value on every platform when these checks were
-made. Through libobs of OBS Studio 33.0.3 on a macOS
+A loader that finds the functions by name, as libobs does, found all 11 and called each of them,
+with `obs_module_ver` returning `0x1e020003` (30.2.3). Through libobs of OBS Studio 33.0.3 on a
+macOS
 15.8.3 x86_64 Mac and on a macOS 27.2.1 arm64 Mac, `obs_open_module` returned `MODULE_SUCCESS`,
 `obs_init_module` returned `true`, the module information getters returned the module's strings,
 and `obs_shutdown` returned normally.

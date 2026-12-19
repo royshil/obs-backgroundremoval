@@ -89,7 +89,7 @@ Feature: Mask refinement
 
   @SP-03002.11
   Scenario Outline: Blur follows the mask threshold
-    Given a frame of black and white squares and a mask that is <probability> everywhere, not refined
+    Given a frame of black and white squares, and a mask that is <probability> everywhere given to the compositor as the refined mask
     When the background is blurred with the person in focus at the mask threshold <threshold>
     Then the frame is blurred as with a mask of <mapped> at the mask threshold 0.5
 

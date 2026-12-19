@@ -62,9 +62,9 @@ Feature: Semantic version
     And parsing fails and the version is cleared when either has one more character "x"
 
     Examples:
-      | text                                                 |
-      | one identifier of letters "a"                        |
-      | identifiers "x" separated by dots, the dots included |
+      | text                                                                    |
+      | one identifier of letters "a"                                           |
+      | identifiers "x" separated by dots, the last one "xx", the dots included |
 
   @SP-01021.5
   Scenario Outline: An invalid version is rejected

@@ -62,7 +62,7 @@ on it, would make the plugin a software updater, with the security and trust tha
 
 Each of them provides libcurl 7.84.0 or later. libcurl adds the `threadsafe` feature when
 `GLOBAL_INIT_IS_THREADSAFE` is defined, which it is with C11 atomics, as GCC provides on every
-supported Linux, or with SRWLOCK on Windows. Versions as of 2026-12-18:
+supported Linux, or with SRWLOCK on Windows. The versions are:
 
 | Platform                       | libcurl                                       |
 | ------------------------------ | --------------------------------------------- |
@@ -82,4 +82,5 @@ The libcurl of macOS is not listed: its run-time version on macOS 13 has not bee
 - SP-01021: Semantic version
 - SP-02002: Startup dialog, for when a fetch is made
 
-The request and the notice are checked by reading the code.
+The request, the notice and the libcurl of Requirement 7 are checked by reading the code: the
+build refuses a libcurl older than 7.84.0 in `find_package` and with an `#error`.

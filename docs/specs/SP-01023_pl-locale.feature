@@ -9,7 +9,7 @@ Feature: Compiled-in locale strings
   current locale backs obs_module_set_locale and obs_module_free_locale, and tr gives
   the string of a tag in it. It needs neither libobs nor Qt. The locales are en-US and
   the 13 others of SP-00014.
-  SP-01023.2 and SP-01023.3 tested the lookup by key, which is gone, and are not reused.
+  SP-01023.2 and SP-01023.3 are not assigned.
 
   Background:
     Given the current locale has been reset
