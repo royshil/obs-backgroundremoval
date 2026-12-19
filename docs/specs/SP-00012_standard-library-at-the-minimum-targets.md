@@ -38,6 +38,17 @@ a use that the oldest supported macOS cannot run into a compile error.
 
 ## Findings
 
+### Verified minimum toolchains
+
+The oldest toolchain of each platform on which the plugin is known to build is that of its CI
+build. These are verified, not required: an older toolchain has not been checked.
+
+| Platform | Toolchain                                                     | CI build             |
+| -------- | ------------------------------------------------------------- | -------------------- |
+| Linux    | GCC 13.3.0                                                    | DEB, on Ubuntu 24.04 |
+| Windows  | MSVC 19.52 (Visual Studio 2026)                               | Windows              |
+| macOS    | Apple clang 21.0.0 (Xcode 26.5), deployment target macOS 13.0 | macOS                |
+
 ### `std::from_chars`
 
 | Standard library                           | Integer overloads                                                                       | Floating-point overloads                                                                                |
