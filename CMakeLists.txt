@@ -26,16 +26,6 @@ set(PLUGIN_AUTHOR "Roy Shilkrot")
 set(PLUGIN_EMAIL "roy.shil@gmail.com")
 set(PLUGIN_BUNDLE_ID "com.royshilkrot.obs-backgroundremoval")
 
-# The Qt of the oldest OBS Studio supported: 30.2.3 on Windows, and 32.2.2 on macOS, whose earlier Qt links the AGL
-# framework that recent macOS SDKs lack.
-if(WIN32)
-    set(obs_deps_qt6_url "https://github.com/obsproject/obs-deps/releases/download/2024-05-08/windows-deps-qt6-2024-05-08-x64.zip")
-    set(obs_deps_qt6_hash "SHA256=8f459af5115ce081ae24b108712327e113893f250e14a902b1bd188b43873ed1")
-elseif(APPLE)
-    set(obs_deps_qt6_url "https://github.com/obsproject/obs-deps/releases/download/2026-07-15/macos-deps-qt6-2026-07-15-universal.tar.xz")
-    set(obs_deps_qt6_hash "SHA256=d4b8058612a7067e44b2205fe7925ee24e9ec6b15ac8c29d3e6230c70030b102")
-endif()
-
 if(NOT DEFINED PLUGIN_BUILD_NUMBER)
     if(DEFINED ENV{GITHUB_RUN_ID})
         set(PLUGIN_BUILD_NUMBER "$ENV{GITHUB_RUN_ID}")
@@ -52,37 +42,75 @@ include(GNUInstallDirs)
 
 # MARK: OBS dependencies
 
+if(WIN32)
+    FetchContent_Declare(
+        obs-deps-qt6
+        URL https://github.com/obsproject/obs-deps/releases/download/2024-05-08/windows-deps-qt6-2024-05-08-x64.zip
+        URL_HASH SHA256=8f459af5115ce081ae24b108712327e113893f250e14a902b1bd188b43873ed1
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+elseif(APPLE)
+    FetchContent_Declare(
+        obs-deps-qt6
+        URL https://github.com/obsproject/obs-deps/releases/download/2026-07-15/macos-deps-qt6-2026-07-15-universal.tar.xz
+        URL_HASH SHA256=d4b8058612a7067e44b2205fe7925ee24e9ec6b15ac8c29d3e6230c70030b102
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+endif()
+
 if(WIN32 OR APPLE)
-    add_library(OBS::libobs INTERFACE IMPORTED)
-    target_include_directories(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obsproject/obs-studio/libobs")
-    add_library(OBS::obs-frontend-api INTERFACE IMPORTED)
-    target_include_directories(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obsproject/obs-studio/UI/obs-frontend-api")
-    target_link_libraries(OBS::obs-frontend-api INTERFACE OBS::libobs)
+    if(APPLE)
+        find_package(libobs QUIET)
+        find_package(obs-frontend-api QUIET)
+        if(libobs_FOUND)
+            message(STATUS "Using system libobs ${libobs_VERSION}: ${libobs_DIR}")
+        endif()
+        if(obs-frontend-api_FOUND)
+            message(STATUS "Using system obs-frontend-api ${obs-frontend-api_VERSION}: ${obs-frontend-api_DIR}")
+        endif()
+    endif()
 
-    if(WIN32)
-        target_link_libraries(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/x64-windows/obs.lib")
-        target_link_libraries(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/x64-windows/obs-frontend-api.lib")
+    if(NOT libobs_FOUND AND NOT obs-frontend-api_FOUND)
+        message(STATUS "Using vendored libobs and obs-frontend-api")
+        add_library(OBS::libobs INTERFACE IMPORTED)
+        target_include_directories(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obsproject/obs-studio/libobs")
+        add_library(OBS::obs-frontend-api INTERFACE IMPORTED)
+        target_include_directories(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obsproject/obs-studio/UI/obs-frontend-api")
+        target_link_libraries(OBS::obs-frontend-api INTERFACE OBS::libobs)
 
-        if(ENABLE_UPDATE_CHECKER)
+        if(WIN32)
+            target_link_libraries(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/x64-windows/obs.lib")
+            target_link_libraries(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/x64-windows/obs-frontend-api.lib")
+        endif()
+
+        if(WIN32 AND ENABLE_UPDATE_CHECKER)
             add_library(CURL::libcurl INTERFACE IMPORTED)
             target_include_directories(CURL::libcurl INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/curl/curl/include")
             target_link_libraries(CURL::libcurl INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/x64-windows/libcurl_imp.lib")
         endif()
-    elseif(APPLE)
-        target_link_libraries(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/universal-macos/libobs.tbd")
-        target_link_libraries(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/universal-macos/obs-frontend-api.tbd")
+
+        if(APPLE)
+            target_link_libraries(OBS::libobs INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/universal-macos/libobs.tbd")
+            target_link_libraries(OBS::obs-frontend-api INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/obs-deps/lib/universal-macos/obs-frontend-api.tbd")
+        endif()
+
+        FetchContent_MakeAvailable(obs-deps-qt6)
+        list(PREPEND CMAKE_PREFIX_PATH "${obs-deps-qt6_SOURCE_DIR}")
+
+        set(libobs_FOUND TRUE)
+        set(obs-frontend-api_FOUND TRUE)
+    endif()
+
+    if(NOT libobs_FOUND)
+        message(FATAL_ERROR "libobs not found, and vendor setup failed.")
+    endif()
+
+    if(NOT obs-frontend-api_FOUND)
+        message(FATAL_ERROR "obs-frontend-api not found, and vendor setup failed.")
     endif()
 else()
     find_package(libobs REQUIRED)
     find_package(obs-frontend-api REQUIRED)
-endif()
-
-# MARK: Qt6 dependencies
-
-if(WIN32 OR APPLE)
-    FetchContent_Declare(obs-deps-qt6 URL ${obs_deps_qt6_url} URL_HASH ${obs_deps_qt6_hash} DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-    FetchContent_MakeAvailable(obs-deps-qt6)
-    list(PREPEND CMAKE_PREFIX_PATH "${obs-deps-qt6_SOURCE_DIR}")
 endif()
 
 find_package(Qt6 COMPONENTS Widgets REQUIRED)
