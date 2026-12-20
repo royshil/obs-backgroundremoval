@@ -322,6 +322,8 @@ set(PLUGIN_DEBIAN_DEPENDS
     "libqt6core6t64 (>= 6.4.0)"
     "libqt6gui6t64 (>= 6.4.0) | libqt6gui6 (>= 6.4.0)"
     "libqt6widgets6t64 (>= 6.4.0) | libqt6widgets6 (>= 6.4.0)"
+    # Ubuntu 24.04 bundles the SVG image plugin in libqt6svg6 6.4.2.
+    "qt6-svg-plugins | libqt6svg6 (<< 6.5~)"
 )
 if(ENABLE_UPDATE_CHECKER)
     list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.84.0)")
