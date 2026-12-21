@@ -29,6 +29,9 @@ on:
         description: Plugin DLL and its PDB for Windows.
         value: ${{ jobs.build.outputs.DEBUG_ARTIFACT_NAME }}
 
+env:
+  VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
+
 jobs:
   build:
     runs-on: ${{ inputs.runs-on }}
@@ -54,14 +57,6 @@ jobs:
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         run: git submodule update --init --filter=blob:none vendor/obsproject/obs-studio vendor/curl/curl
 
-      - name: Load VERSION
-        id: version
-        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
-        run: |
-          $PLUGIN_VERSION = (Get-Content -Raw -LiteralPath VERSION).Trim()
-          "PLUGIN_VERSION=$PLUGIN_VERSION"
-          Add-Content -Value "PLUGIN_VERSION=$PLUGIN_VERSION" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
-
       - name: Use Visual Studio CMake (Windows)
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         run: |
@@ -72,13 +67,16 @@ jobs:
           Add-Content -Value $CMAKE_BINDIR -LiteralPath $env:GITHUB_PATH -Encoding utf8
 
       - name: Configure (Windows)
+        id: configure
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         env:
           CMAKE_SYSTEM_VERSION: "10.0.26100"
         run: |
           cmake -S . -B build -G 'Visual Studio 18 2026' -A x64 `
             "-DCMAKE_SYSTEM_VERSION=$env:CMAKE_SYSTEM_VERSION" `
-            "-DENABLE_UPDATE_CHECKER=ON"
+            "-DENABLE_UPDATE_CHECKER=ON" `
+            "-DPLUGIN_VERSION_SUFFIX=$env:VERSION_SUFFIX" `
+            "-DGITHUB_OUTPUT=$env:GITHUB_OUTPUT"
 
       - name: Build (Windows)
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
@@ -98,7 +96,7 @@ jobs:
         id: package-debug
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         env:
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
+          PLUGIN_VERSION: ${{ steps.configure.outputs.PLUGIN_VERSION }}
         run: |
           # The plugin DLL and its PDB, side by side at the top of the archive, for anyone who wants them.
           $DEBUG_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64-debug.7z"
@@ -141,14 +139,15 @@ jobs:
       - name: Package MSI artifact (Windows)
         id: package-msi
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
-        env:
-          PLUGIN_VERSION: ${{ steps.version.outputs.PLUGIN_VERSION }}
         run: |
-          $MSI_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64.msi"
-
           cpack -G WIX --config build/CPackConfig.cmake -C RelWithDebInfo -B build_msi
-          Move-Item -LiteralPath (Join-Path 'build_msi' $MSI_ARTIFACT_NAME) -Destination $MSI_ARTIFACT_NAME
-          Add-Content -Value "MSI_ARTIFACT_NAME=$MSI_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          $packages = @(Get-ChildItem -LiteralPath 'build_msi' -Filter '*.msi' -File)
+          if ($packages.Count -ne 1) {
+            throw "Expected one MSI in build_msi, found $($packages.Count)."
+          }
+          $package = $packages[0]
+          Move-Item -LiteralPath $package.FullName -Destination $package.Name
+          Add-Content -Value "MSI_ARTIFACT_NAME=$($package.Name)" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
       - name: Sign MSI artifact (Windows)
         if: inputs.release-build

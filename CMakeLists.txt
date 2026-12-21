@@ -8,39 +8,29 @@ option(BUILD_TESTING "Whether to build testing" OFF)
 option(ENABLE_UPDATE_CHECKER "Enable update checker" OFF)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Deployment target [macOS]")
+set(PLUGIN_BUILD_NUMBER "1" CACHE STRING "Build number for the macOS plugin bundle")
+set(PLUGIN_VERSION_SUFFIX "" CACHE STRING "SemVer suffix including its leading separator, e.g. -rc.1+ci.42")
 
-project(obs-backgroundremoval VERSION 2.1.0 LANGUAGES C CXX)
-
-if(NOT DEFINED PLUGIN_VERSION)
-    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" PLUGIN_VERSION LIMIT_COUNT 1)
-endif()
-# PLUGIN_VERSION is a semantic version, maybe a pre-release of PROJECT_VERSION.
-string(REPLACE "." "\\." project_version_pattern "${PROJECT_VERSION}")
-if(NOT PLUGIN_VERSION MATCHES "^${project_version_pattern}([-+][0-9A-Za-z.-]+)*$")
-    message(FATAL_ERROR "VERSION ${PLUGIN_VERSION} is not ${PROJECT_VERSION} or a pre-release of it")
-endif()
-
-set(PLUGIN_DISPLAY_NAME "OBS Background Removal")
+set(PLUGIN_DISPLAY_NAME "obs-backgroundremoval")
 set(PLUGIN_COPYRIGHT "Copyright (C) 2021-2026 Roy Shilkrot; Copyright (C) 2023-2026 Kaito Udagawa")
 set(PLUGIN_AUTHOR "Roy Shilkrot")
 set(PLUGIN_EMAIL "roy.shil@gmail.com")
 set(PLUGIN_BUNDLE_ID "com.royshilkrot.obs-backgroundremoval")
+set(PLUGIN_WIX_UPGRADE_GUID "A72CD086-483D-4B66-AED8-6198B6BA103B")
 
-if(NOT DEFINED PLUGIN_BUILD_NUMBER)
-    if(DEFINED ENV{GITHUB_RUN_ID})
-        set(PLUGIN_BUILD_NUMBER "$ENV{GITHUB_RUN_ID}")
-    else()
-        set(PLUGIN_BUILD_NUMBER "1")
-    endif()
-endif()
+project(obs-backgroundremoval VERSION 2.1.0 LANGUAGES C CXX)
 
 include(CTest)
 include(FetchContent)
 include(GNUInstallDirs)
 
-# MARK: - Plugin dependencies
+set(PLUGIN_VERSION "${PROJECT_VERSION}${PLUGIN_VERSION_SUFFIX}")
 
-# MARK: OBS dependencies
+if(DEFINED GITHUB_OUTPUT AND NOT GITHUB_OUTPUT STREQUAL "")
+    file(APPEND "${GITHUB_OUTPUT}" "PLUGIN_VERSION=${PLUGIN_VERSION}\n" "PLUGIN_BUILD_NUMBER=${PLUGIN_BUILD_NUMBER}\n" "PLUGIN_BUNDLE_ID=${PLUGIN_BUNDLE_ID}\n")
+endif()
+
+# MARK: - Plugin dependencies
 
 if(WIN32)
     FetchContent_Declare(
@@ -115,9 +105,6 @@ endif()
 
 find_package(Qt6 COMPONENTS Widgets REQUIRED)
 
-# MARK: cURL dependency
-
-# libcurl 7.84.0 or later, whose curl_global_init is thread-safe, so that the fetch thread can call it (SP-00019).
 if(ENABLE_UPDATE_CHECKER AND NOT TARGET CURL::libcurl)
     find_package(CURL 7.84.0 REQUIRED)
 endif()
@@ -193,9 +180,6 @@ set_target_properties(
         VISIBILITY_INLINES_HIDDEN ON
 )
 
-# Only the latest-version fetch needs the network and libcurl. Without the update checker, src/PluginGlobal/PluginLoader.cpp
-# leaves the fetch out through PLUGIN_ENABLE_UPDATE_CHECKER, and src/PluginGlobal/PluginVersion+UpdateChecker.cpp is not
-# built.
 if(ENABLE_UPDATE_CHECKER)
     target_sources(${CMAKE_PROJECT_NAME}_pluginlibs PRIVATE src/PluginGlobal/PluginVersion+UpdateChecker.cpp)
     target_link_libraries(${CMAKE_PROJECT_NAME}_pluginlibs PUBLIC CURL::libcurl)
@@ -255,9 +239,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
-# MARK: - Packaging
-
-# MARK: Plugin installation
+# MARK: - Plugin installation
 
 if(WIN32)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/data/obs-module.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_PROJECT_NAME}.rc" @ONLY)
@@ -281,57 +263,66 @@ elseif(APPLE)
 
     # cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build --config RelWithDebInfo && cmake --install build --config RelWithDebInfo --prefix ~ && codesign -f -s - -o runtime ~/"Library/Application Support/obs-studio/plugins/obs-backgroundremoval.plugin"
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "Library/Application Support/obs-studio/plugins")
+    file(
+        CONFIGURE
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Distribution"
+        CONTENT
+            [=[
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>@PLUGIN_DISPLAY_NAME@</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="false" enable_currentUserHome="true" enable_anywhere="false"/>
+    <license file="LICENSE" mime-type="text/plain"/>
+    <choices-outline>
+        <line choice="default"/>
+    </choices-outline>
+    <choice id="default" title="@CMAKE_PROJECT_NAME@" visible="false">
+        <pkg-ref id="@PLUGIN_BUNDLE_ID@"/>
+    </choice>
+    <pkg-ref id="@PLUGIN_BUNDLE_ID@" version="@PLUGIN_VERSION@" onConclusion="none" auth="none">component.pkg</pkg-ref>
+</installer-gui-script>
+]=]
+        @ONLY
+    )
 else()
     # OBS plugins SHOULD NOT have a `lib` prefix for their shared libraries
     set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES PREFIX "")
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr && cmake --build build && sudo cmake --install build
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/obs-plugins")
-    # The DEB package alone takes the copyright and changelog files that Debian asks for.
-    if(CPACK_GENERATOR STREQUAL "DEB")
-        install(
-            FILES packaging/debian/copyright "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
-            DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}"
-        )
-    elseif(CPACK_GENERATOR STREQUAL "RPM")
-        # The RPM package alone takes the license texts, which Fedora keeps in /usr/share/licenses.
-        install(FILES LICENSE NOTICE LICENSES/Apache-2.0.txt LICENSES/CC0-1.0.txt DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
-    endif()
 
     # cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build && cmake --install build --prefix ~/.config/obs-studio/plugins/obs-backgroundremoval --component UserPlugin
     install(TARGETS "${CMAKE_PROJECT_NAME}" LIBRARY DESTINATION "bin/64bit" COMPONENT UserPlugin EXCLUDE_FROM_ALL)
 endif()
 
-# MARK: Packaging configuration
+# MARK: - Packaging configuration
+
+set(CPACK_VERBATIM_VARIABLES ON)
+set(CPACK_PACKAGE_RELOCATABLE OFF)
+if(NOT WIN32)
+    set(CPACK_SET_DESTDIR ON)
+endif()
 
 set(CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
-# A pre-release follows a tilde, so that Debian and RPM order 2.0.0~beta.0 before 2.0.0.
-string(REGEX REPLACE "^([0-9]+\\.[0-9]+\\.[0-9]+)-" "\\1~" PLUGIN_PACKAGE_VERSION "${PLUGIN_VERSION}")
-set(CPACK_PACKAGE_VERSION "${PLUGIN_PACKAGE_VERSION}")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
 set(CPACK_PACKAGE_CONTACT "${PLUGIN_AUTHOR} <${PLUGIN_EMAIL}>")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Portrait background removal for OBS Studio")
-# Debian wants the lines of a description to fit in 80 columns.
-set(CPACK_PACKAGE_DESCRIPTION "A plugin for OBS Studio that allows you to replace the background in portrait\nimages and video.")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Background removal plugin for OBS Studio")
+set(CPACK_PACKAGE_DESCRIPTION
+    "An OBS plugin for removing background in portrait images (video),\nmaking it easy to replace the background when recording or streaming."
+)
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/royshil/obs-backgroundremoval")
-
-set(CPACK_ARCHIVE_THREADS 0)
-if(NOT WIN32)
-    # The WIX generator does not support DESTDIR.
-    set(CPACK_SET_DESTDIR TRUE)
-endif()
-set(CPACK_VERBATIM_VARIABLES TRUE)
 
 set(CPACK_DEBIAN_COMPRESSION_TYPE xz)
 set(CPACK_DEBIAN_PACKAGE_SECTION video)
-# The Debian revision. The package is rebuilt only for a new version of the plugin, so the revision stays 1.
-set(CPACK_DEBIAN_PACKAGE_RELEASE 1)
-set(CPACK_DEBIAN_DEBUGINFO_PACKAGE TRUE)
-# The dependencies of the DEB package, written out rather than found by dpkg-shlibdeps, so that one package installs on
-# Ubuntu 24.04 and later and on Debian Stable. The lower bounds are the versions in Ubuntu 24.04, the oldest release
-# supported, on which the package is built: OBS Studio 30.0.2 and Qt 6.4. Ubuntu 24.04 names the Qt GUI and Widgets
-# packages with t64, and later releases without it. The C and C++ runtimes take the versions of Ubuntu 24.04 too, which
-# every supported release has or newer.
-set(PLUGIN_DEBIAN_DEPENDS
+set(CPACK_DEBIAN_PACKAGE_RELEASE "0~a0" CACHE STRING "DEB package release")
+set(CPACK_DEBIAN_DEBUGINFO_PACKAGE ON)
+
+# Ubuntu 26.04 | Ubuntu 24.04 | Debian 13 | Debian 14
+string(
+    JOIN ", "
+    CPACK_DEBIAN_PACKAGE_DEPENDS
     "libc6 (>= 2.39)"
     "libgcc-s1 (>= 14)"
     "libstdc++6 (>= 14)"
@@ -339,93 +330,76 @@ set(PLUGIN_DEBIAN_DEPENDS
     "libqt6core6t64 (>= 6.4.0)"
     "libqt6gui6t64 (>= 6.4.0) | libqt6gui6 (>= 6.4.0)"
     "libqt6widgets6t64 (>= 6.4.0) | libqt6widgets6 (>= 6.4.0)"
+    "libcurl4t64 (>= 7.84.0)"
 )
-if(ENABLE_UPDATE_CHECKER)
-    list(APPEND PLUGIN_DEBIAN_DEPENDS "libcurl4t64 (>= 7.84.0)")
-endif()
-list(JOIN PLUGIN_DEBIAN_DEPENDS ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
-set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT" CACHE STRING "DEB package file name")
-if(CPACK_GENERATOR STREQUAL "DEB")
-    # Debian requires changelog.Debian.gz, compressed with gzip -9n.
-    string(TIMESTAMP PLUGIN_DEBIAN_CHANGELOG_DATE "%a, %d %b %Y %H:%M:%S +0000" UTC)
-    configure_file(packaging/debian/changelog.in "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian" @ONLY)
+
+set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
+
+string(TIMESTAMP PLUGIN_DEBIAN_CHANGELOG_DATE "%a, %d %b %Y %H:%M:%S +0000" UTC)
+file(
+    WRITE "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian"
+    "${CPACK_PACKAGE_NAME} (${CPACK_PACKAGE_VERSION}-${CPACK_DEBIAN_PACKAGE_RELEASE}) unstable; urgency=medium\n"
+    "\n"
+    "  * New upstream release.\n"
+    "\n"
+    " -- ${CPACK_PACKAGE_CONTACT}  ${PLUGIN_DEBIAN_CHANGELOG_DATE}\n"
+)
+
+set(CPACK_WIX_VERSION 4)
+set(CPACK_WIX_BUILD_EXTRA_FLAGS -acceptEula wix7)
+
+set(CPACK_WIX_UPGRADE_GUID "${PLUGIN_WIX_UPGRADE_GUID}")
+
+set(CPACK_WIX_INSTALL_SCOPE perMachine)
+set(CPACK_WIX_ROOT_FOLDER_ID CommonAppDataFolder)
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "obs-studio/plugins")
+
+set(CPACK_WIX_UI_REF WixUI_Minimal)
+set(CPACK_WIX_PRODUCT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/docs/favicon.ico")
+set(CPACK_WIX_PROPERTY_REINSTALLMODE amus)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")
+
+set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later AND Apache-2.0 AND CC0-1.0")
+set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
+set(CPACK_RPM_PACKAGE_RELEASE "0~a0" CACHE STRING "RPM package release")
+set(CPACK_RPM_PACKAGE_AUTOPROV no)
+set(CPACK_RPM_FILE_NAME "RPM-DEFAULT")
+
+set(CPACK_BUILD_SOURCE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}")
+set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
+
+# obs-studio-libs owns the directory of the plugins, and filesystem that of the licenses.
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "${CMAKE_INSTALL_FULL_LIBDIR}/obs-plugins" "${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses")
+set(CPACK_RPM_USER_FILELIST
+    "%license ${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}/LICENSE"
+    "%license ${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}/NOTICE"
+    "%license ${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}/Apache-2.0.txt"
+    "%license ${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}/CC0-1.0.txt"
+)
+
+string(TIMESTAMP PLUGIN_RPM_CHANGELOG_DATE "%a %b %d %Y" UTC)
+set(CPACK_RPM_CHANGELOG_FILE "${CMAKE_CURRENT_BINARY_DIR}/rpm-changelog")
+string(
+    CONFIGURE
+        [=[
+* @PLUGIN_RPM_CHANGELOG_DATE@ @CPACK_PACKAGE_CONTACT@ - @CPACK_PACKAGE_VERSION@-@CPACK_RPM_PACKAGE_RELEASE@
+- New upstream release.
+]=]
+    PLUGIN_RPM_CHANGELOG
+    @ONLY
+)
+file(WRITE "${CPACK_RPM_CHANGELOG_FILE}" "${PLUGIN_RPM_CHANGELOG}")
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     execute_process(
         COMMAND gzip -9nc "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian"
         OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz"
         COMMAND_ERROR_IS_FATAL ANY
     )
-endif()
-
-# The RPM package is built on the oldest Fedora still supported, Fedora 44, so that one package installs on it and on the
-# later releases: Qt marks a binary with the version of Qt it was built with, and rpmbuild makes that the lower bound.
-# rpmbuild finds the dependencies from the libraries the plugin links, as it does for the packages of Fedora, and the
-# plugin provides no library to other packages. Like the files that only the RPM package installs, these settings apply
-# when the build is configured for the RPM generator.
-if(CPACK_GENERATOR STREQUAL "RPM")
-    set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0-or-later AND Apache-2.0 AND CC0-1.0")
-    set(CPACK_RPM_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION}")
-    set(CPACK_RPM_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
-    # The package is rebuilt only for a new version of the plugin, so the release stays 1, followed by the Fedora
-    # version.
-    set(CPACK_RPM_PACKAGE_RELEASE 1)
-    set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
-    set(CPACK_RPM_PACKAGE_AUTOREQ yes)
-    set(CPACK_RPM_PACKAGE_AUTOPROV no)
-    set(CPACK_RPM_FILE_NAME "RPM-DEFAULT")
-    # The package installs to the paths it was built for, as CPACK_SET_DESTDIR makes it.
-    set(CPACK_PACKAGE_RELOCATABLE OFF)
-
-    # debugedit rewrites the source paths in the debug info in place, so the path of the sources in the debuginfo
-    # package must be no longer than the path of the source directory. The workspace of GitHub Actions is long enough;
-    # a shorter checkout gets no debuginfo package rather than a failure. The build directory holds no source to keep.
-    set(CPACK_RPM_BUILD_SOURCE_DIRS_PREFIX "/usr/src/debug/${CMAKE_PROJECT_NAME}")
-    set(CPACK_BUILD_SOURCE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}")
-    string(LENGTH "${CMAKE_CURRENT_SOURCE_DIR}" PLUGIN_RPM_SOURCE_DIR_LENGTH)
-    string(LENGTH "${CPACK_RPM_BUILD_SOURCE_DIRS_PREFIX}/src_0" PLUGIN_RPM_DEBUG_SOURCE_DIR_LENGTH)
-    if(PLUGIN_RPM_SOURCE_DIR_LENGTH LESS PLUGIN_RPM_DEBUG_SOURCE_DIR_LENGTH)
-        message(STATUS "No debuginfo RPM: the source directory needs a path of ${PLUGIN_RPM_DEBUG_SOURCE_DIR_LENGTH} characters or more")
-    else()
-        set(CPACK_RPM_DEBUGINFO_PACKAGE ON)
-    endif()
-
-    # obs-studio-libs owns the directory of the plugins, and filesystem that of the licenses.
-    set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION "${CMAKE_INSTALL_FULL_LIBDIR}/obs-plugins" "${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses")
-    set(PLUGIN_RPM_LICENSE_DIR "${CMAKE_INSTALL_FULL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
-    set(CPACK_RPM_USER_FILELIST
-        "%license ${PLUGIN_RPM_LICENSE_DIR}/LICENSE"
-        "%license ${PLUGIN_RPM_LICENSE_DIR}/NOTICE"
-        "%license ${PLUGIN_RPM_LICENSE_DIR}/Apache-2.0.txt"
-        "%license ${PLUGIN_RPM_LICENSE_DIR}/CC0-1.0.txt"
-    )
-
-    string(TIMESTAMP PLUGIN_RPM_CHANGELOG_DATE "%a %b %d %Y" UTC)
-    configure_file(packaging/rpm/changelog.in "${CMAKE_CURRENT_BINARY_DIR}/rpm-changelog" @ONLY)
-    set(CPACK_RPM_CHANGELOG_FILE "${CMAKE_CURRENT_BINARY_DIR}/rpm-changelog")
-endif()
-
-if(APPLE)
-    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/packaging/pkg/Distribution.xml.in" "${CMAKE_CURRENT_BINARY_DIR}/Distribution" @ONLY)
-elseif(WIN32)
-    # cpack -G WIX --config build/CPackConfig.cmake -C RelWithDebInfo, with the wix .NET tool of WiX Toolset v7 and its
-    # WixToolset.UI.wixext extension. WiX Toolset v7 builds only once its Open Source Maintenance Fee EULA is accepted.
-    set(CPACK_WIX_VERSION 4)
-    set(CPACK_WIX_BUILD_EXTRA_FLAGS -acceptEula wix7)
-    set(CPACK_PACKAGE_NAME "${PLUGIN_DISPLAY_NAME}")
-    set(CPACK_PACKAGE_VENDOR "${PLUGIN_AUTHOR}")
-    set(CPACK_PACKAGE_FILE_NAME "${CMAKE_PROJECT_NAME}-${PLUGIN_VERSION}-windows-x64")
-    # An MSI version has only three numbers, so every pre-release of a version is that version. The same version may
-    # replace itself, so a later pre-release, or the release, still upgrades an earlier pre-release.
-    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-    set(CPACK_WIX_UPGRADE_GUID "A72CD086-483D-4B66-AED8-6198B6BA103B")
-    # The plugin directory of the installation above: C:\ProgramData\obs-studio\plugins\obs-backgroundremoval.
-    set(CPACK_WIX_INSTALL_SCOPE perMachine)
-    set(CPACK_WIX_ROOT_FOLDER_ID CommonAppDataFolder)
-    set(CPACK_PACKAGE_INSTALL_DIRECTORY "obs-studio/plugins")
-    set(CPACK_WIX_UI_REF WixUI_Minimal)
-    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
-    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")
-    # Every pre-release DLL has the same file version, so files of an earlier ZIP installation would otherwise be kept.
-    set(CPACK_WIX_PROPERTY_REINSTALLMODE amus)
+    install(FILES NOTICE DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}" RENAME copyright)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/changelog.Debian.gz" DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/doc/${CMAKE_PROJECT_NAME}")
+    install(FILES LICENSE NOTICE LICENSES/Apache-2.0.txt LICENSES/CC0-1.0.txt DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/licenses/${CMAKE_PROJECT_NAME}")
 endif()
 
 include(CPack)
