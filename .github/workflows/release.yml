@@ -34,9 +34,13 @@ jobs:
       - name: Validate release tag
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         run: |
-          $expectedTag = (Get-Content -Raw -LiteralPath VERSION).Trim()
+          $project = Get-Content -Raw -LiteralPath CMakeLists.txt
+          if ($project -notmatch '(?m)^project\(obs-backgroundremoval VERSION ([0-9]+\.[0-9]+\.[0-9]+) ') {
+            throw 'Missing project version in CMakeLists.txt.'
+          }
+          $expectedTag = $Matches[1]
           if ($env:GITHUB_REF_NAME -ne $expectedTag) {
-            throw "Release tag $env:GITHUB_REF_NAME does not match VERSION ($expectedTag)."
+            throw "Release tag $env:GITHUB_REF_NAME does not match the CMake project version ($expectedTag)."
           }
 
   build:
@@ -114,8 +118,8 @@ jobs:
               --signer-digest $env:GITHUB_SHA `
               --deny-self-hosted-runners | Out-Host
 
-            # A DEB or RPM of a pre-release has a tilde in its version, as in 2.0.0~beta.1, and so in its file name.
-            # GitHub Releases would turn the tilde into a period; a hyphen instead keeps the version as in VERSION.
+            # DEB and RPM package file names contain a tilde in the revision, as in 2.1.1-0~a1.
+            # Use a hyphen for release assets so GitHub Releases does not turn the tilde into a period.
             if ($_.Key.Contains('~')) {
               $assetPath = Join-Path $env:ARTIFACTS_DIR $_.Key.Replace('~', '-')
               if (Test-Path -LiteralPath $assetPath) {

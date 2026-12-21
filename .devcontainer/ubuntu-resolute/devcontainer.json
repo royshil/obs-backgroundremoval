@@ -9,7 +9,6 @@
   "containerEnv": {
     "PLUGIN_BUILD_DIR": "/home/vscode/obs-backgroundremoval-build"
   },
-  "postCreateCommand": "bin/setup",
   "customizations": {
     "vscode": {
       "extensions": [

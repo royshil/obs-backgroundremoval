@@ -8,30 +8,18 @@ name: Build (RPM)
 
 on:
   workflow_call:
-    inputs:
-      attest-artifacts:
-        description: Attests artifacts.
-        required: true
-        type: boolean
-      arm64:
-        description: Builds for arm64.
-        required: true
-        type: boolean
-      release-build:
-        description: Builds a release.
-        required: true
-        type: boolean
+
+env:
+  PACKAGE_RELEASE: ${{ github.event_name == 'pull_request' && format('0~gh0~alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('0~gh0~alpha.trunk.{0}', github.run_number)) || '0~gh1' }}
+  VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
 
 jobs:
-  package-rpm:
-    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    # The official image from its mirror on ECR Public: anonymous pulls from Docker Hub
-    # hit its rate limit on the shared runners.
+  package-rpm-x86_64:
+    runs-on: ubuntu-26.04
     container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
-    environment: ${{ inputs.release-build && 'release-linux' || null }}
     timeout-minutes: 60
 
-    steps:
+    steps: &package-rpm-steps
       - name: Prepare runner user (RPM)
         shell: /bin/sh -eu {0}
         working-directory: /root
@@ -54,19 +42,23 @@ jobs:
       - name: Checkout without submodules
         uses: actions/checkout@v7.0.1
         with:
+          # Use the commit SHA as a subdirectory so the checkout path is long enough for CPack debuginfo.
+          path: ${{ github.sha }}
           persist-credentials: false
           submodules: false
 
       - name: Configure (RPM)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
+        working-directory: ${{ github.sha }}
         run: |
-          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
-            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+          cmake -S . -B /home/runner/build \
             "-DBUILD_TESTING=OFF" \
-            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DCMAKE_INSTALL_PREFIX=/usr" \
-            "-DCPACK_GENERATOR=RPM"
+            "-DCPACK_GENERATOR=RPM" \
+            "-DCPACK_RPM_PACKAGE_RELEASE=${PACKAGE_RELEASE:?}" \
+            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
 
       - name: Build (RPM)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
@@ -75,13 +67,13 @@ jobs:
 
       - name: Check the stack of the binary (RPM)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-exec-stack" build/obs-backgroundremoval.so'
+        working-directory: ${{ github.sha }}
+        run: ci_scripts/check-exec-stack /home/runner/build/obs-backgroundremoval.so
 
       - name: Check the RELRO of the binary (RPM)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-full-relro" build/obs-backgroundremoval.so'
+        working-directory: ${{ github.sha }}
+        run: ci_scripts/check-full-relro /home/runner/build/obs-backgroundremoval.so
 
       - name: Package (RPM)
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
@@ -89,7 +81,7 @@ jobs:
         run: cmake --build build --config RelWithDebInfo --target package
 
       - name: Attest rpm artifacts (RPM)
-        if: inputs.attest-artifacts
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/attest@v4.2.2
         with:
           subject-path: /home/runner/build/*.rpm
@@ -108,20 +100,19 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  install-rpm:
-    strategy:
-      fail-fast: false
-      matrix:
-        container: ['fedora:44', 'fedora:45']
+  package-rpm-aarch64:
+    runs-on: ubuntu-26.04-arm
+    container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    timeout-minutes: 60
+    steps: *package-rpm-steps
 
-    needs: package-rpm
-    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+  install-rpm-fedora44-x86_64:
+    needs: package-rpm-x86_64
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
-    # The official image from its mirror on ECR Public: anonymous pulls from Docker Hub
-    # hit its rate limit on the shared runners.
-    container: public.ecr.aws/docker/library/${{ matrix.container }}
+    container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
 
-    steps:
+    steps: &install-rpm-steps
       - name: Prepare runner user
         shell: /bin/sh -eu {0}
         working-directory: /root
@@ -146,7 +137,7 @@ jobs:
         uses: actions/download-artifact@v8.0.2
         with:
           path: /tmp/rpm
-          pattern: obs-backgroundremoval-[0-9]*.${{ inputs.arm64 && 'aarch64' || 'x86_64' }}.rpm
+          pattern: obs-backgroundremoval-[0-9]*.${{ runner.arch == 'ARM64' && 'aarch64' || 'x86_64' }}.rpm
           merge-multiple: true
           skip-decompress: true
 
@@ -159,3 +150,24 @@ jobs:
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: /home/runner
         run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-obs-loads-plugin"'
+
+  install-rpm-fedora45-x86_64:
+    needs: package-rpm-x86_64
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    container: public.ecr.aws/docker/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    steps: *install-rpm-steps
+
+  install-rpm-fedora44-aarch64:
+    needs: package-rpm-aarch64
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    steps: *install-rpm-steps
+
+  install-rpm-fedora45-aarch64:
+    needs: package-rpm-aarch64
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    container: public.ecr.aws/docker/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    steps: *install-rpm-steps

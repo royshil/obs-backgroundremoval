@@ -40,6 +40,9 @@ on:
         description: PKG artifact for macOS.
         value: ${{ jobs.tahoe.outputs.PKG_ARTIFACT_NAME }}
 
+env:
+  VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
+
 jobs:
   tahoe:
     runs-on: macos-26
@@ -65,11 +68,6 @@ jobs:
           persist-credentials: false
           submodules: true
 
-      - name: Get PLUGIN_VERSION
-        id: plugin-version
-        shell: bash
-        run: awk '{print "PLUGIN_VERSION=" $0 }' VERSION >>"${GITHUB_OUTPUT:?}"
-
       - name: Install OBS Studio (macOS)
         if: "!inputs.release-build"
         shell: bash
@@ -86,12 +84,16 @@ jobs:
           ditto obs-dmg/OBS.app /Applications/OBS.app
 
       - name: Configure (macOS)
+        id: configure
         shell: bash
         run: |
           export PATH=/usr/bin:/bin:/usr/sbin:/sbin
           /opt/homebrew/bin/cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_MAKE_PROGRAM=/opt/homebrew/bin/ninja \
             "-DBUILD_TESTING=${{ inputs.release-build && 'OFF' || 'ON' }}" \
             "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}" \
+            "-DPLUGIN_BUILD_NUMBER=${GITHUB_RUN_ID:?}" \
+            "-DGITHUB_OUTPUT=${GITHUB_OUTPUT:?}" \
             "-DOBS_TEST_MACOS_GRAPHICS_MODULE=libobs-metal"
 
       - name: Build (macOS)
@@ -113,7 +115,7 @@ jobs:
         id: archive-dsym
         shell: bash --noprofile --norc -euo pipefail {0}
         env:
-          DSYM_ARTIFACT_NAME: obs-backgroundremoval-${{ steps.plugin-version.outputs.PLUGIN_VERSION }}-macos.plugin.dSYM.tar.xz
+          DSYM_ARTIFACT_NAME: obs-backgroundremoval-${{ steps.configure.outputs.PLUGIN_VERSION }}-macos.plugin.dSYM.tar.xz
         run: |
           dsymutil build/obs-backgroundremoval.plugin/Contents/MacOS/obs-backgroundremoval -o obs-backgroundremoval.plugin.dSYM
           COPYFILE_DISABLE=1 tar -cJf "${DSYM_ARTIFACT_NAME:?}" --no-mac-metadata --no-xattrs obs-backgroundremoval.plugin.dSYM
@@ -147,8 +149,8 @@ jobs:
           BUILD_PREFIX: ${{ github.workspace }}/build_prefix
           MACOS_SIGNING_APPLICATION_IDENTITY: ${{ secrets.MACOS_SIGNING_APPLICATION_IDENTITY }}
           MACOS_SIGNING_INSTALLER_IDENTITY: ${{ secrets.MACOS_SIGNING_INSTALLER_IDENTITY }}
-          PLUGIN_BUNDLE_ID: com.royshilkrot.obs-backgroundremoval
-          PLUGIN_VERSION: ${{ steps.plugin-version.outputs.PLUGIN_VERSION }}
+          PLUGIN_BUNDLE_ID: ${{ steps.configure.outputs.PLUGIN_BUNDLE_ID }}
+          PLUGIN_VERSION: ${{ steps.configure.outputs.PLUGIN_VERSION }}
           RELEASE_BUILD: ${{ inputs.release-build }}
         run: |
           # A release is signed with the Developer ID identities. Any other build is signed ad hoc, and
