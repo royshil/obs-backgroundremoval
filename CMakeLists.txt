@@ -18,7 +18,7 @@ set(PLUGIN_EMAIL "roy.shil@gmail.com")
 set(PLUGIN_BUNDLE_ID "com.royshilkrot.obs-backgroundremoval")
 set(PLUGIN_WIX_UPGRADE_GUID "A72CD086-483D-4B66-AED8-6198B6BA103B")
 
-project(obs-backgroundremoval VERSION 2.1.0 LANGUAGES C CXX)
+project(obs-backgroundremoval VERSION 2.1.1 LANGUAGES C CXX)
 
 include(CTest)
 include(FetchContent)
