@@ -7,19 +7,14 @@
 
 #include "AboutDialog.hpp"
 
-#include <cstring>
 #include <exception>
 #include <new>
 
-#include <QBuffer>
-#include <QByteArray>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFont>
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QImage>
-#include <QImageReader>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPixmap>
@@ -28,6 +23,8 @@
 #include <QVBoxLayout>
 
 #include <plugin-support.h>
+
+#include "logo.xpm"
 
 AboutDialog::AboutDialog(const QString &version, QWidget *parent, bool updateNotificationsEnabled)
     : QDialog(parent), logoLabel(new QLabel(this)), productNameLabel(new QLabel(this)), authorLabel(new QLabel(this)),
@@ -57,9 +54,6 @@ bool AboutDialog::updateNotificationsEnabled() const
 // pointer.
 extern "C" const char *const kLegalAll[];
 
-// Defined in src/resources.cpp: the SVG of docs/logo.svg.
-extern "C" const char kAboutLogoSvg[];
-
 void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnabled)
 {
     setWindowTitle(tr("About obs-backgroundremoval"));
@@ -70,24 +64,9 @@ void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnable
     rootLayout->addStrut(640);
     auto *headerLayout = new QHBoxLayout;
 
-    // The SVG image plugin of the Qt that OBS Studio ships reads the logo, at the pixel size of the screen. Without
-    // that plugin, the dialog shows no logo.
-    QByteArray logoSvg = QByteArray::fromRawData(kAboutLogoSvg, static_cast<qsizetype>(std::strlen(kAboutLogoSvg)));
-    QBuffer logoBuffer(&logoSvg);
-    QImageReader logoReader(&logoBuffer, "svg");
-    const qreal logoPixelRatio = devicePixelRatioF();
-    logoReader.setScaledSize(QSize(96, 96) * logoPixelRatio);
-    const QImage logoImage = logoReader.read();
-    if (logoImage.isNull())
-    {
-        obs_log_warning("Failed to read the logo: %s", logoReader.errorString().toUtf8().constData());
-    }
-    else
-    {
-        QPixmap logo = QPixmap::fromImage(logoImage);
-        logo.setDevicePixelRatio(logoPixelRatio);
-        logoLabel->setPixmap(logo);
-    }
+    QPixmap logo(aboutLogoXpm);
+    logo.setDevicePixelRatio(2.0);
+    logoLabel->setPixmap(logo);
     logoLabel->setAlignment(Qt::AlignCenter);
     headerLayout->addWidget(logoLabel);
 
