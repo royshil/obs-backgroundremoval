@@ -35,6 +35,7 @@
 - [SP-00024: GPU features available at the minimum targets](SP-00024_gpu-features-at-the-minimum-targets.md)
 - [SP-00025: The pipeline None draws nothing](SP-00025_null-pipeline.md)
 - [SP-00026: The filter context stays on the threads of OBS Studio](SP-00026_filter-context-on-obs-threads.md)
+- [SP-00027: Where the production build takes libobs and Qt from](SP-00027_libobs-and-qt.md)
 
 ## Plugin unit test cases
 
