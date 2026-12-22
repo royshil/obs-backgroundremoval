@@ -1,97 +1,321 @@
-<!DOCTYPE html>
+<!doctype html>
 <!--
-SPDX-FileCopyrightText: 2021-2026 Roy Shilkrot <roy.shil@gmail.com>
-SPDX-FileCopyrightText: 2023-2026 Kaito Udagawa <umireon@kaito.tokyo>
+SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: Apache-2.0
 -->
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="icon" href="favicon.ico" sizes="32x32">
-    <link rel="icon" href="logo.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="global.css" type="text/css">
-
-    <title>How to use OBS Background Removal</title>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use OBS Background Removal</title>
+<link rel="stylesheet" href="global.css">
+<link rel="canonical" href="https://royshil.github.io/obs-backgroundremoval/usage.html">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="16x16 24x24 32x32 48x48 256x256">
+<meta name="description" content="Learn how to add the Background Removal filter in OBS Studio and make your background transparent, blur it, or replace it with an image.">
 </head>
 
 <body>
-    <main class="white-box">
-        <h1>How to Use OBS Background Removal</h1>
+<main>
+<h1>How to Use OBS Background Removal</h1>
 
-        <ol>
-            <li><strong>Start OBS Studio.</strong></li>
+<project-links>
+<nav aria-label="Project links">
+<a href="https://github.com/royshil/obs-backgroundremoval" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+<a class="youtube" href="https://www.youtube.com/playlist?list=PLfd4SnaQQz_DVr_18OQozucYmiC56rRhy" target="_blank" rel="noopener noreferrer">YouTube Tutorials</a>
+</nav>
+</project-links>
 
-            <li>
-                <strong>Add a Source:</strong><br>
-                Add a video capture source (such as your webcam), or any source that provides
-                an image (Video, Image, Media, Browser, Screen Capture, etc.).
-                <p><img src="addAVideoCaptureSource.jpg" alt="Add a Video Capture Source" width="400"></p>
-            </li>
+<h2>Open the source filters</h2>
+<p>
+In OBS Studio, find <var>the webcam source you added</var> or another video source in
+<strong>Sources</strong>. Right-click it and select
+<strong>Filters</strong>.
+</p>
+<p>
+Look for a window whose title starts with
+<strong>Filters for</strong>, followed by
+<var>the name of the source you selected</var>. In that window,
+<strong>Audio/Video Filters</strong>
+and <strong>Effect Filters</strong> appear to the left of the preview (see
+<a href="#filters-dialog">Figure 1</a>). Available filters depend on the source and installed plugins.
+</p>
+<figure id="filters-dialog">
+<div class="ui-figure">
+<div class="ui-panel">
+<p>Audio/Video Filters</p>
+<div class="ui-filter-list" aria-hidden="true"></div>
+<button type="button" popovertarget="ui-audio-filters" aria-label="Show Audio/Video Filters">+</button>
+<ul id="ui-audio-filters" popover>
+<li>Compressor</li>
+<li>Gain</li>
+<li>Video Delay (Async)</li>
+</ul>
+<p>Effect Filters</p>
+<div class="ui-filter-list" aria-hidden="true"></div>
+<button type="button" popovertarget="ui-effect-filters" aria-label="Show Effect Filters">+</button>
+<ul id="ui-effect-filters" popover>
+<li>
+<a href="#configure-background-removal">Background Removal</a>
+</li>
+<li>Chroma Key</li>
+<li>Color Correction</li>
+</ul>
+</div>
+<div class="ui-preview">
+<svg viewBox="0 0 240 135" role="img" aria-label="Source preview before filtering, with a person in front of a curtain">
+<image href="demo-curtain.webp" x="-32" y="-32" width="304" height="199" preserveAspectRatio="xMidYMid slice"></image>
+<g fill="var(--demo-subject-fill)" stroke="var(--demo-subject-stroke)" stroke-width="2">
+<path d="M74 136 C74 105 93 81 120 81 S166 105 166 136 Z"></path>
+<circle cx="120" cy="61" r="24"></circle>
+</g>
+</svg>
+</div>
+</div>
+<figcaption>Figure 1. Filters for '<var>your source name</var>'</figcaption>
+</figure>
 
-            <li>
-                <strong>Open Filters:</strong><br>
-                Right-click your source and select <em>Filters</em>.
-                <p><img src="captureFilters.jpg" alt="Capture Filters" width="400"></p>
-            </li>
+<p>
+In the Filters window, click <strong>+</strong> under
+<strong>Effect Filters</strong>
+and select <strong>Background Removal</strong>. If it is missing, check that the plugin is installed and that your OBS Studio version is supported.
+</p>
 
-            <li>
-                <strong>Add the Background Removal Filter:</strong><br>
-                Under <em>Effect Filters</em>, click the <em>+</em> button and select
-                <strong>Background Removal</strong>.
-                <p><img src="addBackgroundRemoval.jpg" alt="Add Background Removal" width="400"></p>
-                <em>If you don't see the filter, the installation may have failed or your
-                OBS version may not be compatible.</em>
-            </li>
+<h2 id="configure-background-removal" tabindex="-1">Configure the Background Removal filter</h2>
+<p>As soon as you add <strong>Background Removal</strong>, it detects the person in your camera feed and makes the background transparent. The filter chooses what to keep automatically.</p>
 
-            <li>
-                <strong>Adjust Filter Settings:</strong><br>
-                Tweak the filter settings to get the best result.
-                <p><img src="filterSettings.jpg" alt="Filter Settings" width="400"></p>
-                <p>
-                    For advanced options, click <em>Show Advanced Settings</em>:
-                    <img src="filterSettingsAdvanced.jpg" alt="Filter Settings Advanced" width="400">
-                </p>
-            </li>
-        </ol>
+<h3>Background appearance examples</h3>
+<p>
+Leave <strong>Replace Background</strong> and
+<strong>Blur Background</strong> unchecked to keep the background transparent (see
+<a href="#transparent-background">Figure 2</a>).
+</p>
+<figure id="transparent-background">
+<div class="ui-figure">
+<svg viewBox="0 0 240 135" aria-hidden="true">
+<g fill="var(--demo-subject-fill)" stroke="var(--demo-subject-stroke)" stroke-width="2">
+<path d="M74 136 C74 105 93 81 120 81 S166 105 166 136 Z"></path>
+<circle cx="120" cy="61" r="24"></circle>
+</g>
+</svg>
+<fieldset>
+<legend>
+<label><input type="checkbox" disabled> Replace Background</label>
+</legend>
+<label>
+<span>Background Image</span>
+<input type="text" disabled>
+</label>
+<button type="button" disabled>Browse</button>
+</fieldset>
+<fieldset>
+<legend>
+<label><input type="checkbox" disabled> Blur Background</label>
+</legend>
+<label>
+<span>Strength</span>
+<input type="range" min="0" max="20" step="0.1" value="4" disabled>
+</label>
+<span>4.00</span>
+<label>
+<span>Focus Ratio</span>
+<input type="range" min="-100" max="100" value="-100" disabled>
+</label>
+<span>-100%</span>
+</fieldset>
+</div>
+<figcaption>Figure 2. Transparent background (default)</figcaption>
+</figure>
+<p>
+To show another OBS source through the transparent background, place it below
+<var>your webcam source</var> in <strong>Sources</strong>.
+</p>
 
-        <h2>Tips for Best Results</h2>
+<p>
+Turn on <strong>Blur Background</strong> to blur the camera background (see
+<a href="#blurred-background">Figure 3</a>).
+</p>
+<figure id="blurred-background">
+<div class="ui-figure">
+<svg viewBox="0 0 240 135" aria-hidden="true">
+<image class="blurred" href="demo-curtain.webp" x="-32" y="-32" width="304" height="199" preserveAspectRatio="xMidYMid slice"></image>
+<g fill="var(--demo-subject-fill)" stroke="var(--demo-subject-stroke)" stroke-width="2">
+<path d="M74 136 C74 105 93 81 120 81 S166 105 166 136 Z"></path>
+<circle cx="120" cy="61" r="24"></circle>
+</g>
+</svg>
+<fieldset>
+<legend>
+<label><input type="checkbox" disabled> Replace Background</label>
+</legend>
+<label>
+<span>Background Image</span>
+<input type="text" disabled>
+</label>
+<button type="button" disabled>Browse</button>
+</fieldset>
+<fieldset>
+<legend>
+<label><input type="checkbox" checked disabled> Blur Background</label>
+</legend>
+<label>
+<span>Strength</span>
+<input type="range" min="0" max="20" step="0.1" value="4" disabled>
+</label>
+<span>4.00</span>
+<label>
+<span>Focus Ratio</span>
+<input type="range" min="-100" max="100" value="-100" disabled>
+</label>
+<span>-100%</span>
+</fieldset>
+</div>
+<figcaption>Figure 3. Blurred background</figcaption>
+</figure>
+<p>
+<strong>Strength</strong> sets the amount of blur. A
+<strong>Focus Ratio</strong> of -100% keeps the person in focus, while +100% keeps the background in focus.
+</p>
 
-        <ul>
-            <li>Use a good camera and ensure your lighting is bright and even.</li>
+<p>
+Turn on <strong>Replace Background</strong>, then select
+<strong>Browse</strong> under
+<strong>Background Image</strong> to choose
+<var>your background image</var>
+(see <a href="#replacement-image">Figure 4</a>).
+</p>
+<figure id="replacement-image">
+<div class="ui-figure">
+<svg viewBox="0 0 240 135" aria-hidden="true">
+<defs>
+<linearGradient id="usage-sky" x2="0" y2="1">
+<stop stop-color="var(--demo-sky-top)"></stop>
+<stop offset="1" stop-color="var(--demo-sky-bottom)"></stop>
+</linearGradient>
+</defs>
+<g class="replacement">
+<rect width="240" height="135" fill="url(#usage-sky)"></rect>
+<text x="120" y="67.5" dominant-baseline="central" text-anchor="middle">MY FANCY BG</text>
+</g>
+<g fill="var(--demo-subject-fill)" stroke="var(--demo-subject-stroke)" stroke-width="2">
+<path d="M74 136 C74 105 93 81 120 81 S166 105 166 136 Z"></path>
+<circle cx="120" cy="61" r="24"></circle>
+</g>
+</svg>
+<fieldset>
+<legend>
+<label><input type="checkbox" checked disabled> Replace Background</label>
+</legend>
+<label>
+<span>Background Image</span>
+<input type="text" value="my_fancy_bg.jpg" disabled>
+</label>
+<button type="button" disabled>Browse</button>
+</fieldset>
+<fieldset>
+<legend>
+<label><input type="checkbox" disabled> Blur Background</label>
+</legend>
+<label>
+<span>Strength</span>
+<input type="range" min="0" max="20" step="0.1" value="4" disabled>
+</label>
+<span>4.00</span>
+<label>
+<span>Focus Ratio</span>
+<input type="range" min="-100" max="100" value="-100" disabled>
+</label>
+<span>-100%</span>
+</fieldset>
+</div>
+<figcaption>Figure 4. Replacement image</figcaption>
+</figure>
+<p>Enable both options to blur the replacement image.</p>
 
-            <li>
-                <strong>Mediapipe model:</strong> Fastest, but lower accuracy. Set the threshold
-                low (e.g., <code>0.05</code>) to capture your whole portrait.
-            </li>
+<h3>Refine the cutout edges</h3>
+<p>
+Use bright, even lighting for a cleaner outline. Under
+<strong>Refine Mask</strong>,
+<strong>Method</strong> controls how the filter refines the edges of the cutout (see
+<a href="#refine-mask-settings">Figure 5</a>).
+</p>
+<figure id="refine-mask-settings">
+<div class="ui-figure">
+<fieldset>
+<legend>
+<label><input type="checkbox" checked disabled> Refine Mask</label>
+</legend>
+<label>
+<span>Method</span>
+<select disabled>
+<option>Standard</option>
+<option>Guided Filter</option>
+</select>
+</label>
+<label>
+<span>Mask Threshold</span>
+<input type="range" min="0" max="1" step="0.01" value="0.5" disabled>
+</label>
+<span>0.50</span>
+</fieldset>
+</div>
+<figcaption>Figure 5. Refine Mask settings (default)</figcaption>
+</figure>
+<ul>
+<li><strong>Standard</strong> (default) is designed to balance speed and edge quality for everyday use. It's a good choice for a small camera overlay.</li>
+<li>
+<strong>Guided Filter</strong> uses brightness changes in the camera image to refine the mask so the cutout follows visible edges more closely. Try it when the cutout fills most or all of the scene, where edge detail is easier to see. The implementation is based on He and Sun's
+<a href="https://arxiv.org/abs/1505.00996"><cite>Fast Guided Filter</cite> (2015)</a>, an extension of
+<a href="https://pubmed.ncbi.nlm.nih.gov/23599054/"><cite>Guided Image Filtering</cite></a>.
+</li>
+</ul>
+<p>With either method, lower <strong>Mask Threshold</strong> if the outline cuts into the person, or raise it if the outline includes too much of the background.</p>
 
-            <li>
-                <strong>Robust Video Matting (RVM) model:</strong> Highest accuracy and least
-                flickering, but slower.
-            </li>
+<h3>General</h3>
+<p><a href="#general-settings">Figure 6</a> shows the default settings.</p>
+<figure id="general-settings">
+<div class="ui-figure">
+<fieldset>
+<legend>General</legend>
+<label>
+<span>Pipeline</span>
+<select disabled>
+<option>Auto</option>
+</select>
+</label>
+<label>
+<span>Budget</span>
+<input type="range" min="0" max="1" step="0.05" value="0.5" disabled>
+</label>
+<span>0.50</span>
+</fieldset>
+</div>
+<figcaption>Figure 6. General settings (default)</figcaption>
+</figure>
+<ul>
+<li>
+<strong>Pipeline</strong> selects how the filter runs, with
+<strong>Auto</strong>
+as the recommended option.
+</li>
+<li><strong>Budget</strong> controls how often the filter recalculates the mask, and lowering it reduces processing load.</li>
+</ul>
 
-            <li>
-                <strong>TCMonoDepth:</strong> Depth estimation model for portrait segmentation
-                or "Depth of Field" blur. See the <a href="https://youtu.be/jC3EKSpNjQk"
-                target="_blank" rel="noopener noreferrer">tutorial/preview</a>.
-            </li>
+<p>
+Watch the
+<a href="https://youtu.be/veqNEsMqEE0" target="_blank" rel="noopener noreferrer">Background Removal tutorial video</a>.
+</p>
 
-            <li>
-                <strong>RMBG model:</strong> General background removal for any object, not
-                just humans. See the <a href="https://youtu.be/N74VCDCToX8"
-                target="_blank" rel="noopener noreferrer">tutorial/preview</a>.
-            </li>
-        </ul>
-
-        <p>
-            Watch our tutorial video <a href="https://youtu.be/veqNEsMqEE0"
-            target="_blank" rel="noopener noreferrer">here</a>.
-        </p>
-
-        <p>All set!</p>
-
-        <nav><a href="index.html">Back to Top</a></nav>
-    </main>
+<nav aria-label="Site Navigation">
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="usage.html">Usage</a></li>
+<li><a href="logo.html">Logo</a></li>
+<li><a href="versions.html">Version History</a></li>
+</ul>
+</nav>
+</main>
 </body>
 </html>

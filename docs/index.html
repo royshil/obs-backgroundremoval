@@ -1,67 +1,163 @@
-<!DOCTYPE html>
+<!doctype html>
 <!--
-SPDX-FileCopyrightText: 2021-2026 Roy Shilkrot <roy.shil@gmail.com>
-SPDX-FileCopyrightText: 2023-2026 Kaito Udagawa <umireon@kaito.tokyo>
+SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
 
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: Apache-2.0
 -->
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content=
-    "OBS plugin for background removal and virtual green-screen">
-    <link rel="canonical" href="https://royshil.github.io/obs-backgroundremoval/">
-    <link rel="icon" href="favicon.ico" sizes="32x32">
-    <link rel="icon" href="logo.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="global.css" type="text/css">
-    <link rel="preload" as="image" href="demo.jpg" type="image/jpeg">
-
-    <title>OBS Background Removal</title>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'none'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>obs-backgroundremoval</title>
+<link rel="preload" href="logo.svg" as="image" type="image/svg+xml">
+<link rel="preload" href="star-history.svg" as="image" type="image/svg+xml">
+<link rel="preload" href="download-trends.svg" as="image" type="image/svg+xml">
+<link rel="stylesheet" href="global.css">
+<script type="module" src="ui-fieldset-checkable.js"></script>
+<link rel="canonical" href="https://royshil.github.io/obs-backgroundremoval/">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="16x16 24x24 32x32 48x48 256x256">
+<meta name="description" content="Background removal plugin for OBS Studio">
 </head>
-
 <body>
-    <main class="white-box">
-        <header class="icon-and-name">
-            <img src="logo.svg" alt="OBS Background Removal Icon" width="50" height="50">
-            <h1>OBS Background Removal</h1>
-        </header>
+<main>
+<h1>
+<a href="logo.html"><img src="logo.svg" alt="obs-backgroundremoval logo" width="50" height="50"></a>
+obs-backgroundremoval
+</h1>
 
-        <p>OBS Plugin: Background Removal / Virtual Green-screen</p>
+<p>
+An OBS plugin for removing background in portrait images (video), making it easy to replace the background when recording or streaming. You can
+<a href="https://github.com/royshil/obs-backgroundremoval/releases" target="_blank" rel="noopener noreferrer">download it from our releases on GitHub</a>. See also the <a href="usage.html">Usage</a> page.
+</p>
 
-        <p style="text-align: center;"><video class="demo-video" autoplay loop muted playsinline width="600" height="338" poster="demo.jpg" aria-label="Demo of OBS Background Removal Plugin"><source src="demo-av1.mp4" type="video/mp4; codecs=av01.0.00M.10"><source src="demo.mp4" type='video/mp4; codecs="avc1.64001f"'></video></p>
+<section class="bgrm-demo">
+<h2>Background Removal Demo</h2>
+<div class="demo-preview">
+<div class="background-layer">
+<svg viewBox="0 0 240 135" aria-hidden="true">
+<defs>
+<linearGradient id="demo-sky" x2="0" y2="1">
+<stop stop-color="var(--demo-sky-top)"></stop>
+<stop offset="1" stop-color="var(--demo-sky-bottom)"></stop>
+</linearGradient>
+</defs>
+<image class="curtain" href="demo-curtain.webp" x="-32" y="-32" width="304" height="199" preserveAspectRatio="xMidYMid slice"></image>
+<g class="replacement">
+<rect x="-32" y="-32" width="304" height="199" fill="url(#demo-sky)"></rect>
+<text x="120" y="67.5" dominant-baseline="central" text-anchor="middle">MY FANCY BG</text>
+</g>
+</svg>
+</div>
+<div class="subject">
+<svg viewBox="0 0 240 135" aria-hidden="true" fill="var(--demo-subject-fill)" stroke="var(--demo-subject-stroke)" stroke-width="2">
+<path d="M74 136 C74 105 93 81 120 81 S166 105 166 136 Z"></path>
+<circle cx="120" cy="61" r="24"></circle>
+</svg>
+</div>
+</div>
+<fieldset>
+<legend>General</legend>
+<label for="v2_PipelineId">Pipeline</label>
+<select id="v2_PipelineId" name="v2_PipelineId">
+<option>Auto</option>
+<option>MediaPipe (Landscape) - Default GPU</option>
+<option id="v2_PipelineId__none">None</option>
+</select>
+<span id="v2_LoadBudget__label">Budget</span>
+<div id="v2_LoadBudget" role="radiogroup" aria-labelledby="v2_LoadBudget__label">
+<input type="radio" name="v2_LoadBudget" value="0" aria-label="0">
+<input type="radio" name="v2_LoadBudget" value="0.25" aria-label="0.25">
+<input type="radio" name="v2_LoadBudget" value="0.5" aria-label="0.5" checked>
+<input type="radio" name="v2_LoadBudget" value="0.75" aria-label="0.75">
+<input type="radio" name="v2_LoadBudget" value="1" aria-label="1">
+</div>
+</fieldset>
+<fieldset>
+<legend>
+<label>
+<ui-fieldset-checkable>
+<input id="v2_ReplaceBg" type="checkbox" autocomplete="off">
+</ui-fieldset-checkable>
+Replace Background
+</label>
+</legend>
+<label for="v2_BgImagePath">Background Image</label>
+<input id="v2_BgImagePath" type="text" value="my_fancy_bg.jpg" readonly>
+</fieldset>
+<fieldset>
+<legend>
+<label>
+<ui-fieldset-checkable>
+<input id="v2_BlurBg" type="checkbox" autocomplete="off">
+</ui-fieldset-checkable>
+Blur Background
+</label>
+</legend>
+<span id="v2_BlurBg_Factor__label">Strength</span>
+<div id="v2_BlurBg_Factor" role="radiogroup" aria-labelledby="v2_BlurBg_Factor__label">
+<input type="radio" name="v2_BlurBg_Factor" value="0" aria-label="0">
+<input type="radio" name="v2_BlurBg_Factor" value="4" aria-label="4" checked>
+<input type="radio" name="v2_BlurBg_Factor" value="10" aria-label="10">
+<input type="radio" name="v2_BlurBg_Factor" value="15" aria-label="15">
+<input type="radio" name="v2_BlurBg_Factor" value="20" aria-label="20">
+</div>
+<span id="v2_BlurBg_FocusRatio__label">Focus Ratio</span>
+<div id="v2_BlurBg_FocusRatio" role="radiogroup" aria-labelledby="v2_BlurBg_FocusRatio__label">
+<input type="radio" name="v2_BlurBg_FocusRatio" value="-100" aria-label="-100%" checked>
+<input type="radio" name="v2_BlurBg_FocusRatio" value="-50" aria-label="-50%">
+<input type="radio" name="v2_BlurBg_FocusRatio" value="0" aria-label="0%">
+<input type="radio" name="v2_BlurBg_FocusRatio" value="50" aria-label="+50%">
+<input type="radio" name="v2_BlurBg_FocusRatio" value="100" aria-label="+100%">
+</div>
+</fieldset>
+<fieldset>
+<legend>
+<label>
+<ui-fieldset-checkable>
+<input id="v2_RefineMaskEnabled" type="checkbox" checked autocomplete="off">
+</ui-fieldset-checkable>
+Refine Mask
+</label>
+</legend>
+<label for="v2_MaskRefinementMethod">Method</label>
+<select id="v2_MaskRefinementMethod" name="v2_MaskRefinementMethod">
+<option>Standard</option>
+<option>Guided Filter</option>
+</select>
 
-        <section id="download">
-            <h2>Download Latest</h2>
+<span id="v2_MaskThreshold__label">Mask Threshold</span>
+<div id="v2_MaskThreshold" role="radiogroup" aria-labelledby="v2_MaskThreshold__label">
+<input type="radio" name="v2_MaskThreshold" value="0" aria-label="0">
+<input type="radio" name="v2_MaskThreshold" value="0.25" aria-label="0.25">
+<input type="radio" name="v2_MaskThreshold" value="0.5" aria-label="0.5" checked>
+<input type="radio" name="v2_MaskThreshold" value="0.75" aria-label="0.75">
+<input type="radio" name="v2_MaskThreshold" value="1" aria-label="1">
+</div>
+</fieldset>
+</section>
 
-            <div class="release-download-links">
-                <a href="{{LATEST_RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><img src="download-windows-x64.svg" alt="Windows x64"></a>
-                <a href="{{LATEST_RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><img src="download-mac-apple.svg" alt="macOS Apple"></a>
-                <a href="{{LATEST_RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><img src="download-mac-intel.svg" alt="macOS Intel"></a>
-                <a href="{{LATEST_RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><img src="download-debian-amd64.svg" alt="Debian amd64"></a>
-                <a href="{{LATEST_RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><img src="download-debian-arm64.svg" alt="Debian arm64"></a>
-                <a href="{{LATEST_RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><img src="download-ubuntu-amd64.svg" alt="Ubuntu amd64"></a>
-                <a href="{{LATEST_RELEASE_URL}}" target="_blank" rel="noopener noreferrer"><img src="download-ubuntu-arm64.svg" alt="Ubuntu arm64"></a>
-            </div>
-        </section>
+<project-links>
+<nav aria-label="Project links">
+<a href="https://github.com/royshil/obs-backgroundremoval" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+<a class="youtube" href="https://www.youtube.com/playlist?list=PLfd4SnaQQz_DVr_18OQozucYmiC56rRhy" target="_blank" rel="noopener noreferrer">YouTube Tutorials</a>
+</nav>
+</project-links>
 
-        <section id="usage">
-            <p>See our <a href="usage.html">Usage</a> page for instructions on usage in OBS. <a href="windows/INSTALL.html">Windows installation slides</a>.</p>
-        </section>
+<nav aria-label="Site Navigation">
+<ul>
+<li><a href="index.html">Home</a></li>
+<li><a href="usage.html">Usage</a></li>
+<li><a href="logo.html">Logo</a></li>
+<li><a href="versions.html">Version History</a></li>
+</ul>
+</nav>
 
-        <section class="material-button-section">
-            <div class="github-button"><a href="https://github.com/royshil/obs-backgroundremoval" target="_blank" rel="noopener noreferrer"><img src="github-mark-white.svg" alt="" width="24" height="24">View on GitHub</a></div>
+<img src="star-history.svg" alt="Star history for royshil/obs-backgroundremoval">
+<img src="download-trends.svg" alt="Download trends for royshil/obs-backgroundremoval">
+</main>
 
-            <div class="video-tutorials-button"><a href="https://www.youtube.com/playlist?list=PLfd4SnaQQz_DVr_18OQozucYmiC56rRhy" target="_blank" rel="noopener noreferrer">▶ YouTube Tutorials</a></div>
-        </section>
-
-        <p><a href="versions.html">Version History</a></p>
-        <p><a href="logo.html">About the Logo</a></p>
-    </main>
-
-    <footer>
-        Copyright © 2021–2026 Roy Shilkrot and © 2023–2026 Kaito Udagawa.<br>
-        Licensed under the GNU General Public License v3.0 or later.
-    </footer>
+<footer>Copyright 2021-2026 Roy Shilkrot and 2023-2026 Kaito Udagawa.</footer>
 </body>
 </html>

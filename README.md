@@ -131,7 +131,10 @@ are under other licenses: each file states its own, and [LICENSES](LICENSES) hol
 
 - [Background Removal / Virtual Green-screen on the OBS Forums](https://obsproject.com/forum/resources/1260/)
 
-## Download Trends and Star History
+## Star History
 
-![Download Trends](docs/download-trends.svg)
-![GitHub Star History](docs/star-history.svg)
+![GitHub Star History](https://royshil.github.io/obs-backgroundremoval/star-history.svg)
+
+## Download Trends
+
+![GitHub Release Download Trends](https://royshil.github.io/obs-backgroundremoval/download-trends.svg)

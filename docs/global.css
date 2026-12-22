@@ -1,210 +1,483 @@
 /*
- * SPDX-FileCopyrightText: 2021-2026 Roy Shilkrot <roy.shil@gmail.com>
- * SPDX-FileCopyrightText: 2023-2026 Kaito Udagawa <umireon@kaito.tokyo>
+ * SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
  *
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 :root {
-    --color-bg-0: rgb(202, 216, 228);
-    --color-bg-1: hsl(209, 36%, 86%);
-    --color-bg-2: hsl(224, 44%, 95%);
-    --color-button-1: #007acc;
-    --color-button-2: #189cff;
-    --color-white-box-bg: #fbfbfb;
-    --color-box-shadow: #0000001a;
-    --color-download-button-bg: #007acc;
-    --color-download-button-active-bg: #189cff;
-    --color-download-button-fg: #fff;
-    --color-github-black: #24292f;
-    --color-alert-bg: #fff3cd;
-    --color-alert-fg: #856404;
+--bg-color: oklch(99% 0 0);
+
+--ui-window: oklch(24% 0.014 273);
+--ui-panel: oklch(28.6% 0.017 271);
+--ui-preview: oklch(19.3% 0.012 278);
+--ui-input: oklch(37.3% 0.023 272);
+--ui-border: oklch(37.3% 0.023 272);
+--ui-input-border: oklch(49.6% 0.029 268);
+--ui-text: oklch(100% 0 0);
+--ui-text-muted: oklch(67.3% 0 0);
+--ui-accent-color: oklch(65.4% 0.124 269);
+
+--demo-sky-top: oklch(43.1% 0.081 245);
+--demo-sky-bottom: oklch(86.8% 0.064 226);
+--demo-subject-fill: oklch(95.9% 0.009 248);
+--demo-subject-stroke: oklch(31.6% 0.043 261);
+--demo-text: oklch(100% 0 0);
+--demo-text-shadow: oklch(27.8% 0.055 249 / 70.2%);
 }
 
-main.white-box {
-    max-width: 800px;
-    width: 100%;
-    margin: 1rem auto;
-    padding: 2rem;
-    box-sizing: border-box;
-    overflow: visible;
-
-    border-radius: 8px;
-    box-shadow: 0 4px 8px var(--color-box-shadow);
-
-    background-color: var(--color-white-box-bg);
-}
-
-header.icon-and-name {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.demo-video {
-    height: auto;
-    max-width: 100%;
-}
-
-.release-download-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 20px;
-    justify-content: center;
-}
-
-.release-download-links img {
-    display: block;
-}
-
-.astro-code {
-    padding: 10px;
-}
-
-html,
-body {
-    margin: 0;
-    width: 100%;
-    height: 100%;
+*,
+*::before,
+*::after {
+box-sizing: border-box;
 }
 
 html {
-    background-attachment: fixed;
-    background-image: linear-gradient(
-        180deg,
-        var(--color-bg-0) 0%,
-        var(--color-bg-1) 15%,
-        var(--color-bg-2) 50%
-    );
+min-height: 100%;
+background: var(--bg-color)
+linear-gradient(
+oklch(87% 0.03 235),
+oklch(89% 0.04 240) 15%,
+oklch(95% 0.02 265) 50%,
+var(--bg-color)
+)
+no-repeat;
+}
+
+body {
+margin: 0;
+min-height: 100dvh;
+}
+
+main {
+display: flow-root;
+max-width: 800px;
+margin: 1rem auto;
+padding-inline: min(5%, 2rem);
+border-radius: 8px;
+box-shadow: 0 4px 8px oklch(0% 0 0 / 10%);
+background-color: oklch(98.8% 0 0);
+
+pre {
+overflow-x: auto;
+}
+
+img {
+max-inline-size: 100%;
+block-size: auto;
+}
+}
+
+h1 {
+overflow-wrap: anywhere;
+
+img {
+vertical-align: middle;
+}
 }
 
 footer {
-    margin: auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+text-align: center;
 }
 
-ul.download-links {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 20px;
-    list-style: none;
-    padding: 0;
+main > figure {
+max-width: 34rem;
+margin: 1rem auto 1.5rem;
+
+figcaption {
+margin-top: 0.5rem;
+font-size: 0.875rem;
+text-align: center;
+}
 }
 
-ul.download-links > li > a {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 10px 20px;
-    background-color: var(--color-download-button-bg);
-    color: var(--color-download-button-fg);
-    text-align: center;
-    text-decoration: none;
-    font-size: 18px;
-    border-radius: 5px;
-    transition: background-color 0.3s ease;
-    font-weight: bold;
+:is(.bgrm-demo, .ui-figure) {
+overflow: hidden;
+background: var(--ui-window);
+color: var(--ui-text);
+font:
+0.875rem system-ui,
+sans-serif;
+
+input,
+select {
+min-width: 0;
+max-width: 100%;
+accent-color: var(--ui-accent-color);
 }
 
-ul.download-links > li > a:hover {
-    background-color: var(--color-download-button-active-bg);
+:is(select, input[type="text"]),
+&:where(.ui-figure) > fieldset > :is(button, span) {
+border: 1px solid var(--ui-input-border);
+border-radius: 4px;
+background: var(--ui-input);
+color: inherit;
+font: inherit;
 }
 
-.alert-box {
-    background-color: var(--color-alert-bg);
-    color: var(--color-alert-fg);
-    padding: 0.5rem 1rem;
-    border-radius: 1rem;
+> fieldset {
+display: grid;
+grid-template-columns: var(--settings-columns, min(40%, 9rem) minmax(0, 1fr));
+gap: 0.5rem;
+align-items: center;
+min-width: 0;
+margin: 0 0.75rem 0.35rem;
+padding: 0.15rem 0.55rem 0.3rem;
+border: 1px solid var(--ui-input-border);
+border-radius: 4px;
+
+> :is(label, span) {
+text-align: right;
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
 }
 
-.prominent {
-    font-size: 1.5rem;
-    font-style: italic;
+&:has(legend input:not(:checked)) > :is(label, span, div, input, select) {
+color: var(--ui-text-muted);
 }
 
-.material-button-section {
-    align-items: center;
-    column-gap: 1rem;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 0.5rem;
+&:last-child {
+margin-bottom: 0.75rem;
 }
 
-.material-button-section > div {
-    margin: .3rem 0;
+> :where(legend) {
+padding: 0 0.25rem;
+
+label {
+display: flex;
+align-items: center;
+gap: 0.35rem;
+}
+}
+}
 }
 
-.github-button {
-    display: flex;
-    justify-content: center;
+.ui-figure {
+border: 1px solid var(--ui-input-border);
+border-radius: 6px;
+--settings-columns: min(35%, 9rem) minmax(0, 1fr) clamp(3.75rem, 18%, 5.5rem);
+
+input {
+margin: 0;
 }
 
-.github-button a {
-    align-items: center;
-    background-color: var(--color-github-black);
-    border-radius: 5px;
-    color: #fff;
-    display: flex;
-    font-size: 18px;
-    font-weight: bold;
-    gap: 0.5rem;
-    padding: 10px 20px;
-    text-decoration: none;
+> fieldset {
+&:first-child {
+margin-top: 0.75rem;
 }
 
-.video-tutorials-button a {
-    background-color: #ff0000;
-    border-radius: 25px;
-    color: #ffffff;
-    display: inline-block;
-    font-size: 18px;
-    font-weight: bold;
-    padding: 10px 20px;
-    text-align: center;
-    text-decoration: none;
+select,
+> button,
+> span,
+input[type="text"] {
+padding: 0.1rem 0.3rem;
 }
 
-.version-title-row {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
+> label {
+display: grid;
+grid-column: span 2;
+grid-template-columns: subgrid;
+align-items: center;
+white-space: normal;
+overflow-wrap: anywhere;
+
+&:where(:has(> select)) {
+grid-column: 1 / -1;
 }
 
-.version-title-row h1 {
-    margin: 0.67em 0;
+> select {
+grid-column: span 2;
+}
 }
 
-.badge-latest {
-    background-color: var(--color-button-1);
-    border-radius: 1rem;
-    color: #fff;
-    font-weight: bold;
-    padding: 0.25rem 0.75rem;
+> span {
+text-align: left;
+font-variant-numeric: tabular-nums;
+}
 }
 
-.release-notes pre {
-    background-color: #f4f5f6;
-    box-sizing: border-box;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    padding: 1.5rem;
-    white-space: pre-wrap;
+&:where(:has(> .ui-panel)) {
+display: flex;
+flex-wrap: wrap;
+gap: 0.75rem;
+padding: 0.75rem;
 }
 
-.release-assets dt {
-    font-weight: bold;
-    margin-top: 0.75rem;
+.ui-panel {
+flex: 1 1 7rem;
+
+p {
+margin: 0 0 0.3rem;
 }
 
-.release-assets dd {
-    overflow-wrap: anywhere;
+button[popovertarget] {
+display: inline-block;
+margin-bottom: 0.5rem;
+padding: 0.15rem 0.35rem;
+border: 0;
+border-radius: 3px;
+background: oklch(91.8% 0.017 251);
+color: var(--ui-window);
+font: inherit;
+cursor: pointer;
 }
 
-.version-list {
-    line-height: 1.8;
+ul[popover] {
+list-style: none;
+max-inline-size: calc(100vw - 1rem);
+max-block-size: min(24rem, 70dvh, 100%);
+margin: auto;
+padding: 0.2rem 0;
+overflow: auto;
+border: 1px solid oklch(68.3% 0 0);
+background: oklch(87% 0 0);
+color: oklch(20% 0 0);
+box-shadow:
+inset 0 0 0 1px oklch(100% 0 0 / 60%),
+0 4px 14px oklch(0% 0 0 / 26.7%);
+
+li {
+padding: 0.32rem 0.8rem;
+}
+
+@supports (position-area: bottom span-right) {
+position-area: bottom span-right;
+position-try-fallbacks: flip-block, flip-inline;
+margin: 0.25rem 0;
+justify-self: start;
+}
+}
+}
+
+.ui-filter-list,
+.ui-preview {
+border-radius: 3px;
+background: var(--ui-preview);
+}
+
+.ui-filter-list {
+min-height: 4.5rem;
+margin-bottom: 0.4rem;
+}
+
+.ui-preview {
+display: grid;
+align-content: center;
+flex: 2 1 14rem;
+min-width: 0;
+overflow: hidden;
+}
+}
+
+.bgrm-demo {
+--demo-blur-radius: 6px;
+--demo-foreground-blur: 0;
+max-width: 640px;
+margin: 0.75rem auto;
+zoom: 0.8;
+border: 1px solid var(--ui-border);
+border-radius: 8px;
+
+h2 {
+margin: 0;
+padding: 0.5rem 0.75rem;
+background: var(--ui-input);
+font-size: 1rem;
+}
+
+legend label {
+cursor: pointer;
+}
+
+div:where([role="radiogroup"]) {
+display: flex;
+justify-content: space-between;
+align-items: center;
+width: 100%;
+background:
+linear-gradient(var(--ui-input-border), var(--ui-input-border)) center /
+calc(100% - 16px) 2px no-repeat;
+
+input {
+appearance: none;
+flex: 0 1 16px;
+height: 28px;
+margin: 0;
+border-radius: 3px;
+background: radial-gradient(
+circle,
+var(--ui-window) 5px,
+var(--ui-input-border) 5px 6px,
+transparent 6px
+);
+cursor: pointer;
+
+&:checked {
+background: radial-gradient(
+circle,
+var(--ui-accent-color) 8px,
+transparent 8px
+);
+}
+
+&:focus-visible {
+outline: 2px solid var(--ui-accent-color);
+outline-offset: 2px;
+}
+}
+}
+}
+
+.demo-preview,
+:is(.ui-figure, .ui-preview) > svg {
+display: block;
+width: 100%;
+max-width: min(240px, calc(100% - 1.5rem));
+margin: 0.75rem auto;
+overflow: hidden;
+aspect-ratio: 16 / 9;
+background:
+repeating-conic-gradient(var(--ui-input) 0% 25%, var(--ui-panel) 0% 50%) 0 0 /
+24px 24px;
+
+.replacement text {
+fill: var(--demo-text);
+font-size: 28.8px;
+font-weight: 700;
+letter-spacing: 0.08em;
+text-shadow: 0 0.08em 0.18em var(--demo-text-shadow);
+}
+}
+
+.ui-preview > svg {
+max-width: none;
+margin: 0;
+}
+
+.ui-figure > svg .blurred {
+filter: blur(6px);
+}
+
+.bgrm-demo {
+.demo-preview {
+position: relative;
+
+/* Apply CSS blur to HTML layers for WebKit compatibility. */
+> div {
+position: absolute;
+inset: 0;
+}
+
+svg {
+display: block;
+width: 100%;
+overflow: visible;
+}
+}
+
+.background-layer {
+visibility: hidden;
+}
+
+.replacement {
+display: none;
+}
+
+fieldset:has(legend input:not(:checked)) {
+div:where([role="radiogroup"]) {
+/* biome-ignore lint/correctness/noUnknownProperty: Keep CSS interactivity and its feature-query fallback. */
+interactivity: inert;
+opacity: 0.5;
+}
+
+/* biome-ignore lint/correctness/noUnknownProperty: Keep CSS interactivity and its feature-query fallback. */
+@supports not (interactivity: inert) {
+div:where([role="radiogroup"]) input {
+visibility: hidden;
+}
+}
+}
+
+&:has(#v2_PipelineId__none:checked, #v2_ReplaceBg:checked, #v2_BlurBg:checked)
+.background-layer {
+visibility: visible;
+}
+
+&:where(:not(:has(#v2_PipelineId__none:checked))) {
+&:has(#v2_ReplaceBg:checked) {
+.curtain {
+display: none;
+}
+
+.replacement {
+display: inline;
+}
+}
+
+&:has(#v2_BlurBg:checked) {
+.background-layer {
+filter: blur(calc(var(--demo-blur-radius) * (1 - var(--demo-foreground-blur))));
+}
+
+.subject {
+filter: blur(calc(var(--demo-blur-radius) * var(--demo-foreground-blur)));
+}
+}
+}
+
+&:has(input[name="v2_BlurBg_Factor"][value="0"]:checked) {
+--demo-blur-radius: 0px;
+}
+
+&:has(input[name="v2_BlurBg_Factor"][value="10"]:checked) {
+--demo-blur-radius: 15px;
+}
+
+&:has(input[name="v2_BlurBg_Factor"][value="15"]:checked) {
+--demo-blur-radius: 22.5px;
+}
+
+&:has(input[name="v2_BlurBg_Factor"][value="20"]:checked) {
+--demo-blur-radius: 30px;
+}
+
+&:has(input[name="v2_BlurBg_FocusRatio"][value="-50"]:checked) {
+--demo-foreground-blur: 0.25;
+}
+
+&:has(input[name="v2_BlurBg_FocusRatio"][value="0"]:checked) {
+--demo-foreground-blur: 0.5;
+}
+
+&:has(input[name="v2_BlurBg_FocusRatio"][value="50"]:checked) {
+--demo-foreground-blur: 0.75;
+}
+
+&:has(input[name="v2_BlurBg_FocusRatio"][value="100"]:checked) {
+--demo-foreground-blur: 1;
+}
+}
+
+project-links {
+display: block;
+
+nav {
+display: flex;
+flex-wrap: wrap;
+justify-content: center;
+gap: 1rem;
+}
+a {
+padding: 0.5rem 1rem;
+border-radius: 5px;
+font-size: 18px;
+font-weight: bold;
+text-align: center;
+color: oklch(94.9% 0 0);
+background: oklch(30.6% 0.022 196);
+}
+
+a.youtube {
+background: oklch(58.7% 0.21 33);
+}
 }

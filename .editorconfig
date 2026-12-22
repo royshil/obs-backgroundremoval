@@ -29,6 +29,13 @@ end_of_line = lf
 indent_size = 2
 end_of_line = lf
 
+[*.{html,css}]
+indent_size = 0
+end_of_line = lf
+
+[*.html]
+max_line_length = 320
+
 [Dockerfile]
 end_of_line = lf
 

@@ -14,6 +14,8 @@ CMakeLists.txt text eol=lf
 *.rb text eol=lf
 *.js text eol=lf
 *.mjs text eol=lf
+*.html text eol=lf
+*.css text eol=lf
 
 Dockerfile text eol=lf
 
