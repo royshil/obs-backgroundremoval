@@ -2,15 +2,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-.DS_Store
-.cache/
-.venv/
 __pycache__/
-
+.DS_Store
 .venv*/
-build*/
 *.pyc
-
-/.deps/
-/docs/dist/
-/release/
+build*/

@@ -17,9 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build Pages
-
+  build-pages:
     runs-on: ubuntu-slim
     timeout-minutes: 10
 
@@ -32,11 +30,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node
-        uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24
-
       - name: Setup Pages
         uses: actions/configure-pages@v6.0.0
 
@@ -44,20 +37,16 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node docs/BUILD.mjs site
+        run: pipx run docs/_BUILD.py
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7.0.2
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5.0.0
         with:
-          name: pages-build
-          path: docs/dist
-          if-no-files-found: error
+          path: docs/build_site
 
-  deploy:
-    name: Deploy Pages
-
+  deploy-pages:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    needs: build
+    needs: build-pages
 
     runs-on: ubuntu-slim
     timeout-minutes: 10
@@ -72,17 +61,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v8.0.2
-        with:
-          name: pages-build
-          path: dist
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5.0.0
-        with:
-          path: dist
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5.0.1

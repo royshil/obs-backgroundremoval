@@ -32,7 +32,7 @@ jobs:
         run: node --version && npx --version
 
       - name: Check with Biome
-        run: npx --yes @biomejs/biome@2.6.9 ci --reporter=github
+        run: npx --yes @biomejs/biome@2.6.11 ci --reporter=github
 
   check-clang-format:
     runs-on: ubuntu-26.04
