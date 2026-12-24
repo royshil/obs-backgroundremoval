@@ -4,6 +4,18 @@
 
 # Each CTest test runs one Scenario by its ID.
 
+# The properties callback uses libobs data structures without starting the OBS core.
+# The module entry point supplies obs_current_module for the linked plugin code.
+add_executable(FilterPropertiesTest ../HostlessTestMain.cpp FilterPropertiesTest.cpp "${PLUGIN_SOURCE_DIR}/plugin-main.c")
+target_include_directories(FilterPropertiesTest PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
+target_link_libraries(FilterPropertiesTest PRIVATE obs-backgroundremoval_pluginlibs)
+add_spec_tests(FilterPropertiesTest "" SP-01027.1 SP-01028.2 SP-01033.1)
+if(WIN32)
+    set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")
+elseif(APPLE)
+    set_target_properties(FilterPropertiesTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
+endif()
+
 if(WIN32)
     set(DIRECT_GRAPHICS_BACKEND d3d11)
 else()
@@ -198,10 +210,8 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01025.4
         SP-01025.5
         SP-01025.8
-        SP-01027.1
         SP-01027.2
         SP-01028.1
-        SP-01028.2
         SP-01028.3
         SP-01028.4
         SP-02003.1

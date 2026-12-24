@@ -142,26 +142,6 @@ auto outputWith(const std::string &settingsJson) -> Image
     return image;
 }
 
-/// The property of the name among the properties, in a group or not.
-auto findProperty(obs_properties_t *properties, const char *name) -> obs_property_t *
-{
-    for (obs_property_t *property = obs_properties_first(properties); property; obs_property_next(&property))
-    {
-        if (std::string(obs_property_name(property)) == name)
-        {
-            return property;
-        }
-        if (obs_property_get_type(property) == OBS_PROPERTY_GROUP)
-        {
-            if (obs_property_t *const found = findProperty(obs_property_group_content(property), name))
-            {
-                return found;
-            }
-        }
-    }
-    return nullptr;
-}
-
 /// Checks that the output with the image shows the person over the quadrants (SP-03008.1).
 void checkPersonOverQuadrants(const std::string &imagePath)
 {
@@ -314,23 +294,6 @@ TEST_CASE("SP-02003.10 Background focus keeps the replacement image sharp")
 }
 
 // MARK: SP-01027 Background replacement settings
-
-TEST_CASE("SP-01027.1 The properties hold the image in the Replace Background group")
-{
-    const Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
-    obs_properties_t *const properties = obs_source_properties(scene.backgroundRemoval());
-    REQUIRE(properties != nullptr);
-
-    obs_property_t *const group = findProperty(properties, "v2_ReplaceBg");
-    REQUIRE(group != nullptr);
-    CHECK(obs_property_get_type(group) == OBS_PROPERTY_GROUP);
-    CHECK(obs_property_group_type(group) == OBS_GROUP_CHECKABLE);
-    obs_property_t *const path = findProperty(obs_property_group_content(group), "v2_BgImagePath");
-    REQUIRE(path != nullptr);
-    CHECK(obs_property_get_type(path) == OBS_PROPERTY_PATH);
-
-    obs_properties_destroy(properties);
-}
 
 TEST_CASE("SP-01027.2 The replacement and the image never recreate the pipeline")
 {
