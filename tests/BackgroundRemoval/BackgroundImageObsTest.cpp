@@ -8,11 +8,8 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -49,13 +46,6 @@ auto replacement(const std::string &path) -> std::string
 auto replaced(const std::string &path = kQuadrants) -> FilterSpec
 {
     return {kBackgroundRemovalId, replacement(path)};
-}
-
-auto loggedLoadFailure() -> bool
-{
-    const auto lines = logLines();
-    return std::ranges::any_of(
-        lines, [](const std::string &line) { return line.find("background image could not be loaded") != line.npos; });
 }
 
 /// The filter with default settings over the same chain: it removes the background, and its transparent pixels are
@@ -164,37 +154,6 @@ auto opaque(const Image &image) -> bool
     return image.pixelCount() > 0;
 }
 
-/// A file in the temporary folder that is removed with it.
-class TemporaryFile final
-{
-  public:
-    explicit TemporaryFile(const std::string &extension)
-        : path_(std::filesystem::temp_directory_path() /
-                ("obs-backgroundremoval-test-" +
-                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + extension))
-    {
-    }
-
-    ~TemporaryFile()
-    {
-        std::error_code error;
-        std::filesystem::remove(path_, error);
-    }
-
-    TemporaryFile(const TemporaryFile &) = delete;
-    auto operator=(const TemporaryFile &) -> TemporaryFile & = delete;
-    TemporaryFile(TemporaryFile &&) = delete;
-    auto operator=(TemporaryFile &&) -> TemporaryFile & = delete;
-
-    [[nodiscard]] auto path() const -> const std::filesystem::path &
-    {
-        return path_;
-    }
-
-  private:
-    std::filesystem::path path_;
-};
-
 } // namespace
 
 // MARK: SP-01022 Background image
@@ -220,25 +179,6 @@ TEST_CASE("SP-01022.2 The image follows a preceding scale filter")
     CHECK(eventually([&] { return showsQuadrants(scene.capture(), reference); }));
 }
 
-TEST_CASE("SP-01022.3 An image that cannot be loaded leaves the background removed")
-{
-    const Reference reference = makeReference();
-    const TemporaryFile textFile(".png");
-    std::ofstream(textFile.path()) << "This is not an image.\n";
-
-    for (const std::string &path : {std::string(), testDataFile("does-not-exist.png"), textFile.path().string()})
-    {
-        CAPTURE(path);
-        Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
-        clearLog();
-        scene.update(scene.backgroundRemoval(), replacement(path));
-        CHECK(scene.width() == 1280);
-        CHECK(scene.height() == 720);
-        CHECK(eventually(loggedLoadFailure));
-        CHECK(maxDifference(scene.capture(), reference.removed) <= 1);
-    }
-}
-
 TEST_CASE("SP-01022.4 Changing the image does not recreate the pipeline")
 {
     const Reference reference = makeReference();
@@ -251,23 +191,4 @@ TEST_CASE("SP-01022.4 Changing the image does not recreate the pipeline")
         return !showsQuadrants(image, reference) && opaque(image);
     }));
     CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 0);
-}
-
-TEST_CASE("SP-01022.5 A changed file is loaded again")
-{
-    const Reference reference = makeReference();
-    const TemporaryFile copy(".png");
-    std::filesystem::copy_file(kQuadrants, copy.path());
-    Scene scene(kPortrait, {replaced(copy.path().string())});
-    REQUIRE(eventually([&] { return showsQuadrants(scene.capture(), reference); }));
-
-    // The modification time is compared in whole seconds (SP-00010), so it is moved past the one the
-    // filter saw rather than waited for.
-    const auto modified = std::filesystem::last_write_time(copy.path());
-    std::filesystem::copy_file(kPortrait, copy.path(), std::filesystem::copy_options::overwrite_existing);
-    std::filesystem::last_write_time(copy.path(), modified + std::chrono::seconds(2));
-    CHECK(eventually([&] {
-        const Image image = scene.capture();
-        return !showsQuadrants(image, reference) && opaque(image);
-    }));
 }

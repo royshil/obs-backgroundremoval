@@ -32,30 +32,9 @@ Feature: Background image
     And the plugin logs "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (640x360)"
     And eventually the output shows the quadrants
 
-  @SP-01022.3 @xvfb
-  Scenario Outline: An image that cannot be loaded leaves the background removed
-    Given the source has the Background Removal filter with default settings
-    When "v2_ReplaceBg" is set to true and "v2_BgImagePath" to <path>
-    Then the source size is 1280 x 720
-    And eventually the plugin logs that the background image could not be loaded
-    And the output differs by at most 1 from that of the filter with default settings
-
-    Examples:
-      | path                              |
-      | an empty string                   |
-      | a file that does not exist        |
-      | a text file that is not an image  |
-
   @SP-01022.4 @xvfb
   Scenario: Changing the image does not recreate the pipeline
     Given eventually the output shows the quadrants
     When "v2_BgImagePath" is set to the portrait test image
     Then eventually the output does not show the quadrants and is opaque
     And the plugin does not log "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (1280x720)" again
-
-  @SP-01022.5 @xvfb
-  Scenario: A changed file is loaded again
-    Given "v2_BgImagePath" is a copy of the 1280 x 720 quadrant test image in a temporary folder
-    And eventually the output shows the quadrants
-    When the copy is overwritten with the portrait test image, and its modification time is set 2 seconds later
-    Then eventually the output does not show the quadrants and is opaque

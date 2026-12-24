@@ -4,10 +4,18 @@
 
 # Each CTest test runs one Scenario by its ID.
 
-# The properties callback and the pipeline lifecycle use libobs data structures without starting the OBS core.
+# The properties callback, the pipeline lifecycle and the background image file use libobs without starting the OBS core.
 # The module entry point supplies obs_current_module for the linked plugin code.
-add_executable(FilterPropertiesTest ../HostlessTestMain.cpp FilterPropertiesTest.cpp PipelineLifecycleTest.cpp "${PLUGIN_SOURCE_DIR}/plugin-main.c")
+add_executable(
+    FilterPropertiesTest
+    ../HostlessTestMain.cpp
+    BackgroundImageFileTest.cpp
+    FilterPropertiesTest.cpp
+    PipelineLifecycleTest.cpp
+    "${PLUGIN_SOURCE_DIR}/plugin-main.c"
+)
 target_include_directories(FilterPropertiesTest PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
+target_compile_definitions(FilterPropertiesTest PRIVATE TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
 target_link_libraries(FilterPropertiesTest PRIVATE obs-backgroundremoval_pluginlibs)
 add_spec_tests(
     FilterPropertiesTest
@@ -19,6 +27,8 @@ add_spec_tests(
     SP-01035.2
     SP-01035.3
     SP-01035.4
+    SP-01036.1
+    SP-01036.2
 )
 if(WIN32)
     set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")
@@ -208,9 +218,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01014.2
         SP-01022.1
         SP-01022.2
-        SP-01022.3
         SP-01022.4
-        SP-01022.5
         SP-01024.1
         SP-01024.2
         SP-01025.1

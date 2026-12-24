@@ -5,11 +5,11 @@
 #pragma once
 
 #include <cstdint>
-#include <ctime>
-#include <optional>
 #include <string>
 
 #include <obs.h>
+
+#include <BackgroundRemoval/BackgroundImage/BackgroundImageFile.hpp>
 
 namespace BackgroundRemoval
 {
@@ -61,18 +61,12 @@ class BackgroundImage final
     }
 
   private:
-    /// Decodes path_ and replaces the texture with it. The image that was loaded stays when the file
-    /// cannot be decoded.
-    void load() noexcept;
+    /// Replaces the texture with one of the image. The texture stays when the new one cannot be created.
+    void createTexture(const DecodedImage &image) noexcept;
     /// Destroys the texture inside the graphics context.
     void destroyTexture() noexcept;
 
-    std::string path_;
-    /// The modification time of path_ when it was last loaded, or none while it is to be loaded by
-    /// the next tick().
-    std::optional<std::time_t> modified_;
-    /// The seconds since the modification time was last checked.
-    float sinceCheck_ = 0.0F;
+    BackgroundImageFile file_;
 
     gs_texture_t *texture_ = nullptr;
     std::uint32_t width_ = 0;
