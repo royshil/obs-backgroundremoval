@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SP-01006 to SP-01015: the size, the pipeline lifecycle, and the visibility of the filter,
+// SP-01006 to SP-01014: the size, the pipeline lifecycle, and the visibility of the filter,
 // running in libobs.
 
 #include <doctest.h>
@@ -196,34 +196,4 @@ TEST_CASE("SP-01014.2 Selecting Auto recovers")
     CHECK(scene.width() == 1280);
     CHECK(scene.height() == 720);
     CHECK(backgroundIsRemoved(scene.capture()));
-}
-
-TEST_CASE("SP-01014.3 A removed pipeline is unknown")
-{
-    Scene scene(kPortrait, {backgroundRemoval()});
-    clearLog();
-    scene.update(scene.backgroundRemoval(), pipelineId(5321216));
-    CHECK(maxDifference(capture(scene.source(), 1280, 720),
-                        Image{1280, 720, std::vector<std::uint8_t>(1280 * 720 * 4)}) == 0);
-    CHECK(countLogLines("[obs-backgroundremoval] Unknown rendering pipeline ID: 5321216") >= 1);
-}
-
-// MARK: SP-01015 Repeated pipeline selection changes
-
-TEST_CASE("SP-01015.1 Changing the pipeline selection recreates the pipeline")
-{
-    Scene scene(kPortrait, {backgroundRemoval()});
-    const std::string creation = pipelineCreatedLine(1280, 720);
-    clearLog();
-    for (std::size_t change = 1; change <= 10; ++change)
-    {
-        CAPTURE(change);
-        const std::string json = pipelineId(change % 2 == 1 ? 5318912 : 0);
-        const OBSDataAutoRelease settings = obs_data_create_from_json(json.c_str());
-        obs_source_update(scene.backgroundRemoval(), settings);
-        REQUIRE(eventually([&] { return countLogLines(creation) >= change; }));
-        REQUIRE(countLogLines(creation) == change);
-    }
-    REQUIRE(waitFrames(1));
-    CHECK(countLogLines(creation) == 10);
 }

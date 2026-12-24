@@ -26,9 +26,3 @@ Feature: Unknown pipeline
     When "v2_PipelineId" is set to 0, Auto
     Then the source size is 1280 x 720
     And the background is removed
-
-  @SP-01014.3 @xvfb
-  Scenario: A removed pipeline is unknown
-    When "v2_PipelineId" is set to 5321216, the removed background image pipeline (SP-00008)
-    Then nothing of the source is drawn
-    And the plugin logs "[obs-backgroundremoval] Unknown rendering pipeline ID: 5321216"

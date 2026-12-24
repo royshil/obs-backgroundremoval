@@ -21,12 +21,5 @@ Feature: Pipeline creation failure
     Then the plugin logs "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (65536x16)" once
     And the plugin logs exactly one line that starts with "[obs-backgroundremoval] Failed to create the rendering pipeline:"
     And nothing of the source rendered at 1280 x 16 is drawn
-
-  @SP-01029.2 @xvfb
-  Scenario: The filter creates no pipeline again
-    Given the pipeline has failed to be created
-    When the source is resized to 1280 x 720
-    And "v2_PipelineId" is set to 5325824, the null pipeline, and then to 0, Auto
-    Then the source size is 1280 x 720
-    And the plugin logs no line that starts with "[obs-backgroundremoval] Creating the"
-    And nothing of the source is drawn
+    When "v2_PipelineId" is set to 5325824, the null pipeline
+    Then the plugin logs no line that starts with "[obs-backgroundremoval] Creating the"

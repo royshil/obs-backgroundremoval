@@ -11,24 +11,10 @@
 
 #include <BackgroundRemoval/BackgroundImage/BackgroundImage.hpp>
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
+#include <BackgroundRemoval/PipelineLifecycle.hpp>
 
 namespace BackgroundRemoval
 {
-
-/// The values of the v2_PipelineId setting. They are assigned by date and never change (SP-00008).
-namespace PipelineIds
-{
-
-/// Selects the recommended pipeline.
-constexpr std::int64_t kAuto = 0;
-
-/// MediaPipe Selfie Segmenter (landscape) on OBS pixel shaders; see MPLSPipeline. 2026-11-20, 0.
-constexpr std::int64_t kMPLS = 5318912;
-
-/// Draws nothing; see NullPipeline (SP-00025). 2026-12-17, 0.
-constexpr std::int64_t kNull = 5325824;
-
-} // namespace PipelineIds
 
 // MARK: - OBS callbacks of the Background Removal filter
 //
@@ -80,10 +66,8 @@ class FilterContext final
         }
     };
 
-    /// The v2_PipelineId setting, as it is: Auto is not resolved.
-    auto selectedPipelineId() const noexcept -> std::int64_t;
-
-    /// Creates the pipeline that selectedPipelineId() selects, at targetWidth_ x targetHeight_.
+    /// Creates the pipeline that lifecycle_ selects, at its target size, and tells it when that threw.
+    /// The handler of std::bad_alloc does nothing else (SP-00020).
     /// Call it inside the graphics context.
     /// @return The pipeline, or null when the ID is unknown or creating it threw.
     auto createPipeline() noexcept -> std::unique_ptr<IRenderingPipeline>;
@@ -95,26 +79,15 @@ class FilterContext final
     /// borrows this object, which is never replaced.
     const std::unique_ptr<obs_data_t, ObsDataDeleter> settings_{obs_data_create()};
 
-    /// The base size of the target, seen by the last videoRender() while the parent was showing;
-    /// 0 until then. The pipeline is created at this size.
-    std::uint32_t targetWidth_ = 0;
-    std::uint32_t targetHeight_ = 0;
-
-    /// Set when pipeline_ no longer matches the pipeline selection, the target's size or the
-    /// settings; the next videoTick() creates the pipeline anew and clears it. A creation that
-    /// fails clears it too, so that it is not tried again until one of them changes (SP-00002).
-    bool willRecreatePipelineOnNextTick_ = true;
+    /// Decides when pipeline_ is recreated. Its target size is the one that the last videoRender() saw while
+    /// the parent was showing.
+    PipelineLifecycle lifecycle_;
 
     /// The image of v2_BgImagePath while something draws it, which the pipelines borrow.
     BackgroundImage backgroundImage_;
 
     /// Declared after settings_ and backgroundImage_, so that it is destroyed first.
     std::unique_ptr<IRenderingPipeline> pipeline_;
-
-    /// Set when creating a pipeline threw, a failure that cannot be recovered from: the filter
-    /// creates no pipeline again and draws nothing. The handler of std::bad_alloc only sets it
-    /// (SP-00020). Only member functions set it, never an OBS callback through the pointer to the object.
-    bool isCrashed_ = false;
 };
 
 inline obs_source_info getSourceInfo() noexcept

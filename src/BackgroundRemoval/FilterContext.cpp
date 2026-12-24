@@ -23,14 +23,6 @@ using namespace PluginLocale;
 namespace BackgroundRemoval
 {
 
-namespace
-{
-
-/// The selected pipeline: a value of PipelineIds (SP-00011).
-constexpr const char *kPipelineIdKey = "v2_PipelineId";
-
-} // namespace
-
 void getDefaults(obs_data_t *settings) noexcept
 {
     obs_data_set_default_int(settings, kPipelineIdKey, PipelineIds::kAuto);
@@ -64,15 +56,8 @@ FilterContext::~FilterContext() noexcept
     }
 }
 
-auto FilterContext::selectedPipelineId() const noexcept -> std::int64_t
-{
-    return obs_data_get_int(settings_.get(), kPipelineIdKey);
-}
-
 void FilterContext::update(obs_data_t *settings) noexcept
 {
-    const std::int64_t previousPipelineId = selectedPipelineId();
-
     obs_data_clear(settings_.get());
     obs_data_apply(settings_.get(), settings);
 
@@ -85,10 +70,9 @@ void FilterContext::update(obs_data_t *settings) noexcept
         obs_log_warning("The background image could not be loaded: no image is chosen");
     }
 
-    // Switching between Auto and the pipeline it selects recreates the pipeline too.
-    if (selectedPipelineId() != previousPipelineId || (pipeline_ && !pipeline_->update()))
+    if (!lifecycle_.update(settings_.get()) && pipeline_ && !pipeline_->update())
     {
-        willRecreatePipelineOnNextTick_ = true;
+        lifecycle_.request();
     }
 }
 
@@ -108,15 +92,9 @@ void FilterContext::videoTick(float seconds) noexcept
         pipeline_->videoTick(seconds);
     }
 
-    if (isCrashed_ || !willRecreatePipelineOnNextTick_ || targetWidth_ == 0 || targetHeight_ == 0)
-        return;
-
-    // Creates no pipeline while the parent is not showing, and keeps the flag for when it is (SP-00002).
     obs_source_t *const parent = obs_filter_get_parent(source_);
-    if (parent == nullptr || !obs_source_showing(parent))
+    if (!lifecycle_.takeRequest(parent != nullptr && obs_source_showing(parent)))
         return;
-
-    willRecreatePipelineOnNextTick_ = false;
 
     obs_enter_graphics();
     pipeline_.reset();
@@ -142,62 +120,56 @@ void FilterContext::videoRender() noexcept
 
     if (obs_source_t *const target = obs_filter_get_target(source_); target != nullptr)
     {
-        const std::uint32_t width = obs_source_get_base_width(target);
-        const std::uint32_t height = obs_source_get_base_height(target);
-        if (width != targetWidth_ || height != targetHeight_)
-        {
-            targetWidth_ = width;
-            targetHeight_ = height;
-            willRecreatePipelineOnNextTick_ = true;
-        }
+        lifecycle_.setTargetSize(obs_source_get_base_width(target), obs_source_get_base_height(target));
     }
 }
 
 auto FilterContext::createPipeline() noexcept -> std::unique_ptr<IRenderingPipeline>
 try
 {
-    const std::int64_t pipelineId = selectedPipelineId();
-    switch (pipelineId)
+    const std::uint32_t width = lifecycle_.targetWidth();
+    const std::uint32_t height = lifecycle_.targetHeight();
+    switch (pipelineKindOf(lifecycle_.pipelineId()))
     {
-    case PipelineIds::kAuto:
-    case PipelineIds::kMPLS:
-        obs_log(LOG_INFO, "Creating the MediaPipe (Landscape) shader pipeline (%ux%u)", targetWidth_, targetHeight_);
-        return std::make_unique<MPLSPipeline>(settings_.get(), backgroundImage_, source_, targetWidth_, targetHeight_);
-    case PipelineIds::kNull:
-        obs_log(LOG_INFO, "Creating the null pipeline (%ux%u)", targetWidth_, targetHeight_);
+    case PipelineKind::MPLS:
+        obs_log(LOG_INFO, "Creating the MediaPipe (Landscape) shader pipeline (%ux%u)", width, height);
+        return std::make_unique<MPLSPipeline>(settings_.get(), backgroundImage_, source_, width, height);
+    case PipelineKind::Null:
+        obs_log(LOG_INFO, "Creating the null pipeline (%ux%u)", width, height);
         return std::make_unique<NullPipeline>();
-    default:
-        obs_log(LOG_ERROR, "Unknown rendering pipeline ID: %lld", static_cast<long long>(pipelineId));
-        return nullptr;
+    case PipelineKind::Unknown:
+        break;
     }
+    obs_log(LOG_ERROR, "Unknown rendering pipeline ID: %lld", static_cast<long long>(lifecycle_.pipelineId()));
+    return nullptr;
 }
 catch (const std::bad_alloc &)
 {
-    isCrashed_ = true;
+    lifecycle_.fail();
     return nullptr;
 }
 catch (const MPLSEffectError &error)
 {
     obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.name());
-    isCrashed_ = true;
+    lifecycle_.fail();
     return nullptr;
 }
 catch (const MPLSLayerError &error)
 {
     obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.layerName());
-    isCrashed_ = true;
+    lifecycle_.fail();
     return nullptr;
 }
 catch (const std::exception &exception)
 {
     obs_log_error("Failed to create the rendering pipeline: %s", exception.what());
-    isCrashed_ = true;
+    lifecycle_.fail();
     return nullptr;
 }
 catch (...)
 {
     obs_log_error("Failed to create the rendering pipeline: Unknown error");
-    isCrashed_ = true;
+    lifecycle_.fail();
     return nullptr;
 }
 

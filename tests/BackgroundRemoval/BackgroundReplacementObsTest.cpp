@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SP-01027, SP-02003 and SP-03008: settings and rendered output, running in libobs.
+// SP-02003 and SP-03008: settings and rendered output, running in libobs.
 
 #include <doctest.h>
 
@@ -291,20 +291,6 @@ TEST_CASE("SP-02003.10 Background focus keeps the replacement image sharp")
     CHECK(output.rgba.at(upper + 2) < 32);
     CHECK(output.rgba.at(lower) < 32);
     CHECK(output.rgba.at(lower + 2) > 200);
-}
-
-// MARK: SP-01027 Background replacement settings
-
-TEST_CASE("SP-01027.2 The replacement and the image never recreate the pipeline")
-{
-    Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
-    REQUIRE(countLogLines(pipelineCreatedLine(1280, 720)) >= 1);
-    clearLog();
-    scene.update(scene.backgroundRemoval(), replacement(kQuadrants));
-    scene.update(scene.backgroundRemoval(), replacement(kSquareQuadrants));
-    scene.update(scene.backgroundRemoval(), R"({"v2_ReplaceBg": false})");
-    REQUIRE(waitFrames(10));
-    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 0);
 }
 
 // MARK: SP-03008 Background replacement

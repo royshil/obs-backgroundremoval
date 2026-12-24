@@ -4,12 +4,22 @@
 
 # Each CTest test runs one Scenario by its ID.
 
-# The properties callback uses libobs data structures without starting the OBS core.
+# The properties callback and the pipeline lifecycle use libobs data structures without starting the OBS core.
 # The module entry point supplies obs_current_module for the linked plugin code.
-add_executable(FilterPropertiesTest ../HostlessTestMain.cpp FilterPropertiesTest.cpp "${PLUGIN_SOURCE_DIR}/plugin-main.c")
+add_executable(FilterPropertiesTest ../HostlessTestMain.cpp FilterPropertiesTest.cpp PipelineLifecycleTest.cpp "${PLUGIN_SOURCE_DIR}/plugin-main.c")
 target_include_directories(FilterPropertiesTest PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
 target_link_libraries(FilterPropertiesTest PRIVATE obs-backgroundremoval_pluginlibs)
-add_spec_tests(FilterPropertiesTest "" SP-01027.1 SP-01028.2 SP-01033.1)
+add_spec_tests(
+    FilterPropertiesTest
+    ""
+    SP-01027.1
+    SP-01028.2
+    SP-01033.1
+    SP-01035.1
+    SP-01035.2
+    SP-01035.3
+    SP-01035.4
+)
 if(WIN32)
     set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")
 elseif(APPLE)
@@ -196,8 +206,6 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01013.2
         SP-01014.1
         SP-01014.2
-        SP-01014.3
-        SP-01015.1
         SP-01022.1
         SP-01022.2
         SP-01022.3
@@ -210,7 +218,6 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01025.4
         SP-01025.5
         SP-01025.8
-        SP-01027.2
         SP-01028.1
         SP-01028.3
         SP-01028.4
@@ -253,7 +260,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         set(cases ${OBS_SPEC_CASES} ${OBS_QUALITY_CASES} ${OBS_PERFORMANCE_CASES})
         # Metal aborts on the oversized texture descriptor in SP-01029. OpenGL and D3D11 report a failure.
         if(NOT backend STREQUAL "metal")
-            list(APPEND cases SP-01029.1 SP-01029.2)
+            list(APPEND cases SP-01029.1)
         endif()
         add_spec_tests(BackgroundRemovalObsTest "${backend}" ${cases})
         set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)

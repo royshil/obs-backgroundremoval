@@ -50,21 +50,9 @@ TEST_CASE("SP-01029.1 A pipeline that cannot be created draws nothing")
     CHECK(countLogLines(kCreated) == 1);
     CHECK(countLogLinesStartingWith(kFailed) == 1);
     CHECK(nothingDrawn(capture(scene.source(), 1280, 16)));
-}
-
-TEST_CASE("SP-01029.2 The filter creates no pipeline again")
-{
-    Scene scene(kTooWide, {{kBackgroundRemovalId, "{}"}});
-    REQUIRE(waitFrames(2));
-    REQUIRE(countLogLinesStartingWith(kFailed) == 1);
 
     clearLog();
-    scene.update(scene.source(), R"({"width": 1280, "height": 720})");
     scene.update(scene.backgroundRemoval(), R"({"v2_PipelineId": 5325824})");
-    scene.update(scene.backgroundRemoval(), R"({"v2_PipelineId": 0})");
     REQUIRE(waitFrames(2));
-    CHECK(scene.width() == 1280);
-    CHECK(scene.height() == 720);
     CHECK(countLogLinesStartingWith(kCreating) == 0);
-    CHECK(nothingDrawn(scene.capture()));
 }

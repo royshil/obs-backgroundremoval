@@ -76,12 +76,12 @@ a scene does not draw a source whose size is 0.
 - SP-01011: Target resized at runtime
 - SP-01012: Disabled filter
 - SP-01013: Shown outside the program output
-- SP-01015: Repeated pipeline selection changes
 - SP-01022: Background image
 - SP-01024: Once per video frame
 - SP-01027: Background replacement settings
 - SP-01028: Null pipeline
 - SP-01029: Pipeline creation failure
+- SP-01035: Pipeline selection and recreation
 - SP-02001: Preview only
 - SP-03001: Rendering does not stall
 

@@ -54,7 +54,6 @@
 - [SP-01012: Disabled filter](SP-01012_bgrm-disabled-filter.feature)
 - [SP-01013: Shown outside the program output](SP-01013_bgrm-shown-outside-program.feature)
 - [SP-01014: Unknown pipeline](SP-01014_bgrm-unknown-pipeline.feature)
-- [SP-01015: Repeated pipeline selection changes](SP-01015_bgrm-repeated-pipeline-selection-changes.feature)
 - [SP-01021: Semantic version](SP-01021_pg-semver.feature)
 - [SP-01022: Background image](SP-01022_bgrm-background-image.feature)
 - [SP-01023: Compiled-in locale strings](SP-01023_pl-locale.feature)
@@ -66,6 +65,7 @@
 - [SP-01029: Pipeline creation failure](SP-01029_bgrm-pipeline-creation-failure.feature)
 - [SP-01033: Source info](SP-01033_bgrm-source-info.feature)
 - [SP-01034: Startup decision](SP-01034_pg-startup-decision.feature)
+- [SP-01035: Pipeline selection and recreation](SP-01035_bgrm-pipeline-selection-and-recreation.feature)
 
 ## Plugin user scenario cases
 
