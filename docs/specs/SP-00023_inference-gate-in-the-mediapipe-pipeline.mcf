@@ -1,0 +1,26 @@
+% SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+%
+% SPDX-License-Identifier: Apache-2.0
+
+% Requirement 6: the first frame of the first stream runs the network.
+[(!infer)* . keep] false
+
+% Requirement 6: so does the first frame after a broken tick.
+&& [true* . tick_broken . (!infer)* . keep] false
+
+% Requirement 6: so does the first frame after a tick that passed no frame.
+&& [true* . (tick_run || tick_hold || tick_broken)
+        . (tick_run || tick_hold || tick_broken) . (!infer)* . keep] false
+
+% Requirement 8: a frame is processed once per tick.
+&& [true* . (infer || keep) . redraw* . (infer || keep)] false
+
+% Requirement 8: a frame for which the gate requested the network runs it.
+&& [true* . (infer || keep) . redraw* . tick_run . keep] false
+
+% Requirement 8: a frame for which the gate did not request it is held.
+&& [true* . (infer || keep) . redraw* . tick_hold . infer] false
+
+% Every frame can be drawn, and every tick can follow.
+&& [true*] (<infer || keep || redraw> true
+            && <tick_run> true && <tick_hold> true && <tick_broken> true)

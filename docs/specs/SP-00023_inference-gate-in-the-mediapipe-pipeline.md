@@ -122,6 +122,32 @@ decision made from frame N applies to frame N + 1.
 Not tested: a change of $F$ (requirement 6), which needs libobs to reset its video, and the wait of
 requirement 9 for a GPU that has not finished the copy. Review checks them.
 
+The [mCRL2 model](SP-00023_inference-gate-in-the-mediapipe-pipeline.mcrl2) describes a stream
+as a process of three states: the next frame runs the network, the next frame is held, or the frame
+of this tick has been processed. The
+[formulas](SP-00023_inference-gate-in-the-mediapipe-pipeline.mcf) check three things:
+
+- the first frame of every stream runs the network (requirement 6), so no frame is held with a
+  probability of an earlier stream (requirement 10);
+- each tick processes at most one frame, and that frame follows the answer of the gate
+  (requirement 8); and
+- in every state a frame can be drawn and any tick can follow.
+
+The check must print `true`. It then holds for every sequence of ticks and frames, however long.
+
+The model does not compute the answer of the gate, which SP-00022 defines, and does not decide which
+ticks are broken: `tick_broken` stands for any tick that requirement 6 makes end the stream because
+ticks were skipped or $F$ or $T$ changed. The model is checked against this spec, not against the
+C++ code.
+
+With the mCRL2 toolset installed, run the following command from the repository root.
+
+```sh
+mcrl22lps docs/specs/SP-00023_inference-gate-in-the-mediapipe-pipeline.mcrl2 |
+    lps2pbes --formula=docs/specs/SP-00023_inference-gate-in-the-mediapipe-pipeline.mcf |
+    pbessolve
+```
+
 ## Rejected alternatives
 
 - **No readback.** libobs decides on the CPU which passes to draw, so the gate must see the image
