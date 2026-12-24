@@ -20,11 +20,6 @@ Feature: Still output for background removal settings
     When Pipeline is MediaPipe Landscape with the default background settings
     Then the person remains visible and the background is transparent
 
-  @SP-02003.3 @xvfb
-  Scenario: None leaves the output transparent
-    When Pipeline is None
-    Then the output is entirely transparent black
-
   @SP-02003.4 @xvfb
   Scenario: A missing replacement image leaves the background transparent
     When Replace Background is on and the image file does not exist

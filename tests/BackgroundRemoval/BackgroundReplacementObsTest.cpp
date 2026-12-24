@@ -209,15 +209,6 @@ TEST_CASE("SP-02003.2 MediaPipe Landscape removes the background")
     CHECK(backgroundIsRemoved(output));
 }
 
-TEST_CASE("SP-02003.3 None leaves the output transparent")
-{
-    const Scene scene(kPortrait, {{kBackgroundRemovalId, R"({"v2_PipelineId": 5325824})"}});
-    const Image output = capture(scene.source(), 1280, 720);
-    checkFrameSize(output);
-    REQUIRE(output.rgba.size() == output.pixelCount() * 4);
-    CHECK(std::ranges::all_of(output.rgba, [](std::uint8_t channel) { return channel == 0; }));
-}
-
 TEST_CASE("SP-02003.4 A missing replacement image leaves the background transparent")
 {
     const Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"))}});

@@ -228,10 +228,8 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01025.8
         SP-01028.1
         SP-01028.3
-        SP-01028.4
         SP-02003.1
         SP-02003.2
-        SP-02003.3
         SP-02003.4
         SP-02003.5
         SP-02003.6

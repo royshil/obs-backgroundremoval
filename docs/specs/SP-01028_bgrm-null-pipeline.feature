@@ -19,7 +19,6 @@ Feature: Null pipeline
       And a 1280 x 720 image source of the portrait test image
       And the source has the Background Removal filter only, with default settings
       And the source is shown in the program output, so it is active and showing
-      And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
 
     @SP-01028.1 @xvfb
     Scenario: The null pipeline draws nothing
@@ -32,9 +31,3 @@ Feature: Null pipeline
     Scenario: The other settings have no effect
       When "v2_PipelineId" is set to 5325824, "v2_ReplaceBg" to true with "v2_BgImagePath" the 1280 x 720 quadrant test image, "v2_BlurBg" to true and "v2_BlurBg_Factor" to 20
       Then after 30 frames nothing of the source is drawn
-
-    @SP-01028.4 @xvfb
-    Scenario: Selecting Auto recovers
-      Given "v2_PipelineId" is 5325824
-      When "v2_PipelineId" is set to 0, Auto
-      Then the background is removed

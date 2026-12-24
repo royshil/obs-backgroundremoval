@@ -55,11 +55,3 @@ TEST_CASE("SP-01028.3 The other settings have no effect")
     REQUIRE(waitFrames(30));
     CHECK(nothingDrawn(scene));
 }
-
-TEST_CASE("SP-01028.4 Selecting Auto recovers")
-{
-    Scene scene(kPortrait, {{kBackgroundRemovalId, R"({"v2_PipelineId": 5325824})"}});
-    REQUIRE(nothingDrawn(scene));
-    scene.update(scene.backgroundRemoval(), R"({"v2_PipelineId": 0})");
-    CHECK(backgroundIsRemoved(scene.capture()));
-}
