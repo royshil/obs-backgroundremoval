@@ -2,7 +2,7 @@
 %
 % SPDX-License-Identifier: Apache-2.0
 
-% The streams of the inference gate (requirements 6, 8 and 9).
+% The streams of the inference gate (requirements 6, 8, 9 and 10).
 
 act
     infer,        % video_render evaluates the network
@@ -10,7 +10,7 @@ act
     redraw,       % video_render draws the frame of this tick again
     tick_run,     % video_tick: the gate requests the network
     tick_hold,    % video_tick: the gate does not request the network
-    tick_broken;  % video_tick: ticks were skipped, or F or T changed
+    tick_broken;  % video_tick: another condition of requirement 6 ends the stream
 
 proc
     % The next frame runs the network. A tick before it ends the stream.

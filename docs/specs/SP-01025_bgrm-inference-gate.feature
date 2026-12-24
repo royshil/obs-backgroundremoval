@@ -79,3 +79,17 @@ Feature: Inference gate
       Then the inferences is 1
       When the pipeline renders a frame
       Then the inferences is 2
+      # This frame repeats a frame on which the network ran.
+      When the pipeline renders a frame
+      Then the inferences is 3
+
+    @SP-01025.9 @xvfb
+    Scenario: A budget change undone before the next tick keeps the stream
+      When the pipeline renders 2 frames
+      And the pipeline starts a frame with a tick of 1/30 s
+      And "v2_LoadBudget" is set to 1 and the pipeline is updated
+      And the pipeline renders once
+      And "v2_LoadBudget" is set to 0.5 and the pipeline is updated
+      And the pipeline renders a frame
+      Then the frames processed is 4
+      And the inferences is 1

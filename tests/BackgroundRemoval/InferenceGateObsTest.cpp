@@ -124,4 +124,26 @@ TEST_CASE("SP-01025.8 A change beyond the noise runs the network on the next fra
     CHECK(pipeline.inferences() == 1);
     renderFrames(pipeline, 1);
     CHECK(pipeline.inferences() == 2);
+    // The gate requests the next frame too, which runs the network although it repeats a frame that
+    // ran it.
+    renderFrames(pipeline, 1);
+    CHECK(pipeline.inferences() == 3);
+}
+
+TEST_CASE("SP-01025.9 A budget change undone before the next tick keeps the stream")
+{
+    const Scene scene(kPortrait, kFilters);
+    REQUIRE(scene.filter(1) != nullptr);
+    PipelineHarness pipeline(scene, 1);
+
+    renderFrames(pipeline, 2);
+    REQUIRE(pipeline.inferences() == 1);
+    // The third frame is composited while the new budget is set; the stream keeps its tolerance.
+    pipeline.startFrame();
+    pipeline.setDouble(BackgroundRemoval::kLoadBudgetKey, 1.0);
+    pipeline.render();
+    pipeline.setDouble(BackgroundRemoval::kLoadBudgetKey, BackgroundRemoval::MPLSPipeline::kDefaultLoadBudget);
+    renderFrames(pipeline, 1);
+    CHECK(pipeline.processedFrames() == 4);
+    CHECK(pipeline.inferences() == 1);
 }

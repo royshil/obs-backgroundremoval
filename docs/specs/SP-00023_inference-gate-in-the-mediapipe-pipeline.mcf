@@ -2,7 +2,9 @@
 %
 % SPDX-License-Identifier: Apache-2.0
 
-% Requirement 6: the first frame of the first stream runs the network.
+% Requirement 6: the first frame of a new pipeline runs the network. In this
+% formula and the next two, no frame is held before the network has run in the
+% stream, which is requirement 10.
 [(!infer)* . keep] false
 
 % Requirement 6: so does the first frame after a broken tick.
