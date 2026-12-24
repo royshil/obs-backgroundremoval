@@ -65,6 +65,7 @@
 - [SP-01028: Null pipeline](SP-01028_bgrm-null-pipeline.feature)
 - [SP-01029: Pipeline creation failure](SP-01029_bgrm-pipeline-creation-failure.feature)
 - [SP-01033: Source info](SP-01033_bgrm-source-info.feature)
+- [SP-01034: Startup decision](SP-01034_pg-startup-decision.feature)
 
 ## Plugin user scenario cases
 

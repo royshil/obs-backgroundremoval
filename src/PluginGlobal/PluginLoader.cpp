@@ -101,24 +101,23 @@ bool setStartupCallbackRegistration(bool registered)
     return true;
 }
 
-// Runs once OBS has started and no modal dialog is open (docs/specs/SP-00018). The About dialog is shown only when
-// NO_STARTUP_DIALOG.txt is absent and this is certainly the first startup after an install or an update, which has
-// been committed to update.ini. Whenever the dialog is not shown, the remote latest version is fetched if update
-// checks are enabled. When it is shown, the fetch waits until the user closes it, so that the user can turn update
-// checks off before the first fetch. The outcome is logged, so that SP-02002 can check it.
+// Runs once OBS has started and no modal dialog is open (docs/specs/SP-00018). When the About dialog is shown, the
+// fetch waits until the user closes it, so that the user can turn update checks off before the first fetch. The
+// outcome is logged, so that SP-02002 can check it.
 void runStartupProcedure() noexcept
 try
 {
-    const bool shown = !PluginGlobal::UpdateConfig::startupDialogDisabled() &&
-                       PluginGlobal::UpdateConfig::commitPluginVersion(PLUGIN_VERSION) &&
-                       AboutDialogIntegration::show();
-    if (shown)
+    using PluginGlobal::UpdateConfig::StartupAction;
+    const StartupAction action = PluginGlobal::UpdateConfig::decideStartup(PLUGIN_VERSION);
+    if (action == StartupAction::ShowDialog && AboutDialogIntegration::show())
     {
         obs_log_info("The About dialog is shown on startup");
+        return;
     }
-    else
+
+    obs_log_info("The About dialog is not shown on startup");
+    if (action != StartupAction::None)
     {
-        obs_log_info("The About dialog is not shown on startup");
         PluginGlobal::fetchRemoteLatestVersionAsync();
     }
 }

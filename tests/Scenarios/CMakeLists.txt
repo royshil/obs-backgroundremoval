@@ -21,17 +21,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 PLUGIN_VERSION="${PLUGIN_VERSION}"
         )
         add_dependencies(ScenarioTest obs-backgroundremoval)
-        set(SCENARIO_CASES
-            SP-02002.1
-            SP-02002.2
-            SP-02002.3
-            SP-02002.4
-            SP-02002.5
-            SP-02002.6
-            SP-02002.7
-            SP-02002.8
-            SP-02002.9
-        )
+        set(SCENARIO_CASES SP-02002.1 SP-02002.2 SP-02002.6)
         add_spec_tests(ScenarioTest "" ${SCENARIO_CASES})
         set_tests_properties(${SCENARIO_CASES} PROPERTIES TIMEOUT 600 RESOURCE_LOCK gpu)
     else()

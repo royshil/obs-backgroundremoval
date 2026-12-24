@@ -11,12 +11,18 @@
 namespace PluginGlobal::UpdateConfig
 {
 
-// Whether NO_STARTUP_DIALOG.txt exists in the config directory of the plugin, which turns the startup dialog off.
-[[nodiscard]] bool startupDialogDisabled() noexcept;
+// What the startup procedure does next.
+enum class StartupAction
+{
+    ShowDialog,
+    FetchLatestVersion,
+    None,
+};
 
-// Commits version as the stored version when this is certainly the first startup after an install or an update,
-// and returns true only when that commit has succeeded, which is when the startup dialog is shown.
-[[nodiscard]] bool commitPluginVersion(std::string_view version) noexcept;
+// Decides the startup of version. The dialog is shown only when NO_STARTUP_DIALOG.txt is absent and this is certainly
+// the first startup after an install or an update, which has been committed to update.ini. Otherwise the latest version
+// is fetched if update checks are enabled.
+[[nodiscard]] StartupAction decideStartup(std::string_view version) noexcept;
 
 // Commits the setting of update checks, keeping the stored version. Returns false when it was not committed.
 [[nodiscard]] bool setCheckForUpdates(bool enabled) noexcept;

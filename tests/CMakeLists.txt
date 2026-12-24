@@ -95,6 +95,26 @@ add_spec_tests(
     SP-01026.9
 )
 
+# The startup decision reads and writes files through the utilities of libobs, without starting the OBS core.
+add_executable(StartupDecisionTest HostlessTestMain.cpp PluginGlobal/StartupDecisionTest.cpp)
+target_include_directories(StartupDecisionTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/vendor/doctest")
+target_link_libraries(StartupDecisionTest PRIVATE obs-backgroundremoval_pluginlibs)
+add_spec_tests(
+    StartupDecisionTest
+    ""
+    SP-01034.1
+    SP-01034.2
+    SP-01034.3
+    SP-01034.4
+    SP-01034.5
+    SP-01034.6
+)
+if(WIN32)
+    set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")
+elseif(APPLE)
+    set_target_properties(StartupDecisionTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
+endif()
+
 add_subdirectory(BackgroundRemoval)
 add_subdirectory(Scenarios)
 add_subdirectory(UI)
