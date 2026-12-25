@@ -24,7 +24,7 @@ Feature: Compiled-in locale strings
       | Auto                                                                                   |
       | Auto selects the recommended pipeline. Select a specific pipeline to use it explicitly. |
 
-  @SP-01023.4
+  @SP-01023.4 @smoke
   Scenario: A locale is selected by its exact name, or en-US
     When the locale "ja-JP" is selected
     Then the current locale is ja-JP
@@ -45,7 +45,7 @@ Feature: Compiled-in locale strings
     Then the current locale is en-US
     And tr of the tag of "Strength" gives "Strength"
 
-  @SP-01023.6
+  @SP-01023.6 @smoke
   Scenario Outline: Each locale is selected by the name that OBS Studio passes
     When the locale "<name>" is selected
     Then the current locale is <name>

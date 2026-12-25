@@ -65,18 +65,6 @@ class MPLSPipeline final : public IRenderingPipeline
     /// The window W of the gate, 2 s, in milliseconds (SP-00023).
     static constexpr std::uint64_t kWindowMilliseconds = 2000;
 
-    /// The tolerance T of the gate for an load budget in [0, 1]: linear between T = 16, 8, 4, 2
-    /// and 1 at 0, 0.25, 0.5, 0.75 and 1 (SP-00023). A budget outside [0, 1], or not a number, is
-    /// taken at the nearer end, or at 0.
-    static constexpr auto toleranceFromBudget(double budget) noexcept -> double
-    {
-        constexpr std::array<double, 5> kTolerances{16.0, 8.0, 4.0, 2.0, 1.0};
-        const double position = (budget >= 0.0 ? std::min(budget, 1.0) : 0.0) * 4.0;
-        const auto segment = std::min(static_cast<std::size_t>(position), std::size_t{3});
-        const double fraction = position - static_cast<double>(segment);
-        return kTolerances[segment] + (kTolerances[segment + 1] - kTolerances[segment]) * fraction;
-    }
-
     /// The focus point at focus ratio 0%, where the two blur modes balance for the distribution of
     /// this model's output.
     static constexpr double kBalanceFocusPoint = 0.5;

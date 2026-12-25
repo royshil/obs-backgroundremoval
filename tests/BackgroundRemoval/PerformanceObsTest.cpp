@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // SP-03001: Rendering does not stall, with the filter running in libobs. These cases need a
-// hardware GPU, so CTest labels them "performance" and CI leaves them out.
+// hardware GPU, so the scenarios have both qa and no-ci labels.
 
 #include <doctest.h>
 

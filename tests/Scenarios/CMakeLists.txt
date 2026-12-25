@@ -32,13 +32,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             SP-02002.8
             SP-02002.9
         )
-        foreach(SPEC_CASE IN LISTS SCENARIO_CASES)
-            add_test(NAME "${SPEC_CASE}" COMMAND ScenarioTest "--test-case=${SPEC_CASE} *")
-        endforeach()
-        set_tests_properties(
-            ${SCENARIO_CASES}
-            PROPERTIES TIMEOUT 600 LABELS scenario RESOURCE_LOCK gpu
-        )
+        add_spec_tests(ScenarioTest "" ${SCENARIO_CASES})
+        set_tests_properties(${SCENARIO_CASES} PROPERTIES TIMEOUT 600 RESOURCE_LOCK gpu)
     else()
         message(STATUS "OBS Studio was not found, so the scenario cases of SP-02xxx are not built.")
     endif()

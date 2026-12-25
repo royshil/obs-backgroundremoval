@@ -13,7 +13,7 @@ Feature: Preceding crop filter
     And the source is shown in the program output, so it is active and showing
     And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
 
-  @SP-01009.1
+  @SP-01009.1 @xvfb
   Scenario: The output has the cropped size
     Then the source size is 1000 x 720
     And the plugin logs "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (1000x720)"

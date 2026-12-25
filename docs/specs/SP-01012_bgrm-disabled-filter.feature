@@ -13,13 +13,13 @@ Feature: Disabled filter
     And the source is shown in the program output, so it is active and showing
     And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
 
-  @SP-01012.1
+  @SP-01012.1 @xvfb
   Scenario: Disabling the filter restores the source
     When the Background Removal filter is disabled
     Then the source size is 1280 x 720
     And the source shows the unfiltered image, within 1
 
-  @SP-01012.2
+  @SP-01012.2 @xvfb
   Scenario: Enabling the filter again draws at once
     Given the Background Removal filter is disabled
     When the Background Removal filter is enabled
@@ -27,7 +27,7 @@ Feature: Disabled filter
     And the source size is 1280 x 720
     And the first frame rendered after enabling has the background removed
 
-  @SP-01012.3
+  @SP-01012.3 @xvfb
   Scenario: A disabled filter follows changes
     Given the Background Removal filter is disabled
     When "v2_PipelineId" is set to 5318912

@@ -16,6 +16,11 @@ shows the plugin working in libobs there.
 How good the output of the filter is, pixel by pixel, belongs to the quality cases of SP-03000,
 not here.
 
+When checking a change, observe the event or state that shows the change took effect and then
+check the output. Use a timeout to bound the wait. A fixed sequence of simulated ticks can
+serve as input to a functional test. Checks of real elapsed time or continuity during
+rendering belong to QA under [SP-00030](SP-00030_test-execution-labels.md).
+
 Linking libobs does not make a case anything other than a unit test case. The plugin cannot be
 separated from OBS, so a category of cases without libobs would carry no meaning.
 
@@ -24,6 +29,11 @@ separated from OBS, so a category of cases without libobs would carry no meaning
 The cases are tested with doctest. Cases that need libobs start it headless and load the plugin and
 the OBS Studio modules they use. A test names the case it implements by its tag, such as
 `SP-01006.1`, so that each scenario maps to a test case.
+
+## Smoke tests
+
+[SP-00030](SP-00030_test-execution-labels.md) defines smoke tests and the labels used to
+select them. Unit test cases tagged `@smoke` are also part of the regular test suite.
 
 ## What to write
 

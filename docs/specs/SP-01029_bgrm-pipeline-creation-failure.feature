@@ -15,14 +15,14 @@ Feature: Pipeline creation failure
     And the source is shown in the program output, so it is active and showing
     And "nothing of the source is drawn" means that every channel of every pixel of the source as rendered, alpha included, is 0
 
-  @SP-01029.1
+  @SP-01029.1 @xvfb
   Scenario: A pipeline that cannot be created draws nothing
     When 2 frames have been rendered
     Then the plugin logs "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (65536x16)" once
     And the plugin logs exactly one line that starts with "[obs-backgroundremoval] Failed to create the rendering pipeline:"
     And nothing of the source rendered at 1280 x 16 is drawn
 
-  @SP-01029.2
+  @SP-01029.2 @xvfb
   Scenario: The filter creates no pipeline again
     Given the pipeline has failed to be created
     When the source is resized to 1280 x 720

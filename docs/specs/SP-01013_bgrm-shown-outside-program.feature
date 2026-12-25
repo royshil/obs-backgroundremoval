@@ -13,13 +13,13 @@ Feature: Shown outside the program output
     And the source has the Background Removal filter only, with default settings
     And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
 
-  @SP-01013.1
+  @SP-01013.1 @xvfb
   Scenario: Showing but not active
     Given the source is showing but not active, as in a preview
     When the source is rendered, a few frames pass, and the source is rendered again
     Then the background is removed in the second rendering
 
-  @SP-01013.2
+  @SP-01013.2 @xvfb
   Scenario: Not shown
     Given the source is neither showing nor active
     When the source is rendered

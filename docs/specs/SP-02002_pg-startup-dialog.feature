@@ -17,7 +17,7 @@ Feature: Startup dialog
     And "a fetch is made" means that the plugin logs "[obs-backgroundremoval] Fetching the latest version"
     And "unchanged" means that the file has the same bytes as before OBS Studio started, or is still missing
 
-  @SP-02002.1
+  @SP-02002.1 @xvfb
   Scenario: The first startup after an install shows the dialog
     Given update.ini is missing
     When OBS Studio starts
@@ -25,21 +25,21 @@ Feature: Startup dialog
     And update.ini has "version" set to the plugin version and "check_for_updates" true in its section "[update]"
     And no fetch is made
 
-  @SP-02002.2
+  @SP-02002.2 @xvfb
   Scenario: The first startup after an update shows the dialog and keeps the other keys
     Given update.ini has "version" 0.0.1, "check_for_updates" false and "other" "kept" in its section "[update]"
     When OBS Studio starts
     Then the dialog is shown
     And update.ini has "version" set to the plugin version, "check_for_updates" false and "other" "kept"
 
-  @SP-02002.3
+  @SP-02002.3 @xvfb
   Scenario: An update sets a missing check_for_updates to true
     Given update.ini has only "version" 0.0.1 in its section "[update]"
     When OBS Studio starts
     Then the dialog is shown
     And update.ini has "version" set to the plugin version and "check_for_updates" true
 
-  @SP-02002.4
+  @SP-02002.4 @xvfb
   Scenario Outline: A stored version that is not less declines
     Given update.ini has "version" <version> and "check_for_updates" true in its section "[update]"
     When OBS Studio starts
@@ -53,7 +53,7 @@ Feature: Startup dialog
       | 99.0.0                 |
       | not-a-semantic-version |
 
-  @SP-02002.5
+  @SP-02002.5 @xvfb
   Scenario Outline: An invalid update.ini declines
     Given update.ini is <invalid>
     When OBS Studio starts
@@ -67,14 +67,14 @@ Feature: Startup dialog
       | a file without the section "[update]"      |
       | a directory                                |
 
-  @SP-02002.6
+  @SP-02002.6 @xvfb
   Scenario: The next startup declines
     Given update.ini is missing
     When OBS Studio starts, and then starts again
     Then the dialog is shown on the first startup only
     And update.ini has "version" set to the plugin version
 
-  @SP-02002.7
+  @SP-02002.7 @xvfb
   Scenario: A config directory that cannot be written gives up
     Given update.ini is missing
     And the config directory of the plugin exists and cannot be written
@@ -82,7 +82,7 @@ Feature: Startup dialog
     Then the dialog is not shown
     And update.ini is still missing
 
-  @SP-02002.8
+  @SP-02002.8 @xvfb
   Scenario Outline: NO_STARTUP_DIALOG.txt turns the dialog off
     Given NO_STARTUP_DIALOG.txt exists as <kind>
     And update.ini is missing
@@ -95,7 +95,7 @@ Feature: Startup dialog
       | a file      |
       | a directory |
 
-  @SP-02002.9
+  @SP-02002.9 @xvfb
   Scenario Outline: No fetch is made without check_for_updates true
     Given update.ini has "version" set to the plugin version and <check> in its section "[update]"
     When OBS Studio starts

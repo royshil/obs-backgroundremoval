@@ -64,12 +64,11 @@ feature.
 5. New C++ names in `src/PluginGlobal` are in the namespace `PluginGlobal`. The functions with C
    linkage keep the prefix `pluginloader_`.
 6. Code in `src/PluginGlobal` that needs neither libobs nor Qt, such as `SemVer`, does not depend on
-   the features of the plugin, and is tested on its own: its test in `tests/PluginGlobal` compiles
-   only the sources that it tests.
+   the features of the plugin. The tests in `tests/PluginGlobal` exercise SemVer directly.
 
 ## Verified by
 
 - Every file in `src/PluginGlobal` belongs to one of the domains of Requirement 1.
 - A change to `src/PluginGlobal` is reviewed for its effect on every feature that uses it.
 - `pluginloader_unload` releases every piece of state that `src/PluginGlobal` keeps.
-- `PluginGlobalUnitTest` builds and passes without the static library of the plugin, libobs or Qt.
+- The SemVer scenarios run individually through CTest using `HostlessSmokeTest`, which links neither libobs nor Qt.

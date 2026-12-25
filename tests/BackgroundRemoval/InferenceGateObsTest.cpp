@@ -11,7 +11,6 @@
 #include <vector>
 
 #include <BackgroundRemoval/IRenderingPipeline.hpp>
-#include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSPipeline.hpp>
 
 #include "ObsHarness.hpp"
 #include "PipelineHarness.hpp"
@@ -41,23 +40,12 @@ void renderFrames(PipelineHarness &pipeline, int frames)
 
 // MARK: SP-01025 Inference gate
 
-TEST_CASE("SP-01025.1 A still source runs the network on its first frame only")
+TEST_CASE("SP-01025.1 A still source runs inference once and reuses the mask")
 {
     const Scene scene(kPortrait, kFilters);
     REQUIRE(scene.filter(1) != nullptr);
     REQUIRE(scene.width() == 1280);
     REQUIRE(scene.height() == 720);
-    PipelineHarness pipeline(scene, 1);
-
-    renderFrames(pipeline, 4);
-    CHECK(pipeline.processedFrames() == 4);
-    CHECK(pipeline.inferences() == 1);
-}
-
-TEST_CASE("SP-01025.2 A frame that keeps the mask draws the frame that ran the network")
-{
-    const Scene scene(kPortrait, kFilters);
-    REQUIRE(scene.filter(1) != nullptr);
     PipelineHarness pipeline(scene, 1);
 
     pipeline.startFrame();
@@ -68,6 +56,10 @@ TEST_CASE("SP-01025.2 A frame that keeps the mask draws the frame that ran the n
     CHECK(pipeline.inferences() == 1);
     CHECK(maxDifference(first, second) == 0);
     CHECK(backgroundIsRemoved(second));
+
+    renderFrames(pipeline, 2);
+    CHECK(pipeline.processedFrames() == 4);
+    CHECK(pipeline.inferences() == 1);
 }
 
 TEST_CASE("SP-01025.3 Skipped ticks end the stream")
@@ -96,20 +88,7 @@ TEST_CASE("SP-01025.4 A tick without a render ends the stream")
     CHECK(pipeline.inferences() == 2);
 }
 
-TEST_CASE("SP-01025.5 A new budget ends the stream")
-{
-    const Scene scene(kPortrait, kFilters);
-    REQUIRE(scene.filter(1) != nullptr);
-    PipelineHarness pipeline(scene, 1);
-
-    renderFrames(pipeline, 2);
-    REQUIRE(pipeline.inferences() == 1);
-    pipeline.setDouble(BackgroundRemoval::kLoadBudgetKey, 1.0);
-    renderFrames(pipeline, 1);
-    CHECK(pipeline.inferences() == 2);
-}
-
-TEST_CASE("SP-01025.6 Another setting does not end the stream")
+TEST_CASE("SP-01025.5 Only the budget change ends the stream")
 {
     const Scene scene(kPortrait, kFilters);
     REQUIRE(scene.filter(1) != nullptr);
@@ -119,20 +98,10 @@ TEST_CASE("SP-01025.6 Another setting does not end the stream")
     REQUIRE(pipeline.inferences() == 1);
     pipeline.setDouble(BackgroundRemoval::kBlurBgFactorKey, 8.0);
     renderFrames(pipeline, 1);
-    CHECK(pipeline.inferences() == 1);
-}
-
-TEST_CASE("SP-01025.7 The budget maps to the tolerance")
-{
-    using BackgroundRemoval::MPLSPipeline;
-    CHECK(MPLSPipeline::toleranceFromBudget(0.0) == 16.0);
-    CHECK(MPLSPipeline::toleranceFromBudget(0.125) == 12.0);
-    CHECK(MPLSPipeline::toleranceFromBudget(0.25) == 8.0);
-    CHECK(MPLSPipeline::toleranceFromBudget(0.5) == 4.0);
-    CHECK(MPLSPipeline::toleranceFromBudget(0.75) == 2.0);
-    CHECK(MPLSPipeline::toleranceFromBudget(1.0) == 1.0);
-    CHECK(MPLSPipeline::toleranceFromBudget(-1.0) == 16.0);
-    CHECK(MPLSPipeline::toleranceFromBudget(2.0) == 1.0);
+    REQUIRE(pipeline.inferences() == 1);
+    pipeline.setDouble(BackgroundRemoval::kLoadBudgetKey, 1.0);
+    renderFrames(pipeline, 1);
+    CHECK(pipeline.inferences() == 2);
 }
 
 TEST_CASE("SP-01025.8 A change beyond the noise runs the network on the next frame")
