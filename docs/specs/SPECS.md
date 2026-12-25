@@ -67,6 +67,7 @@
 - [SP-01034: Startup decision](SP-01034_pg-startup-decision.feature)
 - [SP-01035: Pipeline selection and recreation](SP-01035_bgrm-pipeline-selection-and-recreation.feature)
 - [SP-01036: Background image file](SP-01036_bgrm-background-image-file.feature)
+- [SP-01037: Inference stream](SP-01037_bgrm-inference-stream.feature)
 
 ## Plugin user scenario cases
 

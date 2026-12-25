@@ -18,6 +18,7 @@
 #include <BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.hpp>
 
 #include "InferenceGate.hpp"
+#include "InferenceStream.hpp"
 #include "MPLSNetwork.hpp"
 #include "MPLSOpsEffect.hpp"
 
@@ -28,7 +29,8 @@ namespace BackgroundRemoval
 ///
 /// The network (MPLSNetwork) is evaluated entirely by hand-written OBS pixel shaders (MPLSOpsEffect),
 /// so it runs wherever OBS itself renders, with no inference runtime. The inference gate
-/// (InferenceGate, SP-00023) decides from each frame whether the network runs on the next one; it
+/// (InferenceGate, SP-00023) decides from each frame whether the network runs on the next one, in the
+/// streams that InferenceStream starts and ends; the pipeline
 /// reads back the model input one tick late, and a frame on which the network does not run keeps the
 /// probability of the last one on which it ran. The source frame is then drawn by MPLSCompositor with
 /// the background removed or replaced with the background image, and blurred. The pipeline is the part that is a filter
@@ -61,9 +63,6 @@ class MPLSPipeline final : public IRenderingPipeline
 
     /// The default of v2_LoadBudget (SP-00011).
     static constexpr double kDefaultLoadBudget = 0.5;
-
-    /// The window W of the gate, 2 s, in milliseconds (SP-00023).
-    static constexpr std::uint64_t kWindowMilliseconds = 2000;
 
     /// The focus point at focus ratio 0%, where the two blur modes balance for the distribution of
     /// this model's output.
@@ -140,13 +139,10 @@ class MPLSPipeline final : public IRenderingPipeline
         }
     };
 
-    /// Passes the staged frame to the gate inside the graphics context, and keeps its request; ends
-    /// the stream if the staging surface cannot be mapped or the gate cannot record the frame.
-    void observeStagedFrame() noexcept;
-
-    /// Ends the stream: drops the gate and its request, so that nothing of it reaches the next
-    /// stream (SP-00022 section 9.4).
-    void endStream() noexcept;
+    /// Passes the frame in inputStage_ to the gate inside the graphics context. Returns whether the gate requests
+    /// the network for the next frame, or nothing if the staging surface cannot be mapped or the gate cannot record
+    /// the frame.
+    auto observeStagedFrame(InferenceGate &gate, bool ranNetwork) noexcept -> std::optional<bool>;
 
     obs_data_t *const settings_;
     const BackgroundImage &backgroundImage_;
@@ -160,28 +156,17 @@ class MPLSPipeline final : public IRenderingPipeline
     std::unique_ptr<gs_texture_t, TextureDeleter> sourceTexture_;
     /// The model input of the last processed frame, for the gate.
     std::unique_ptr<gs_stagesurf_t, StageSurfaceDeleter> inputStage_;
-    /// The gate of the current stream, created after the first frame of the stream was processed;
-    /// empty between streams (SP-00023).
-    std::optional<InferenceGate> gate_;
-    /// F of the current stream.
-    InferenceGate::FrameRate streamFrameRate_{};
+    /// Decides which videoRender() processes the frame and whether the network runs on it.
+    InferenceStream stream_;
     /// Whether the background is replaced with backgroundImage_, as of the last update().
     bool replaceBackground_ = false;
     /// The texture of backgroundImage_ as the compositor's background, as of the last processed frame.
     MPLSOpsEffect::EffectImage background_;
     /// T from the load budget, as of the last update().
     double tolerance_ = toleranceFromBudget(kDefaultLoadBudget);
-    /// Whether the network ran on the frame in inputStage_.
-    bool ranNetwork_ = false;
-    /// Set when videoRender() staged a frame of the current stream, cleared by videoTick().
-    bool staged_ = false;
-    /// The request of the gate for the next frame of the stream.
-    bool networkRequested_ = true;
     std::uint64_t processedFrames_ = 0;
     std::uint64_t inferences_ = 0;
     bool failed_ = false;
-    /// Set by videoTick() and on creation, cleared once videoRender() has processed the frame.
-    bool frameRequested_ = true;
 };
 
 } // namespace BackgroundRemoval

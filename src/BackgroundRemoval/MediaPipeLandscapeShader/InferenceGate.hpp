@@ -105,7 +105,7 @@ class InferenceGate final
     /// A gate with the parameters by default.
     InferenceGate() = default;
 
-    explicit InferenceGate(const Parameters &parameters) noexcept : parameters_(parameters)
+    explicit InferenceGate(const Parameters &parameters) : parameters_(parameters)
     {
     }
 

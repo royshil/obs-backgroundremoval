@@ -121,14 +121,17 @@ decision made from frame N applies to frame N + 1.
   against the test vectors and the checks of SP-00022 section 16, with the image, the blocks and
   the arithmetic of this profile.
 - SP-01024: Once per video frame, whose frames processed include the frames held by the gate.
+- SP-01037: Inference stream, for requirements 3, 6, 8, 9 and 10: every condition that ends a stream,
+  the $F$, $T$ and $M$ that a stream takes and keeps, and the model below, without libobs.
 - SP-01025: Inference gate, for requirements 5, 6, 8 and 11: a still source held after its first
   frame, a held frame drawn as the frame that ran the network, the ends of a stream, a change of $T$
   that is undone, a requested duplicate whose predecessor ran, and the mapping of the budget.
 - SP-03001: Rendering does not stall.
 
-Not tested: a change or lack of $F$ (requirement 6), which needs libobs to reset or stop its video;
-a frame that the gate does not record (requirement 6), which needs the GPU or the memory to fail;
-and the wait of requirement 9 for a GPU that has not finished the copy. Review checks them.
+Not tested: that the pipeline reads a change or lack of $F$ from libobs (requirement 6), which needs
+libobs to reset or stop its video; that it reports a frame that the gate does not record
+(requirement 6), which needs the GPU or the memory to fail; and the wait of requirement 9 for a GPU
+that has not finished the copy. Review checks them.
 
 The [mCRL2 model](SP-00023_inference-gate-in-the-mediapipe-pipeline.mcrl2) describes a stream
 as a process of three states: the next frame runs the network, the next frame is held, or the frame
@@ -145,8 +148,9 @@ The check must print `true`. It then holds for every sequence of ticks and frame
 
 The model does not compute the answer of the gate, which SP-00022 defines, and does not decide which
 ticks are broken: `tick_broken` stands for a tick that ends the stream under any condition of
-requirement 6 except the first, which the model derives from the frames processed. The model is
-checked against this spec, not against the C++ code.
+requirement 6 except the first, which the model derives from the frames processed. The formulas are
+checked against the model, not against the C++ code. SP-01037.7 compares the C++ code with the model
+over every short sequence of ticks and renders.
 
 With the mCRL2 toolset installed, run the following command from the repository root.
 

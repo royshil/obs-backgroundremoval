@@ -48,6 +48,7 @@ add_executable(
     BackgroundRemoval/BlurVarianceTest.cpp
     BackgroundRemoval/InferenceGateRuleTest.cpp
     BackgroundRemoval/InferenceGateDistributionTest.cpp
+    BackgroundRemoval/InferenceStreamTest.cpp
     PluginGlobal/SemVerTest.cpp
     PluginLocale/PluginLocaleTest.cpp
 )
@@ -93,6 +94,13 @@ add_spec_tests(
     SP-01026.7
     SP-01026.8
     SP-01026.9
+    SP-01037.1
+    SP-01037.2
+    SP-01037.3
+    SP-01037.4
+    SP-01037.5
+    SP-01037.6
+    SP-01037.7
 )
 
 # The startup decision reads and writes files through the utilities of libobs, without starting the OBS core.
