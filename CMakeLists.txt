@@ -141,6 +141,7 @@ target_sources(
     ${CMAKE_PROJECT_NAME}_pluginlibs
     PRIVATE
         src/BackgroundRemoval/BackgroundImage/BackgroundImage.cpp
+        src/BackgroundRemoval/BackgroundImage/BackgroundImageFile.cpp
         src/BackgroundRemoval/FilterContext.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSCompositor.cpp
         src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSNetwork.cpp

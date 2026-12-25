@@ -4,28 +4,36 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: Build (Ubuntu)
+name: Build CI (Ubuntu)
 
 on:
+  merge_group:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
-    inputs:
-      arm64:
-        description: Builds for arm64.
-        required: true
-        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ubuntu-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
-  DEBIAN_FRONTEND: noninteractive
 
 jobs:
-  resolute:
-    runs-on: ${{ inputs.arm64 && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 180
+  build-ubuntu-amd64: # required
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
 
-    steps:
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: &build-ubuntu-steps
       - name: Install dependencies (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+        timeout-minutes: 5
         run: |
           sudo apt-get update && sudo apt-get -y --no-install-recommends install \
             build-essential \
@@ -35,6 +43,7 @@ jobs:
             git \
             libcurl4-openssl-dev \
             libobs-dev \
+            ninja-build \
             obs-studio \
             qt6-base-dev \
             xauth \
@@ -46,28 +55,118 @@ jobs:
           persist-credentials: false
 
       - name: Configure (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: |
-          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
-            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+          cmake -B build -G Ninja \
             "-DBUILD_TESTING=ON" \
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+            "-DCMAKE_INSTALL_PREFIX=/usr" \
             "-DENABLE_UPDATE_CHECKER=ON" \
-            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}" \
-            "-DCMAKE_INSTALL_PREFIX=/usr"
+            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
 
       - name: Build (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: cmake --build build --config RelWithDebInfo --parallel
+        run: cmake --build build --config RelWithDebInfo
 
       - name: Check the stack of the binary (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: ci_scripts/check-exec-stack build/obs-backgroundremoval.so
 
       - name: Check the RELRO of the binary (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: ci_scripts/check-full-relro build/obs-backgroundremoval.so
 
-      - name: Test (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
+      - name: Run smoke tests
+        run: |
+          ctest --test-dir build --output-on-failure --label-regex '^smoke$' --label-exclude '^xvfb$' --no-tests=error
+          xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^smoke$' --label-regex '^xvfb$' --no-tests=ignore
 
+  build-ubuntu-arm64: # required
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: *build-ubuntu-steps
+
+  verify-ubuntu-amd64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: &verify-ubuntu-steps
+      - name: Install dependencies (Ubuntu)
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update && sudo apt-get -y --no-install-recommends install \
+            build-essential \
+            ca-certificates \
+            cmake \
+            file \
+            git \
+            libcurl4-openssl-dev \
+            libobs-dev \
+            ninja-build \
+            obs-studio \
+            qt6-base-dev \
+            psmisc \
+            xauth \
+            xvfb
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure (Ubuntu)
+        run: |
+          cmake -B build -G Ninja \
+            "-DBUILD_TESTING=ON" \
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+            "-DCMAKE_INSTALL_PREFIX=/usr" \
+            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
+
+      - name: Build (Ubuntu)
+        run: cmake --build build --config RelWithDebInfo
+
+      - name: Run verification tests without a display
+        run: ctest --test-dir build --output-on-failure --label-exclude '^(qa|no-ci|smoke|xvfb)$' --no-tests=error
+
+      - name: Run verification tests with Xvfb
+        run: xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^xvfb$' --label-exclude '^(qa|no-ci|smoke)$' --no-tests=error
+
+      - name: Install (Ubuntu)
+        run: sudo cmake --install build --prefix /usr
+
+      - name: Verify installed plugin (Ubuntu)
+        timeout-minutes: 10
+        shell: bash -u {0}
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/obs-config
+        run: |
+          wait_for_plugin() {
+            while IFS= read -r line; do
+              case "$line" in
+                *'[obs-backgroundremoval] plugin loaded successfully'*)
+                  killall -KILL obs
+                  return "$?"
+                  ;;
+              esac
+            done
+            return 1
+          }
+          xvfb-run -a obs 2>&1 | wait_for_plugin
+
+  verify-ubuntu-arm64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: *verify-ubuntu-steps

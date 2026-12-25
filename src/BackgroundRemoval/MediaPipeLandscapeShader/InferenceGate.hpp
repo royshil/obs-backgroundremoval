@@ -15,6 +15,17 @@
 namespace BackgroundRemoval
 {
 
+/// Map the load budget to the gate tolerance by linear interpolation (SP-00023).
+/// Clamp budgets to [0, 1] and treat NaN as zero.
+inline constexpr auto toleranceFromBudget(double budget) noexcept -> double
+{
+    constexpr std::array<double, 5> kTolerances{16.0, 8.0, 4.0, 2.0, 1.0};
+    const double position = (budget >= 0.0 ? std::min(budget, 1.0) : 0.0) * 4.0;
+    const auto segment = std::min(static_cast<std::size_t>(position), std::size_t{3});
+    const double fraction = position - static_cast<double>(segment);
+    return kTolerances[segment] + (kTolerances[segment + 1] - kTolerances[segment]) * fraction;
+}
+
 /// The inference gate: after each processed frame, it decides whether the network runs on the next frame. A frame on
 /// which the network does not run is composited with the foreground probability of the last frame on which it ran.
 /// SP-00022 states the method; SP-00023 its application in MPLSPipeline, and the profile in README.md of MPLSApplet its
@@ -94,7 +105,7 @@ class InferenceGate final
     /// A gate with the parameters by default.
     InferenceGate() = default;
 
-    explicit InferenceGate(const Parameters &parameters) noexcept : parameters_(parameters)
+    explicit InferenceGate(const Parameters &parameters) : parameters_(parameters)
     {
     }
 

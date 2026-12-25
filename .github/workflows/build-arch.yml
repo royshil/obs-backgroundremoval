@@ -4,129 +4,172 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: Build (Arch)
+name: Build CI (Arch)
 
 on:
+  merge_group:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
-    inputs:
-      release-build:
-        description: Builds a release.
-        required: true
-        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-arch-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
 
 jobs:
-  build:
+  build-arch-x86_64: # required
     runs-on: ubuntu-26.04
-    timeout-minutes: 180
-    container: public.ecr.aws/docker/library/archlinux:base-devel-20261122.0.629543@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
+    container: ghcr.io/archlinux/archlinux:base-devel-20261122.0.629543 # unpinned
+    timeout-minutes: 60
 
-    environment: ${{ inputs.release-build && 'release-linux' || null }}
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
 
     steps:
       - name: Prepare runner image (Arch)
         shell: /bin/sh -eu {0}
+        working-directory: /root
         run: useradd -m -U runner
 
       - name: Install build dependencies (Arch)
+        timeout-minutes: 5
         shell: /bin/sh -eu {0}
+        working-directory: /root
         run: |
           pacman --disable-sandbox --needed --noconfirm -Syu \
-            base-devel \
             cmake \
             curl \
             git \
             ninja \
             obs-studio \
             simde \
-            xorg-server-xvfb
+            xorg-server-xvfb \
+            xorg-xauth
 
-      - name: Checkout
+      - name: Checkout without submodules
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
+          submodules: false
+
+      - name: Prepare build directory
+        shell: /bin/sh -eu {0}
+        run: install -d -o runner -g runner build
 
       - name: Configure (Arch)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
         run: |
           cmake -S "${GITHUB_WORKSPACE:?}" -B build -G Ninja \
-            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DBUILD_TESTING=ON" \
+            "-DCMAKE_BUILD_TYPE=None" \
+            "-DCMAKE_INSTALL_PREFIX=/usr" \
             "-DENABLE_UPDATE_CHECKER=ON" \
-            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}" \
-            "-DCMAKE_INSTALL_PREFIX=/usr"
+            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
 
-      - name: Build (Arch)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: cmake --build build --config RelWithDebInfo --parallel
+      - name: Build
+        run: cmake --build build
 
-      - name: Check the stack of the binary (Arch)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-exec-stack" build/obs-backgroundremoval.so'
+      - name: Check the stack of the binary
+        run: ./ci_scripts/check-exec-stack build/obs-backgroundremoval.so
 
-      - name: Check the RELRO of the binary (Arch)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-full-relro" build/obs-backgroundremoval.so'
+      - name: Check the RELRO of the binary
+        run: ./ci_scripts/check-full-relro build/obs-backgroundremoval.so
 
-      - name: Run unit tests (Arch)
+      - name: Run smoke tests
+        run: |
+          ctest --test-dir build --output-on-failure --label-regex '^smoke$' --label-exclude '^xvfb$' --no-tests=error
+          xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^smoke$' --label-regex '^xvfb$' --no-tests=ignore
+
+  verify-arch-x86_64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    container: ghcr.io/archlinux/archlinux:base-devel-20261122.0.629543 # unpinned
+
+    defaults:
+      run:
         shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+
+    steps:
+      - name: Prepare runner image (Arch)
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: useradd -m -U runner
+
+      - name: Install build and test dependencies (Arch)
+        timeout-minutes: 5
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: |
+          pacman --disable-sandbox --needed --noconfirm -Syu \
+            cmake \
+            curl \
+            git \
+            ninja \
+            obs-studio \
+            simde \
+            psmisc \
+            xorg-server-xvfb
+
+      - name: Checkout without submodules
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+
+      - name: Prepare build directory
+        shell: /bin/sh -eu {0}
+        run: install -d -o runner -g runner build
+
+      - name: Configure (Arch)
+        run: |
+          cmake -S "${GITHUB_WORKSPACE:?}" -B build -G Ninja \
+            "-DBUILD_TESTING=ON" \
+            "-DCMAKE_BUILD_TYPE=None" \
+            "-DCMAKE_INSTALL_PREFIX=/usr" \
+            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Run verification tests without a display
+        run: ctest --test-dir build --output-on-failure --label-exclude '^(qa|no-ci|smoke|xvfb)$' --no-tests=error
+
+      - name: Run verification tests with Xvfb
+        run: xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^xvfb$' --label-exclude '^(qa|no-ci|smoke)$' --no-tests=error
 
       - name: Install (Arch)
         shell: /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: cmake --install build --config RelWithDebInfo --prefix /usr
+        run: cmake --install build --prefix /usr
 
-      - name: Install test dependencies (Arch)
-        shell: /bin/sh -eu {0}
-        run: pacman --disable-sandbox --needed --noconfirm -S openbsd-netcat ruby ruby-base64
-
-      - name: Test (Arch)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
+      - name: Verify installed plugin (Arch)
+        timeout-minutes: 10
+        shell: /usr/sbin/runuser -u runner -- /bin/bash -u {0}
         env:
           XDG_CONFIG_HOME: /home/runner/.config
         run: |
-          rm -rf "${XDG_CONFIG_HOME:?}/obs-studio"
-          mkdir -p "${XDG_CONFIG_HOME:?}/obs-studio/plugin_config/obs-websocket" && \
-          printf '{
-            "alerts_enabled": false,
-            "auth_required": true,
-            "first_load": false,
-            "server_enabled": true,
-            "server_password": "DUMMY_PASSWORD",
-            "server_port":4455
-          }\n' >"${XDG_CONFIG_HOME:?}/obs-studio/plugin_config/obs-websocket/config.json"
-
-          xvfb-run -a obs >obs.log 2>&1 &
-          obs_pid=${!:?}
-          cleanup() {
-            status=${?:?}
-            trap - EXIT
-            kill "${obs_pid:?}" 2>/dev/null || true
-            wait "${obs_pid:?}" 2>/dev/null || true
-            exit "${status:?}"
+          wait_for_plugin() {
+            while IFS= read -r line; do
+              case "$line" in
+                *'[obs-backgroundremoval] plugin loaded successfully'*)
+                  killall -KILL obs
+                  return "$?"
+                  ;;
+              esac
+            done
+            return 1
           }
-          trap cleanup EXIT
-
-          timeout 30s /bin/sh -c 'until nc -z 127.0.0.1 4455; do sleep 1; done'
-          ruby -I "${GITHUB_WORKSPACE:?}/scripts" -r ws_client -e '
-          WSClient.open("127.0.0.1", 4455, "DUMMY_PASSWORD") do |client|
-            filters = client.call("GetSourceFilterKindList")["sourceFilterKinds"]
-            abort filters.inspect unless filters.include?("background_removal")
-            puts "Plugin loaded successfully: background_removal"
-          end
-          '
-
-      - name: Show test log (Arch)
-        if: always()
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        run: cat /home/runner/obs.log
+          xvfb-run -a obs 2>&1 | wait_for_plugin

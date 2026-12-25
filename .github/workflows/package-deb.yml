@@ -4,21 +4,28 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: Build (DEB)
+name: Package (DEB)
 
 on:
   workflow_call:
 
 env:
-  DEBIAN_FRONTEND: noninteractive
   PACKAGE_RELEASE: ${{ github.event_name == 'pull_request' && format('0~gh0~alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('0~gh0~alpha.trunk.{0}', github.run_number)) || '0~gh1' }}
   VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
 
 jobs:
-  package-deb-amd64:
+  package-deb-amd64: # required
     runs-on: ubuntu-26.04
-    container: public.ecr.aws/docker/library/ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    container: mirror.gcr.io/library/ubuntu:noble-20261120.1 # unpinned
     timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
 
     steps: &package-deb-steps
       - name: Prepare runner user (DEB)
@@ -27,6 +34,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies (DEB)
+        timeout-minutes: 5
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
@@ -47,10 +55,8 @@ jobs:
           submodules: false
 
       - name: Configure (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
         run: |
-          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
+          cmake -B build \
             "-DBUILD_TESTING=OFF" \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DCMAKE_INSTALL_PREFIX=/usr" \
@@ -60,23 +66,15 @@ jobs:
             "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
 
       - name: Build (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: cmake --build build --config RelWithDebInfo --parallel
+        run: cmake --build build --config RelWithDebInfo
 
       - name: Check the stack of the binary (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-exec-stack" build/obs-backgroundremoval.so'
+        run: ./ci_scripts/check-exec-stack build/obs-backgroundremoval.so
 
       - name: Check the RELRO of the binary (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-full-relro" build/obs-backgroundremoval.so'
+        run: ./ci_scripts/check-full-relro build/obs-backgroundremoval.so
 
       - name: Package (DEB)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
         run: cmake --build build --config RelWithDebInfo --target package
 
       - name: Attest deb and ddeb artifacts (DEB)
@@ -84,34 +82,52 @@ jobs:
         uses: actions/attest@v4.2.2
         with:
           subject-path: |
-            /home/runner/build/*.deb
-            /home/runner/build/*.ddeb
+            build/*.deb
+            build/*.ddeb
 
       - name: Upload deb artifact (DEB)
         uses: actions/upload-artifact@v7.0.2
         with:
-          path: /home/runner/build/*.deb
+          path: build/*.deb
           archive: false
           if-no-files-found: error
 
       - name: Upload ddeb artifact (DEB)
         uses: actions/upload-artifact@v7.0.2
         with:
-          path: /home/runner/build/*.ddeb
+          path: build/*.ddeb
           archive: false
           if-no-files-found: error
 
-  package-deb-arm64:
+  package-deb-arm64: # required
     runs-on: ubuntu-26.04-arm
-    container: public.ecr.aws/docker/library/ubuntu:noble-20261120.1@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    container: mirror.gcr.io/library/ubuntu:noble-20261120.1 # unpinned
     timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
     steps: *package-deb-steps
 
   install-deb-trixie-amd64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-deb-amd64
+
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    container: public.ecr.aws/docker/library/debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
+    container: mirror.gcr.io/library/debian:trixie # unpinned
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
 
     steps: &install-deb-steps
       - name: Prepare runner user
@@ -120,19 +136,15 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies
+        timeout-minutes: 5
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
           apt-get update && apt-get -y --no-install-recommends install \
             obs-studio \
+            psmisc \
             xauth \
             xvfb
-
-      - name: Checkout without submodules
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          submodules: false
 
       - name: Download deb artifact
         uses: actions/download-artifact@v8.0.2
@@ -147,42 +159,106 @@ jobs:
         working-directory: /root
         run: apt-get -y --no-install-recommends install /tmp/deb/*.deb
 
-      - name: Check that OBS Studio loads the plugin
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-obs-loads-plugin"'
+      - name: Verify that OBS Studio loads the plugin
+        timeout-minutes: 10
+        shell: /usr/sbin/runuser -u runner -- /bin/bash -u {0}
+        env:
+          XDG_CONFIG_HOME: /home/runner/.config
+        run: |
+          wait_for_plugin() {
+            while IFS= read -r line; do
+              case "$line" in
+                *'[obs-backgroundremoval] plugin loaded successfully'*)
+                  killall -KILL obs
+                  return "$?"
+                  ;;
+              esac
+            done
+            return 1
+          }
+          xvfb-run -a obs 2>&1 | wait_for_plugin
 
   install-deb-resolute-amd64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-deb-amd64
+
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    container: public.ecr.aws/docker/library/ubuntu:resolute@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+    container: mirror.gcr.io/library/ubuntu:resolute # unpinned
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
     steps: *install-deb-steps
 
   install-deb-noble-amd64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-deb-amd64
+
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    container: public.ecr.aws/docker/library/ubuntu:noble@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+    container: mirror.gcr.io/library/ubuntu:noble # unpinned
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
     steps: *install-deb-steps
 
   install-deb-trixie-arm64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-deb-arm64
+
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 30
-    container: public.ecr.aws/docker/library/debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
+    container: mirror.gcr.io/library/debian:trixie # unpinned
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
     steps: *install-deb-steps
 
   install-deb-resolute-arm64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-deb-arm64
+
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 30
-    container: public.ecr.aws/docker/library/ubuntu:resolute@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+    container: mirror.gcr.io/library/ubuntu:resolute # unpinned
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
     steps: *install-deb-steps
 
   install-deb-noble-arm64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-deb-arm64
+
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 30
-    container: public.ecr.aws/docker/library/ubuntu:noble@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+    container: mirror.gcr.io/library/ubuntu:noble # unpinned
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
     steps: *install-deb-steps

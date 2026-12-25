@@ -4,40 +4,54 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: Build (Debian)
+name: Build CI (Debian)
 
 on:
+  merge_group:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
-    inputs:
-      arm64:
-        description: Builds for arm64.
-        required: true
-        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-debian-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
-  DEBIAN_FRONTEND: noninteractive
 
 jobs:
-  trixie:
-    runs-on: ${{ inputs.arm64 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 180
-    # The official image from its mirror on ECR Public: anonymous pulls from Docker Hub
-    # hit its rate limit on the shared runners.
-    container: public.ecr.aws/docker/library/debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+  build-debian-amd64: # required
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    container: mirror.gcr.io/library/debian:trixie-20261123 # unpinned
 
-    steps:
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: &build-debian-steps
       - name: Prepare runner image (Debian)
         shell: /bin/sh -eu {0}
+        working-directory: /root
         run: useradd -m -U runner
 
       - name: Install dependencies (Debian)
+        timeout-minutes: 5
         shell: /bin/sh -eu {0}
+        working-directory: /root
         run: |
           apt-get update && apt-get -y --no-install-recommends install \
             build-essential \
             ca-certificates \
             cmake \
+            ninja-build \
             file \
             git \
             libcurl4-openssl-dev \
@@ -52,11 +66,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Prepare build directory
+        shell: /bin/sh -eu {0}
+        run: install -d -o runner -g runner build
+
       - name: Configure (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        working-directory: /home/runner
         run: |
-          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
+          cmake -B build -G Ninja \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DBUILD_TESTING=ON" \
             "-DENABLE_UPDATE_CHECKER=ON" \
@@ -64,22 +80,136 @@ jobs:
             "-DCMAKE_INSTALL_PREFIX=/usr"
 
       - name: Build (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: cmake --build build --config RelWithDebInfo --parallel
+        run: cmake --build build --config RelWithDebInfo
 
       - name: Check the stack of the binary (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
         run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-exec-stack" build/obs-backgroundremoval.so'
 
       - name: Check the RELRO of the binary (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
         run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-full-relro" build/obs-backgroundremoval.so'
 
-      - name: Test (Debian)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: xvfb-run -a ctest --test-dir build --output-on-failure -LE "performance|quality"
+      - name: Run smoke tests
+        run: |
+          ctest --test-dir build --output-on-failure --label-regex '^smoke$' --label-exclude '^xvfb$' --no-tests=error
+          xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^smoke$' --label-regex '^xvfb$' --no-tests=ignore
 
+  build-debian-arm64: # required
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    container: mirror.gcr.io/library/debian:trixie-20261123 # unpinned
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: *build-debian-steps
+
+  verify-debian-amd64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    container: mirror.gcr.io/library/debian:trixie-20261123 # unpinned
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: &verify-debian-steps
+      - name: Prepare runner image (Debian)
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: useradd -m -U runner
+
+      - name: Install dependencies (Debian)
+        timeout-minutes: 5
+        shell: /bin/sh -eu {0}
+        working-directory: /root
+        run: |
+          apt-get update && apt-get -y --no-install-recommends install \
+            build-essential \
+            ca-certificates \
+            cmake \
+            file \
+            git \
+            libcurl4-openssl-dev \
+            libobs-dev \
+            ninja-build \
+            obs-studio \
+            qt6-base-dev \
+            psmisc \
+            xauth \
+            xvfb
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare build directory
+        shell: /bin/sh -eu {0}
+        run: install -d -o runner -g runner build
+
+      - name: Configure (Debian)
+        run: |
+          cmake -B build -G Ninja \
+            "-DBUILD_TESTING=ON" \
+            "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
+            "-DCMAKE_INSTALL_PREFIX=/usr" \
+            "-DENABLE_UPDATE_CHECKER=ON" \
+            "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
+
+      - name: Build (Debian)
+        run: cmake --build build --config RelWithDebInfo
+
+      - name: Run verification tests without a display
+        run: ctest --test-dir build --output-on-failure --label-exclude '^(qa|no-ci|smoke|xvfb)$' --no-tests=error
+
+      - name: Run verification tests with Xvfb
+        run: xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^xvfb$' --label-exclude '^(qa|no-ci|smoke)$' --no-tests=error
+
+      - name: Install (Debian)
+        shell: /bin/sh -eu {0}
+        run: cmake --install build --prefix /usr
+
+      - name: Verify installed plugin (Debian)
+        timeout-minutes: 10
+        shell: /usr/sbin/runuser -u runner -- /bin/bash -u {0}
+        env:
+          XDG_CONFIG_HOME: /home/runner/.config
+        run: |
+          wait_for_plugin() {
+            while IFS= read -r line; do
+              case "$line" in
+                *'[obs-backgroundremoval] plugin loaded successfully'*)
+                  killall -KILL obs
+                  return "$?"
+                  ;;
+              esac
+            done
+            return 1
+          }
+          xvfb-run -a obs 2>&1 | wait_for_plugin
+
+  verify-debian-arm64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    container: mirror.gcr.io/library/debian:trixie-20261123 # unpinned
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
+    steps: *verify-debian-steps

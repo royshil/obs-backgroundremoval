@@ -17,20 +17,16 @@ Feature: Once per video frame
     And "the frames processed" is the number of times the pipeline has rendered the target and prepared its composite, with the mask inferred or kept by the inference gate
     And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
 
-  @SP-01024.1
-  Scenario: Renders in one frame process it once
+  @SP-01024.1 @xvfb
+  Scenario: Repeated renders process each frame once and reuse its output
     When the pipeline starts a frame and renders 4 times
     Then the frames processed is 1
+    And the outputs are equal in every channel of every pixel
+    And the background is removed in the first output
     When the pipeline starts a frame and renders 4 times
     Then the frames processed is 2
 
-  @SP-01024.2
+  @SP-01024.2 @xvfb
   Scenario: A new pipeline processes its first render
     When the pipeline renders twice without starting a frame
     Then the frames processed is 1
-
-  @SP-01024.3
-  Scenario: Every render of a frame draws the same image
-    When the pipeline starts a frame and renders twice
-    Then the two outputs are equal in every channel of every pixel
-    And the background is removed in both

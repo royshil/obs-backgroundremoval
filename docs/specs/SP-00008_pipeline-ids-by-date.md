@@ -59,5 +59,5 @@ integer that OBS Studio uses for list properties.
 
 - SP-01012: Disabled filter
 - SP-01014: Unknown pipeline
-- SP-01015: Repeated pipeline selection changes
 - SP-01028: Null pipeline
+- SP-01035: Pipeline selection and recreation

@@ -17,6 +17,7 @@
 #include <future>
 #include <iostream>
 #include <mutex>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -35,9 +36,6 @@
 #endif
 #ifndef OBS_TEST_MODULE_SUFFIX
 #error OBS_TEST_MODULE_SUFFIX must be defined by the build system
-#endif
-#if defined(__APPLE__) && !defined(OBS_MACOS_GRAPHICS_MODULE)
-#error OBS_MACOS_GRAPHICS_MODULE must be defined by the build system
 #endif
 #ifndef PLUGIN_FILE
 #error PLUGIN_FILE must be defined by the build system
@@ -173,9 +171,23 @@ auto start(std::string &error) -> bool
     obs_add_data_path((std::string(OBS_TEST_ROOT) + "/data/libobs/").c_str());
     ovi.graphics_module = "libobs-d3d11";
 #elif defined(__APPLE__)
-    // libobs finds its own effects in its framework bundle. The backend, chosen when the tests are
-    // configured, is given by its full path: os_dlopen() appends .so to a name without an extension.
-    ovi.graphics_module = OBS_MACOS_GRAPHICS_MODULE;
+    // libobs finds its own effects in its framework bundle. Pass the full renderer path because
+    // os_dlopen() appends .so to a name without an extension.
+    const char *const configuredBackend = std::getenv("TESTING_GS_BACKEND");
+    const std::string_view backend = configuredBackend ? configuredBackend : "libobs-opengl";
+    if (backend == "libobs-opengl")
+    {
+        ovi.graphics_module = OBS_MACOS_FRAMEWORKS_DIR "/libobs-opengl.dylib";
+    }
+    else if (backend == "libobs-metal")
+    {
+        ovi.graphics_module = OBS_MACOS_FRAMEWORKS_DIR "/libobs-metal.dylib";
+    }
+    else
+    {
+        error = "TESTING_GS_BACKEND must be libobs-opengl or libobs-metal";
+        return false;
+    }
 #else
     // libobs finds its own effects on Linux, and renders through EGL on the X display in
     // DISPLAY.

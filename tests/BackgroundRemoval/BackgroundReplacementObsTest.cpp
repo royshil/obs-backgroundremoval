@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// SP-01027 and SP-03008: the replacement of the background with an image, running in libobs.
+// SP-02003 and SP-03008: settings and rendered output, running in libobs.
 
 #include <doctest.h>
 
@@ -49,6 +49,46 @@ auto replacement(const std::string &path, const std::string &more = "") -> std::
 auto opaque(const Image &image) -> bool
 {
     return image.pixelCount() > 0 && opaqueShare(image) == 1.0;
+}
+
+void checkFrameSize(const Image &image)
+{
+    REQUIRE(image.width == 1280);
+    REQUIRE(image.height == 720);
+}
+
+void checkOpaqueFrame(const Image &image)
+{
+    checkFrameSize(image);
+    CHECK(opaque(image));
+}
+
+void checkUpperQuadrants(const Image &image)
+{
+    const auto left = (64 * image.width + 64) * 4;
+    const auto right = (64 * image.width + 1216) * 4;
+    CHECK(image.rgba.at(left) > 200);
+    CHECK(image.rgba.at(left + 1) < 32);
+    CHECK(image.rgba.at(right) < 32);
+    CHECK(image.rgba.at(right + 1) > 200);
+}
+
+void checkBlurredBoundary(const Image &image)
+{
+    // The sample lies on the red side of the seam. Blur must mix green into it.
+    const auto sample = (64 * image.width + 638) * 4;
+    CHECK(image.rgba.at(sample) > 32);
+    CHECK(image.rgba.at(sample + 1) > 32);
+}
+
+void checkSharpBoundary(const Image &image)
+{
+    const auto left = (64 * image.width + 638) * 4;
+    const auto right = (64 * image.width + 641) * 4;
+    CHECK(image.rgba.at(left) > 200);
+    CHECK(image.rgba.at(left + 1) < 32);
+    CHECK(image.rgba.at(right) < 32);
+    CHECK(image.rgba.at(right + 1) > 200);
 }
 
 /// The color of the quadrant of the 1280 x 720 quadrant test image at the pixel.
@@ -102,26 +142,6 @@ auto outputWith(const std::string &settingsJson) -> Image
     return image;
 }
 
-/// The property of the name among the properties, in a group or not.
-auto findProperty(obs_properties_t *properties, const char *name) -> obs_property_t *
-{
-    for (obs_property_t *property = obs_properties_first(properties); property; obs_property_next(&property))
-    {
-        if (std::string(obs_property_name(property)) == name)
-        {
-            return property;
-        }
-        if (obs_property_get_type(property) == OBS_PROPERTY_GROUP)
-        {
-            if (obs_property_t *const found = findProperty(obs_property_group_content(property), name))
-            {
-                return found;
-            }
-        }
-    }
-    return nullptr;
-}
-
 /// Checks that the output with the image shows the person over the quadrants (SP-03008.1).
 void checkPersonOverQuadrants(const std::string &imagePath)
 {
@@ -169,35 +189,99 @@ void checkPersonOverQuadrants(const std::string &imagePath)
 
 } // namespace
 
-// MARK: SP-01027 Background replacement settings
+// MARK: SP-02003 Still output for background removal settings
 
-TEST_CASE("SP-01027.1 The properties hold the image in the Replace Background group")
+TEST_CASE("SP-02003.1 Auto removes the background when replacement is off")
 {
-    const Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
-    obs_properties_t *const properties = obs_source_properties(scene.backgroundRemoval());
-    REQUIRE(properties != nullptr);
-
-    obs_property_t *const group = findProperty(properties, "v2_ReplaceBg");
-    REQUIRE(group != nullptr);
-    CHECK(obs_property_get_type(group) == OBS_PROPERTY_GROUP);
-    CHECK(obs_property_group_type(group) == OBS_GROUP_CHECKABLE);
-    obs_property_t *const path = findProperty(obs_property_group_content(group), "v2_BgImagePath");
-    REQUIRE(path != nullptr);
-    CHECK(obs_property_get_type(path) == OBS_PROPERTY_PATH);
-
-    obs_properties_destroy(properties);
+    const std::string settings =
+        R"({"v2_PipelineId": 0, "v2_ReplaceBg": false, "v2_BgImagePath": )" + jsonString(kQuadrants) + "}";
+    const Scene scene(kPortrait, {{kBackgroundRemovalId, settings}});
+    const Image output = scene.capture();
+    checkFrameSize(output);
+    CHECK(backgroundIsRemoved(output));
 }
 
-TEST_CASE("SP-01027.2 The replacement and the image never recreate the pipeline")
+TEST_CASE("SP-02003.2 MediaPipe Landscape removes the background")
 {
-    Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
-    REQUIRE(countLogLines(pipelineCreatedLine(1280, 720)) >= 1);
-    clearLog();
-    scene.update(scene.backgroundRemoval(), replacement(kQuadrants));
-    scene.update(scene.backgroundRemoval(), replacement(kSquareQuadrants));
-    scene.update(scene.backgroundRemoval(), R"({"v2_ReplaceBg": false})");
-    REQUIRE(waitFrames(10));
-    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 0);
+    const Scene scene(kPortrait, {{kBackgroundRemovalId, R"({"v2_PipelineId": 5318912})"}});
+    const Image output = scene.capture();
+    checkFrameSize(output);
+    CHECK(backgroundIsRemoved(output));
+}
+
+TEST_CASE("SP-02003.4 A missing replacement image leaves the background transparent")
+{
+    const Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"))}});
+    const Image output = scene.capture();
+    checkFrameSize(output);
+    CHECK(backgroundIsRemoved(output));
+}
+
+TEST_CASE("SP-02003.5 The replacement image is visible")
+{
+    const Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(kQuadrants)}});
+    const Image output = scene.capture();
+    checkOpaqueFrame(output);
+    checkUpperQuadrants(output);
+}
+
+TEST_CASE("SP-02003.6 Zero blur strength keeps a sharp boundary")
+{
+    const Scene scene(kQuadrants, {{kBackgroundRemovalId, R"({"v2_BlurBg": true, "v2_BlurBg_Factor": 0})"}});
+    const Image output = scene.capture();
+    checkOpaqueFrame(output);
+    checkSharpBoundary(output);
+}
+
+TEST_CASE("SP-02003.7 Positive blur strength softens a sharp boundary")
+{
+    const Scene scene(kQuadrants, {{kBackgroundRemovalId,
+                                    R"({"v2_BlurBg": true, "v2_BlurBg_Factor": 20, "v2_BlurBg_FocusRatio": 0})"}});
+    const Image output = scene.capture();
+    checkOpaqueFrame(output);
+    checkBlurredBoundary(output);
+}
+
+TEST_CASE("SP-02003.8 Balanced focus softens the replacement image")
+{
+    const Scene scene(
+        kPortrait,
+        {{kBackgroundRemovalId,
+          replacement(kQuadrants, R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 20, "v2_BlurBg_FocusRatio": 0)")}});
+    const Image output = scene.capture();
+    checkOpaqueFrame(output);
+    checkUpperQuadrants(output);
+    checkBlurredBoundary(output);
+}
+
+TEST_CASE("SP-02003.9 Foreground focus blurs the replacement image")
+{
+    const Scene scene(
+        kPortrait,
+        {{kBackgroundRemovalId,
+          replacement(kQuadrants, R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 20, "v2_BlurBg_FocusRatio": -100)")}});
+    const Image output = scene.capture();
+    checkOpaqueFrame(output);
+    // Sample the background away from the centered portrait.
+    const auto sample = (358 * output.width + 64) * 4;
+    CHECK(output.rgba.at(sample) > 32);
+    CHECK(output.rgba.at(sample + 2) > 32);
+}
+
+TEST_CASE("SP-02003.10 Background focus keeps the replacement image sharp")
+{
+    const Scene scene(
+        kPortrait,
+        {{kBackgroundRemovalId,
+          replacement(kQuadrants, R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 20, "v2_BlurBg_FocusRatio": 100)")}});
+    const Image output = scene.capture();
+    checkOpaqueFrame(output);
+    const auto upper = (358 * output.width + 64) * 4;
+    const auto lower = (361 * output.width + 64) * 4;
+    CHECK(output.rgba.at(upper) > 200);
+    CHECK(output.rgba.at(upper + 2) < 32);
+    CHECK(output.rgba.at(lower) < 32);
+    CHECK(output.rgba.at(lower + 2) > 200);
 }
 
 // MARK: SP-03008 Background replacement

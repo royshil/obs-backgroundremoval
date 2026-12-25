@@ -12,7 +12,7 @@ Performance test cases pin down how well the plugin does its work, in two kinds:
 
 - **Speed** cases pin down how fast the plugin must render for OBS Studio to keep its frame rate:
   that changing settings or adding filters does not stall the video thread of libobs, and other
-  limits on time.
+  limits on real elapsed time. Tests of frame cadence or rendering continuity belong here.
 - **Quality** cases pin down how good the output of the filter is: the mask, the inference and the
   blur, checked pixel by pixel against references, models and tolerances.
 
@@ -26,19 +26,19 @@ The cases are tested with doctest, the same way as the unit test cases: libobs i
 and the plugin and the OBS Studio modules the cases use are loaded. A test names the case it
 implements by its tag, such as `SP-03001.1`, so that each scenario maps to a test case.
 
-CTest labels the speed cases `performance` and the quality cases `quality`.
+CTest labels the speed and quality cases `qa`, following [SP-00030](SP-00030_test-execution-labels.md).
 
-The speed cases need a hardware GPU. CI runners have none and render in software, which cannot
-keep the frame rate, so CI does not run these cases; they are run on a machine with a hardware GPU.
+The speed cases need a hardware GPU. CI runners render in software and cannot maintain the frame
+rate, so the speed cases also carry `no-ci` and run manually on a machine with a hardware GPU.
 
 The quality of the output depends on the shaders and on the graphics backend of libobs, not on the
 platform, so CI checks it once for each backend that it can run:
 
 - OpenGL in a job of its own on the GitHub-hosted `ubuntu-26.04` runner, directly on the runner and
   not in a container, with libobs and OBS Studio from Ubuntu.
-- Metal in the macOS job, which runs its tests on the Metal renderer of OBS Studio. SP-03002 is
-  not run there: its tests create a graphics context without starting libobs, which the Metal
-  backend cannot do.
+- Metal in the macOS package workflow for builds that enable tests. SP-03002 is not run
+  there: its tests create a graphics context without starting libobs, which the Metal backend
+  cannot do.
 
 The other jobs of CI leave the quality cases out.
 

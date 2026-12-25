@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // libobs, started headless with the plugin and the OBS Studio filters loaded, and the scenes the
-// cases of SP-01006 to SP-01015 and SP-03001 to SP-03007 build on it. libobs comes from an OBS
+// cases of SP-01006 to SP-01014 and SP-03001 to SP-03007 build on it. libobs comes from an OBS
 // Studio release on Windows, from the installed OBS Studio on macOS and from the system on Linux.
 
 #pragma once
@@ -19,6 +19,21 @@
 
 namespace ObsHarness
 {
+
+class GraphicsScope final
+{
+  public:
+    GraphicsScope()
+    {
+        obs_enter_graphics();
+    }
+    ~GraphicsScope()
+    {
+        obs_leave_graphics();
+    }
+    GraphicsScope(const GraphicsScope &) = delete;
+    auto operator=(const GraphicsScope &) -> GraphicsScope & = delete;
+};
 
 /// Starts libobs and loads the modules; returns false with a message on failure.
 auto start(std::string &error) -> bool;

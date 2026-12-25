@@ -13,7 +13,7 @@ Feature: Target resized at runtime
     And the source is shown in the program output, so it is active and showing
     And "the background is removed" means that more than 10% and less than 90% of the pixels have an alpha below 128
 
-  @SP-01011.1
+  @SP-01011.1 @xvfb
   Scenario: Resizing the preceding filter recreates the pipeline
     Given the source size is 640 x 360
     When the Scaling/Aspect Ratio filter is set to 1280 x 720

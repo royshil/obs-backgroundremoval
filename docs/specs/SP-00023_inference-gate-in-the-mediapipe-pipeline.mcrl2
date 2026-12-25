@@ -1,0 +1,29 @@
+% SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+%
+% SPDX-License-Identifier: Apache-2.0
+
+% The streams of the inference gate (requirements 6, 8, 9 and 10).
+
+act
+    infer,        % video_render evaluates the network
+    keep,         % video_render keeps the probability of an earlier frame
+    redraw,       % video_render draws the frame of this tick again
+    tick_run,     % video_tick: the gate requests the network
+    tick_hold,    % video_tick: the gate does not request the network
+    tick_broken;  % video_tick: another condition of requirement 6 ends the stream
+
+proc
+    % The next frame runs the network. A tick before it ends the stream.
+    Infer = infer . Done
+        + (tick_run + tick_hold + tick_broken) . Infer;
+
+    % The next frame is held. A tick before it ends the stream.
+    Hold  = keep . Done
+        + (tick_run + tick_hold + tick_broken) . Infer;
+
+    % The frame of this tick has been processed.
+    Done  = redraw . Done
+        + (tick_run + tick_broken) . Infer
+        + tick_hold . Hold;
+
+init Infer;

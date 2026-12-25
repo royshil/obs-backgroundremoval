@@ -26,7 +26,7 @@ Feature: Semantic version
       | 1.23.456 | 1     | 23    | 456   |
       | 0.0.0    | 0     | 0     | 0     |
 
-  @SP-01021.2
+  @SP-01021.2 @smoke
   Scenario Outline: A pre-release and build metadata are parsed
     When "<version>" is parsed
     Then parsing succeeds
@@ -117,7 +117,7 @@ Feature: Semantic version
     When the version is copied, and the original parses another version and is destroyed
     Then the copy still has the version 1.2.3, the pre-release "rc.1" and the build metadata "b.7"
 
-  @SP-01021.8
+  @SP-01021.8 @smoke
   Scenario: Versions are ordered by precedence
     Given these versions, in ascending order of precedence:
       | version          | why it follows the one before                                       |

@@ -25,6 +25,19 @@
 
 using BackgroundRemoval::InferenceGate;
 
+TEST_CASE("SP-01025.7 The budget maps to the tolerance")
+{
+    using BackgroundRemoval::toleranceFromBudget;
+    CHECK(toleranceFromBudget(0.0) == 16.0);
+    CHECK(toleranceFromBudget(0.125) == 12.0);
+    CHECK(toleranceFromBudget(0.25) == 8.0);
+    CHECK(toleranceFromBudget(0.5) == 4.0);
+    CHECK(toleranceFromBudget(0.75) == 2.0);
+    CHECK(toleranceFromBudget(1.0) == 1.0);
+    CHECK(toleranceFromBudget(-1.0) == 16.0);
+    CHECK(toleranceFromBudget(2.0) == 1.0);
+}
+
 namespace
 {
 

@@ -12,6 +12,6 @@ Feature: Kept pixels
     And the source has the Background Removal filter only, with default settings
     And the source is shown in the program output, so it is active and showing
 
-  @SP-03006.1
+  @SP-03006.1 @qa @xvfb
   Scenario: Kept pixels are unchanged
     Then every opaque pixel of the source has the color of the unfiltered image, within 1

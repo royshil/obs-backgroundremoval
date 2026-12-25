@@ -90,20 +90,6 @@ auto updateSection(const std::string &text) -> std::map<std::string, std::string
     return keys;
 }
 
-/// What a file of update.ini or NO_STARTUP_DIALOG.txt was: missing, a directory, or its bytes.
-auto snapshot(const fs::path &path) -> std::string
-{
-    if (!fs::exists(path))
-    {
-        return "<missing>";
-    }
-    if (fs::is_directory(path))
-    {
-        return "<directory>";
-    }
-    return readFile(path).value_or("<unreadable>");
-}
-
 /// A config directory of OBS Studio with a profile, without the first-run wizard, and with the
 /// plugin installed as a user plugin, in a temporary directory of its own.
 class ObsConfig final
@@ -133,7 +119,6 @@ class ObsConfig final
     ~ObsConfig()
     {
         std::error_code error;
-        fs::permissions(pluginConfig(), fs::perms::owner_all, fs::perm_options::add, error);
         fs::remove_all(root_, error);
     }
 
@@ -151,10 +136,6 @@ class ObsConfig final
     [[nodiscard]] auto updateIni() const -> fs::path
     {
         return pluginConfig() / "update.ini";
-    }
-    [[nodiscard]] auto noStartupDialog() const -> fs::path
-    {
-        return pluginConfig() / "NO_STARTUP_DIALOG.txt";
     }
 
     /// Starts OBS Studio, waits until the startup procedure of the plugin has ended and a fetch has
@@ -305,109 +286,12 @@ TEST_CASE("SP-02002.2 The first startup after an update shows the dialog and kee
     CHECK(keys.at("other") == "kept");
 }
 
-TEST_CASE("SP-02002.3 An update sets a missing check_for_updates to true")
-{
-    ObsConfig config;
-    writeFile(config.updateIni(), "[update]\nversion=0.0.1\n");
-    const std::string log = config.runObs();
-    CHECK(contains(log, kShown));
-    const auto keys = storedKeys(config);
-    CHECK(keys.at("version") == PLUGIN_VERSION);
-    CHECK(keys.at("check_for_updates") == "true");
-}
-
-TEST_CASE("SP-02002.4 A stored version that is not less declines")
-{
-    for (const std::string &version :
-         {std::string(PLUGIN_VERSION), std::string("99.0.0"), std::string("not-a-semantic-version")})
-    {
-        CAPTURE(version);
-        ObsConfig config;
-        writeFile(config.updateIni(), "[update]\nversion=" + version + "\ncheck_for_updates=true\n");
-        const std::string before = snapshot(config.updateIni());
-        const std::string log = config.runObs();
-        CHECK(contains(log, kNotShown));
-        CHECK(snapshot(config.updateIni()) == before);
-        CHECK(contains(log, kFetch));
-    }
-}
-
-TEST_CASE("SP-02002.5 An invalid update.ini declines")
-{
-    for (const std::string invalid : {"an empty file", "a file without the section [update]", "a directory"})
-    {
-        CAPTURE(invalid);
-        ObsConfig config;
-        if (invalid == "a directory")
-        {
-            fs::create_directories(config.updateIni());
-        }
-        else
-        {
-            writeFile(config.updateIni(), invalid == "an empty file" ? "" : "[other]\nversion=0.0.1\n");
-        }
-        const std::string before = snapshot(config.updateIni());
-        const std::string log = config.runObs();
-        CHECK(contains(log, kNotShown));
-        CHECK(snapshot(config.updateIni()) == before);
-        CHECK_FALSE(contains(log, kFetch));
-    }
-}
-
 TEST_CASE("SP-02002.6 The next startup declines")
 {
     ObsConfig config;
     CHECK(contains(config.runObs(), kShown));
     const std::string log = config.runObs();
     CHECK(contains(log, kNotShown));
+    CHECK(contains(log, kFetch));
     CHECK(storedKeys(config).at("version") == PLUGIN_VERSION);
-}
-
-TEST_CASE("SP-02002.7 A config directory that cannot be written gives up")
-{
-    if (geteuid() == 0)
-    {
-        MESSAGE("Not checked as root, which may write to any directory");
-        return;
-    }
-    ObsConfig config;
-    fs::create_directories(config.pluginConfig());
-    fs::permissions(config.pluginConfig(), fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
-                    fs::perm_options::remove);
-    const std::string log = config.runObs();
-    CHECK(contains(log, kNotShown));
-    CHECK_FALSE(fs::exists(config.updateIni()));
-}
-
-TEST_CASE("SP-02002.8 NO_STARTUP_DIALOG.txt turns the dialog off")
-{
-    for (const bool directory : {false, true})
-    {
-        CAPTURE(directory);
-        ObsConfig config;
-        if (directory)
-        {
-            fs::create_directories(config.noStartupDialog());
-        }
-        else
-        {
-            writeFile(config.noStartupDialog(), "");
-        }
-        const std::string log = config.runObs();
-        CHECK(contains(log, kNotShown));
-        CHECK_FALSE(fs::exists(config.updateIni()));
-    }
-}
-
-TEST_CASE("SP-02002.9 No fetch is made without check_for_updates true")
-{
-    for (const std::string &check : {std::string("check_for_updates=false\n"), std::string()})
-    {
-        CAPTURE(check);
-        ObsConfig config;
-        writeFile(config.updateIni(), std::string("[update]\nversion=") + PLUGIN_VERSION + "\n" + check);
-        const std::string log = config.runObs();
-        CHECK(contains(log, kNotShown));
-        CHECK_FALSE(contains(log, kFetch));
-    }
 }

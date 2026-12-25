@@ -30,7 +30,7 @@ permissions: {}
 
 jobs:
   build-windows-x64:
-    uses: ./.github/workflows/build-windows.yml
+    uses: $/.github/workflows/package-windows.yml
     permissions:
       artifact-metadata: write
       attestations: write
@@ -42,7 +42,7 @@ jobs:
       runs-on: windows-2025-vs2026
 
   build-macos:
-    uses: ./.github/workflows/build-macos.yml
+    uses: $/.github/workflows/package-macos.yml
     secrets: inherit
     permissions:
       artifact-metadata: write
@@ -54,7 +54,7 @@ jobs:
       release-build: ${{ inputs.release-build || false }}
 
   build-deb:
-    uses: ./.github/workflows/build-deb.yml
+    uses: $/.github/workflows/package-deb.yml
     permissions:
       artifact-metadata: write
       attestations: write
@@ -62,49 +62,46 @@ jobs:
       id-token: write
 
   build-rpm:
-    uses: ./.github/workflows/build-rpm.yml
+    uses: $/.github/workflows/package-rpm.yml
     permissions:
       artifact-metadata: write
       attestations: write
       contents: read
       id-token: write
 
-  build-debian-amd64:
-    uses: ./.github/workflows/build-debian.yml
+  build-debian:
+    uses: $/.github/workflows/build-debian.yml
     permissions:
       contents: read
-    with:
-      arm64: false
 
-  build-debian-arm64:
-    uses: ./.github/workflows/build-debian.yml
+  build-ubuntu:
+    uses: $/.github/workflows/build-ubuntu.yml
     permissions:
       contents: read
-    with:
-      arm64: true
-
-  build-ubuntu-amd64:
-    uses: ./.github/workflows/build-ubuntu.yml
-    permissions:
-      contents: read
-    with:
-      arm64: false
-
-  build-ubuntu-arm64:
-    uses: ./.github/workflows/build-ubuntu.yml
-    permissions:
-      contents: read
-    with:
-      arm64: true
 
   build-arch:
-    uses: ./.github/workflows/build-arch.yml
+    uses: $/.github/workflows/build-arch.yml
     permissions:
       contents: read
-    with:
-      release-build: ${{ inputs.release-build || false }}
+
+  build-fedora:
+    uses: $/.github/workflows/build-fedora.yml
+    permissions:
+      contents: read
 
   test-quality:
-    uses: ./.github/workflows/test-quality.yml
+    uses: $/.github/workflows/build-qa.yml
+    permissions:
+      contents: read
+
+  test-windows:
+    uses: $/.github/workflows/build-windows.yml
+    permissions:
+      contents: read
+
+  # The macOS package already runs Metal tests on main. Release packages omit tests.
+  test-macos:
+    if: github.ref_type == 'tag'
+    uses: $/.github/workflows/build-macos.yml
     permissions:
       contents: read

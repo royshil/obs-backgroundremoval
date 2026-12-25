@@ -13,7 +13,7 @@ Feature: Inference gate rule
     Given "the closed loop" means that the network runs on the first frame and on every frame that the gate requested after the frame before it, as in MPLSPipeline
     And "noise of sigma s" means independent normal noise of spread s steps on a gray of 128 in every pixel, rounded to 8 bits
 
-  @SP-01026.1
+  @SP-01026.1 @smoke
   Scenario: The gate reproduces the test vectors of SP-00022
     Given the vectors of SP-00022 section 16.2, with T = 2 and M = 4, its two blocks laid on the first two blocks and every other block at gray 10
     When the gate observes the rows in order, open loop, starting a new gate where a row says so

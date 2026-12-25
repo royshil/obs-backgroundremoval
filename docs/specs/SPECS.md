@@ -37,6 +37,8 @@
 - [SP-00026: The filter context stays on the threads of OBS Studio](SP-00026_filter-context-on-obs-threads.md)
 - [SP-00027: Where the production build takes libobs and Qt from](SP-00027_libobs-and-qt.md)
 - [SP-00028: DEB and RPM package release ordering](SP-00028_package-release-ordering.md)
+- [SP-00029: Versioning policy](SP-00029_versioning-policy.md)
+- [SP-00030: Test execution labels](SP-00030_test-execution-labels.md)
 
 ## Plugin unit test cases
 
@@ -52,7 +54,6 @@
 - [SP-01012: Disabled filter](SP-01012_bgrm-disabled-filter.feature)
 - [SP-01013: Shown outside the program output](SP-01013_bgrm-shown-outside-program.feature)
 - [SP-01014: Unknown pipeline](SP-01014_bgrm-unknown-pipeline.feature)
-- [SP-01015: Repeated pipeline selection changes](SP-01015_bgrm-repeated-pipeline-selection-changes.feature)
 - [SP-01021: Semantic version](SP-01021_pg-semver.feature)
 - [SP-01022: Background image](SP-01022_bgrm-background-image.feature)
 - [SP-01023: Compiled-in locale strings](SP-01023_pl-locale.feature)
@@ -62,6 +63,11 @@
 - [SP-01027: Background replacement settings](SP-01027_bgrm-background-replacement-settings.feature)
 - [SP-01028: Null pipeline](SP-01028_bgrm-null-pipeline.feature)
 - [SP-01029: Pipeline creation failure](SP-01029_bgrm-pipeline-creation-failure.feature)
+- [SP-01033: Source info](SP-01033_bgrm-source-info.feature)
+- [SP-01034: Startup decision](SP-01034_pg-startup-decision.feature)
+- [SP-01035: Pipeline selection and recreation](SP-01035_bgrm-pipeline-selection-and-recreation.feature)
+- [SP-01036: Background image file](SP-01036_bgrm-background-image-file.feature)
+- [SP-01037: Inference stream](SP-01037_bgrm-inference-stream.feature)
 
 ## Plugin user scenario cases
 

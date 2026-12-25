@@ -59,7 +59,7 @@ Feature: Blur variance
       | 8        | 4      |
       | 20       | 6      |
 
-  @SP-01003.4
+  @SP-01003.4 @smoke
   Scenario: Strength 0 does not blur
     Given strength 0
     When the frame is blurred

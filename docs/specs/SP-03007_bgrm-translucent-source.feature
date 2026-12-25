@@ -14,17 +14,17 @@ Feature: Translucent source
     And the source has a Color Correction filter with "opacity" 0.5, followed by the Background Removal filter
     And the source is shown in the program output, so it is active and showing
 
-  @SP-03007.1
+  @SP-03007.1 @qa @xvfb
   Scenario: Kept pixels keep their color and transparency
     When the Background Removal filter has default settings
     Then every pixel of the scene that is not fully transparent has the color and the alpha of the scene without Background Removal, within 2
 
-  @SP-03007.2
+  @SP-03007.2 @qa @xvfb
   Scenario: Blur strength 0 leaves the source as it is
     When "v2_BlurBg" is true and "v2_BlurBg_Factor" is 0
     Then the scene shows the scene without Background Removal, within 2
 
-  @SP-03007.3
+  @SP-03007.3 @qa @xvfb
   Scenario: The blur keeps the transparency
     When "v2_BlurBg" is true and "v2_BlurBg_Factor" is 8
     Then the alpha of every pixel of the scene is that of the scene without Background Removal, within 2

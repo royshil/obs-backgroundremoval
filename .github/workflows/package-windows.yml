@@ -1,0 +1,210 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Package (Windows)
+
+on:
+  workflow_call:
+    inputs:
+      attest-artifacts:
+        description: Attests artifacts.
+        required: true
+        type: boolean
+      release-build:
+        description: Builds a release.
+        required: true
+        type: boolean
+      runs-on:
+        description: GitHub Actions runner label.
+        required: true
+        type: string
+    outputs:
+      msi-artifact:
+        description: MSI artifact for Windows.
+        value: ${{ jobs.build.outputs.MSI_ARTIFACT_NAME }}
+      debug-artifact:
+        description: Plugin DLL and its PDB for Windows.
+        value: ${{ jobs.build.outputs.DEBUG_ARTIFACT_NAME }}
+
+env:
+  VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 180
+
+    environment: ${{ inputs.release-build && 'release-windows' || null }}
+
+    outputs:
+      MSI_ARTIFACT_NAME: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
+      DEBUG_ARTIFACT_NAME: ${{ steps.package-debug.outputs.DEBUG_ARTIFACT_NAME }}
+
+    steps:
+      - name: Enable Windows long paths
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: Set-ItemProperty -LiteralPath 'HKLM:\System\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: true
+
+      - name: Checkout submodules
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: git submodule update --init --filter=blob:none vendor/obsproject/obs-studio vendor/curl/curl
+
+      - name: Use Visual Studio CMake (Windows)
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: |
+          $CMAKE_BINDIR = Join-Path (vswhere -version '[18,19)' -property installationPath) 'Common7' 'IDE' 'CommonExtensions' 'Microsoft' 'CMake' 'CMake' 'bin'
+          if (-not (Test-Path -LiteralPath (Join-Path $CMAKE_BINDIR 'cmake.exe') -PathType Leaf)) {
+            throw "Visual Studio CMake was not found in $CMAKE_BINDIR."
+          }
+          Add-Content -Value $CMAKE_BINDIR -LiteralPath $env:GITHUB_PATH -Encoding utf8
+
+      - name: Configure (Windows)
+        id: configure
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          CMAKE_SYSTEM_VERSION: "10.0.26100"
+        run: |
+          cmake -S . -B build -G 'Visual Studio 18 2026' -A x64 `
+            "-DCMAKE_SYSTEM_VERSION=$env:CMAKE_SYSTEM_VERSION" `
+            "-DENABLE_UPDATE_CHECKER=ON" `
+            "-DPLUGIN_VERSION_SUFFIX=$env:VERSION_SUFFIX" `
+            "-DGITHUB_OUTPUT=$env:GITHUB_OUTPUT"
+
+      - name: Build (Windows)
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: cmake --build build --config RelWithDebInfo --parallel
+
+      # kaito-tokyo-cloudsigner signs with SSL.com eSigner on Cloud Run, authenticated by the
+      # OIDC token of this job through Workload Identity Federation, so the eSigner credentials
+      # never reach this repository. Its WIF condition allows only this workflow file, on a tag
+      # pushed by umireon.
+      - name: Sign plugin DLL (Windows)
+        if: inputs.release-build
+        uses: kaito-tokyo/kaito-tokyo-cloudsigner@v1.0.0
+        with:
+          files: build/RelWithDebInfo/obs-backgroundremoval.dll
+
+      - name: Package debug artifact (Windows)
+        id: package-debug
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          PLUGIN_VERSION: ${{ steps.configure.outputs.PLUGIN_VERSION }}
+        run: |
+          # The plugin DLL and its PDB, side by side at the top of the archive, for anyone who wants them.
+          $DEBUG_ARTIFACT_NAME = "obs-backgroundremoval-$($env:PLUGIN_VERSION)-windows-x64-debug.7z"
+          $DLL_FILES = @(Get-ChildItem -LiteralPath build -Filter 'obs-backgroundremoval.dll' -File -Recurse)
+          if ($DLL_FILES.Count -ne 1) {
+            throw "Expected exactly one obs-backgroundremoval.dll, found $($DLL_FILES.Count)."
+          }
+          $DLL_PATH = $DLL_FILES[0].FullName
+          $PDB_PATH = [System.IO.Path]::ChangeExtension($DLL_PATH, '.pdb')
+          if (-not (Test-Path -LiteralPath $PDB_PATH -PathType Leaf)) {
+            throw "The linker PDB was not found next to the plugin DLL: $PDB_PATH"
+          }
+
+          $SEVEN_ZIP = (Get-Command 7z.exe -ErrorAction Stop).Source
+          $DEBUG_ARCHIVE = Join-Path $env:GITHUB_WORKSPACE $DEBUG_ARTIFACT_NAME
+          & $SEVEN_ZIP a -t7z -mx=9 $DEBUG_ARCHIVE $DLL_PATH $PDB_PATH
+          if ($LASTEXITCODE -ne 0) { throw 'Debug archive compression failed.' }
+
+          & $SEVEN_ZIP t $DEBUG_ARCHIVE
+          if ($LASTEXITCODE -ne 0) { throw 'Debug archive validation failed.' }
+
+          $ENTRIES = @(& $SEVEN_ZIP l -ba -slt $DEBUG_ARCHIVE | Where-Object { $_ -like 'Path = *' } | ForEach-Object { $_.Substring(7) } | Sort-Object)
+          if (($ENTRIES -join ',') -cne 'obs-backgroundremoval.dll,obs-backgroundremoval.pdb') {
+            throw "Unexpected entries in the debug archive: $($ENTRIES -join ', ')"
+          }
+          Add-Content -Value "DEBUG_ARTIFACT_NAME=$DEBUG_ARTIFACT_NAME" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+
+      - name: Install WiX Toolset (Windows)
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          WIX_VERSION: "7.0.1"
+        run: |
+          # WiX Toolset v7 runs only once its Open Source Maintenance Fee EULA is accepted, which
+          # -acceptEula wix7 does here and CPACK_WIX_BUILD_EXTRA_FLAGS does for the build.
+          dotnet tool install --global wix --version $env:WIX_VERSION
+          $DOTNET_TOOLS = Join-Path $env:USERPROFILE '.dotnet' 'tools'
+          Add-Content -Value $DOTNET_TOOLS -LiteralPath $env:GITHUB_PATH -Encoding utf8
+          & (Join-Path $DOTNET_TOOLS 'wix.exe') extension add -acceptEula wix7 -g "WixToolset.UI.wixext/$env:WIX_VERSION"
+
+      - name: Package MSI artifact (Windows)
+        id: package-msi
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: |
+          cpack -G WIX --config build/CPackConfig.cmake -C RelWithDebInfo -B build_msi
+          $packages = @(Get-ChildItem -LiteralPath 'build_msi' -Filter '*.msi' -File)
+          if ($packages.Count -ne 1) {
+            throw "Expected one MSI in build_msi, found $($packages.Count)."
+          }
+          $package = $packages[0]
+          Move-Item -LiteralPath $package.FullName -Destination $package.Name
+          Add-Content -Value "MSI_ARTIFACT_NAME=$($package.Name)" -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+
+      - name: Sign MSI artifact (Windows)
+        if: inputs.release-build
+        uses: kaito-tokyo/kaito-tokyo-cloudsigner@v1.0.0
+        with:
+          files: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
+          program-name: OBS Background Removal
+
+      - name: Check signatures (Windows)
+        if: inputs.release-build
+        env:
+          MSI_ARTIFACT_NAME: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        run: |
+          foreach ($SIGNED_FILE in @('build/RelWithDebInfo/obs-backgroundremoval.dll', $env:MSI_ARTIFACT_NAME)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $SIGNED_FILE
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
+              throw "$SIGNED_FILE is not validly signed with a timestamp: $($signature.Status) $($signature.StatusMessage)"
+            }
+            $signature.SignerCertificate | Format-List Subject, Issuer, NotAfter, Thumbprint
+
+            # The signer must be our certificate, not just any trusted one. Only the parts of the
+            # subject that a renewal keeps are compared: CN, O and C, by OID.
+            $expected = [ordered]@{ '2.5.4.3' = 'KAITO UDAGAWA'; '2.5.4.10' = 'KAITO UDAGAWA'; '2.5.4.6' = 'JP' }
+            $subject = @{}
+            foreach ($rdn in $signature.SignerCertificate.SubjectName.EnumerateRelativeDistinguishedNames()) {
+              $subject[$rdn.GetSingleElementType().Value] = $rdn.GetSingleElementValue()
+            }
+            foreach ($oid in $expected.Keys) {
+              if (-not $subject.ContainsKey($oid) -or $subject[$oid] -cne $expected[$oid]) {
+                throw "$SIGNED_FILE is signed by an unexpected certificate: $($signature.SignerCertificate.Subject)"
+              }
+            }
+          }
+
+      - name: Attest MSI artifact
+        if: inputs.attest-artifacts
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
+
+      - name: Attest debug artifact
+        if: inputs.attest-artifacts
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: ${{ steps.package-debug.outputs.DEBUG_ARTIFACT_NAME }}
+
+      - name: Upload MSI artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ steps.package-msi.outputs.MSI_ARTIFACT_NAME }}
+          archive: false
+          if-no-files-found: error
+
+      - name: Upload debug artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ steps.package-debug.outputs.DEBUG_ARTIFACT_NAME }}
+          archive: false
+          if-no-files-found: error

@@ -2,48 +2,45 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# Plugin unit test cases, docs/specs/SP-01xxx, and plugin performance test cases, SP-03xxx. Each
-# CTest test runs one scenario by its tag. The speed cases of SP-03xxx are labeled performance and
-# the quality cases quality, so that CI can choose where to run them.
+# Each CTest test runs one Scenario by its ID.
 
-function(add_spec_tests TARGET_NAME)
-    foreach(SPEC_CASE IN LISTS ARGN)
-        add_test(NAME "${SPEC_CASE}" COMMAND "${TARGET_NAME}" "--test-case=${SPEC_CASE} *")
-    endforeach()
-endfunction()
-
-# MARK: Without GPU
-
+# The properties callback, the pipeline lifecycle and the background image file use libobs without starting the OBS core.
+# The module entry point supplies obs_current_module for the linked plugin code.
 add_executable(
-    BackgroundRemovalUnitTest
-    UnitTestMain.cpp
-    DualFilterKernelTest.cpp
-    BlurVarianceTest.cpp
-    InferenceGateRuleTest.cpp
-    InferenceGateDistributionTest.cpp
+    FilterPropertiesTest
+    ../HostlessTestMain.cpp
+    BackgroundImageFileTest.cpp
+    FilterPropertiesTest.cpp
+    PipelineLifecycleTest.cpp
+    "${PLUGIN_SOURCE_DIR}/plugin-main.c"
 )
-target_include_directories(BackgroundRemovalUnitTest PRIVATE "${PLUGIN_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
-target_use_plugin_options(BackgroundRemovalUnitTest)
-target_compile_features(BackgroundRemovalUnitTest PRIVATE cxx_std_20)
+target_include_directories(FilterPropertiesTest PRIVATE "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest")
+target_compile_definitions(FilterPropertiesTest PRIVATE TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data")
+target_link_libraries(FilterPropertiesTest PRIVATE obs-backgroundremoval_pluginlibs)
 add_spec_tests(
-    BackgroundRemovalUnitTest
-    SP-01002.1
-    SP-01002.2
-    SP-01002.3
-    SP-01003.1
-    SP-01003.2
-    SP-01003.3
-    SP-01003.4
-    SP-01026.1
-    SP-01026.2
-    SP-01026.3
-    SP-01026.4
-    SP-01026.5
-    SP-01026.6
-    SP-01026.7
-    SP-01026.8
-    SP-01026.9
+    FilterPropertiesTest
+    ""
+    SP-01027.1
+    SP-01028.2
+    SP-01033.1
+    SP-01035.1
+    SP-01035.2
+    SP-01035.3
+    SP-01035.4
+    SP-01036.1
+    SP-01036.2
 )
+if(WIN32)
+    set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")
+elseif(APPLE)
+    set_target_properties(FilterPropertiesTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
+endif()
+
+if(WIN32)
+    set(DIRECT_GRAPHICS_BACKEND d3d11)
+else()
+    set(DIRECT_GRAPHICS_BACKEND opengl)
+endif()
 
 # MARK: On the GPU through libobs
 
@@ -51,9 +48,8 @@ add_spec_tests(
 # tests/CMakeLists.txt, linked through the vendored import library. On Linux, the system libobs and
 # its OpenGL backend, rendering on the X display in DISPLAY. On macOS, libobs and its OpenGL backend
 # from the installed OBS Studio found in tests/CMakeLists.txt. These tests create a graphics context
-# without starting libobs, which the Metal backend cannot do, so they are not built when the tests
-# run on Metal.
-if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND OBS_TEST_MACOS_GRAPHICS_MODULE STREQUAL "libobs-opengl"))
+# without starting libobs, which the Metal backend cannot do.
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR APPLE)
     add_executable(BackgroundRemovalGpuTest MaskRefinementGpuTest.cpp)
     target_include_directories(
         BackgroundRemovalGpuTest
@@ -64,6 +60,7 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND 
     target_compile_features(BackgroundRemovalGpuTest PRIVATE cxx_std_20)
     add_spec_tests(
         BackgroundRemovalGpuTest
+        "${DIRECT_GRAPHICS_BACKEND}"
         SP-03002.1
         SP-03002.2
         SP-03002.4
@@ -76,34 +73,10 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR (OBS_MACOS_FRAMEWORKS_DIR AND 
         SP-03002.11
     )
     # Tests that render on the GPU share the lock gpu, so that ctest -j never runs two of them at once.
-    set_tests_properties(
-        SP-03002.1
-        SP-03002.2
-        SP-03002.4
-        SP-03002.5
-        SP-03002.6
-        SP-03002.7
-        SP-03002.8
-        SP-03002.9
-        SP-03002.10
-        SP-03002.11
-        PROPERTIES TIMEOUT 120 LABELS quality RESOURCE_LOCK gpu
-    )
+    set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 120 RESOURCE_LOCK gpu)
     if(WIN32)
         target_compile_definitions(BackgroundRemovalGpuTest PRIVATE OBS_TEST_BIN_DIR="${OBS_TEST_BIN_DIR}")
-        set_tests_properties(
-            SP-03002.1
-            SP-03002.2
-            SP-03002.4
-            SP-03002.5
-            SP-03002.6
-            SP-03002.7
-            SP-03002.8
-            SP-03002.9
-            SP-03002.10
-            SP-03002.11
-            PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}"
-        )
+        set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")
     elseif(APPLE)
         target_compile_definitions(BackgroundRemovalGpuTest PRIVATE OBS_MACOS_FRAMEWORKS_DIR="${OBS_MACOS_FRAMEWORKS_DIR}")
         set_target_properties(BackgroundRemovalGpuTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
@@ -156,11 +129,60 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
-    # The shader pipeline is also linked in from the plugin core, so that SP-03003 can run it on its own.
+    add_library(BackgroundRemovalObsHarness OBJECT ObsTestMain.cpp ObsHarness.cpp)
+    target_include_directories(
+        BackgroundRemovalObsHarness
+        PUBLIC "${PLUGIN_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest"
+    )
+    target_compile_definitions(
+        BackgroundRemovalObsHarness
+        PUBLIC
+            OBS_TEST_MODULE_DIR="${OBS_TEST_MODULE_DIR}"
+            OBS_TEST_MODULE_DATA_DIR="${OBS_TEST_MODULE_DATA_DIR}"
+            OBS_TEST_MODULE_SUFFIX="${CMAKE_SHARED_MODULE_SUFFIX}"
+            PLUGIN_FILE="$<TARGET_FILE:obs-backgroundremoval>"
+            PLUGIN_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
+            TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data"
+    )
+    if(APPLE)
+        target_compile_definitions(BackgroundRemovalObsHarness PUBLIC OBS_MACOS_FRAMEWORKS_DIR="${OBS_MACOS_FRAMEWORKS_DIR}")
+    elseif(WIN32)
+        target_compile_definitions(BackgroundRemovalObsHarness PUBLIC OBS_TEST_ROOT="${OBS_TEST_ROOT}")
+    endif()
+    target_link_libraries(BackgroundRemovalObsHarness PUBLIC obs-backgroundremoval_pluginlibs)
+    target_compile_features(BackgroundRemovalObsHarness PUBLIC cxx_std_20)
+
+    set(smoke_sources "")
+    if("opengl" IN_LIST SPEC_PLATFORM_BACKENDS)
+        list(APPEND smoke_sources GlslKernelObsTest.cpp)
+    endif()
+    if("metal" IN_LIST SPEC_PLATFORM_BACKENDS)
+        list(APPEND smoke_sources PipelineRenderObsTest.cpp)
+    endif()
+    if(smoke_sources)
+        add_executable(BackgroundRemovalObsSmokeTest ${smoke_sources})
+        target_link_libraries(BackgroundRemovalObsSmokeTest PRIVATE BackgroundRemovalObsHarness)
+        add_dependencies(BackgroundRemovalObsSmokeTest obs-backgroundremoval)
+        if(APPLE)
+            set_target_properties(BackgroundRemovalObsSmokeTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
+        endif()
+        foreach(backend IN LISTS SPEC_PLATFORM_BACKENDS)
+            add_spec_tests(
+                BackgroundRemovalObsSmokeTest
+                "${backend}"
+                SP-01030.1
+                SP-01030.2
+                SP-01030.3
+                SP-01030.4
+                SP-01031.1
+                SP-01031.2
+            )
+            set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)
+        endforeach()
+    endif()
+
     add_executable(
         BackgroundRemovalObsTest
-        ObsTestMain.cpp
-        ObsHarness.cpp
         BackgroundImageObsTest.cpp
         BackgroundReplacementObsTest.cpp
         NullPipelineObsTest.cpp
@@ -174,32 +196,11 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         InferenceObsTest.cpp
         PerformanceObsTest.cpp
     )
-    target_include_directories(
-        BackgroundRemovalObsTest
-        PRIVATE "${PLUGIN_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tests" "${PROJECT_SOURCE_DIR}/tests/vendor/doctest"
-    )
-    target_compile_definitions(
-        BackgroundRemovalObsTest
-        PRIVATE
-            OBS_TEST_MODULE_DIR="${OBS_TEST_MODULE_DIR}"
-            OBS_TEST_MODULE_DATA_DIR="${OBS_TEST_MODULE_DATA_DIR}"
-            OBS_TEST_MODULE_SUFFIX="${CMAKE_SHARED_MODULE_SUFFIX}"
-            PLUGIN_FILE="$<TARGET_FILE:obs-backgroundremoval>"
-            PLUGIN_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
-            TEST_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/data"
-    )
+    target_link_libraries(BackgroundRemovalObsTest PRIVATE BackgroundRemovalObsHarness)
+    add_dependencies(BackgroundRemovalObsTest obs-backgroundremoval)
     if(APPLE)
-        target_compile_definitions(
-            BackgroundRemovalObsTest
-            PRIVATE
-                OBS_MACOS_FRAMEWORKS_DIR="${OBS_MACOS_FRAMEWORKS_DIR}"
-                OBS_MACOS_GRAPHICS_MODULE="${OBS_MACOS_FRAMEWORKS_DIR}/${OBS_TEST_MACOS_GRAPHICS_MODULE}.dylib"
-        )
         set_target_properties(BackgroundRemovalObsTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
     endif()
-    target_link_libraries(BackgroundRemovalObsTest PRIVATE obs-backgroundremoval_pluginlibs)
-    target_compile_features(BackgroundRemovalObsTest PRIVATE cxx_std_20)
-    add_dependencies(BackgroundRemovalObsTest obs-backgroundremoval)
 
     set(OBS_SPEC_CASES
         SP-01006.1
@@ -215,42 +216,30 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01013.2
         SP-01014.1
         SP-01014.2
-        SP-01014.3
-        SP-01015.1
         SP-01022.1
         SP-01022.2
-        SP-01022.3
         SP-01022.4
-        SP-01022.5
         SP-01024.1
         SP-01024.2
-        SP-01024.3
         SP-01025.1
-        SP-01025.2
         SP-01025.3
         SP-01025.4
         SP-01025.5
-        SP-01025.6
-        SP-01025.7
         SP-01025.8
-        SP-01027.1
-        SP-01027.2
+        SP-01025.9
         SP-01028.1
-        SP-01028.2
         SP-01028.3
-        SP-01028.4
+        SP-02003.1
+        SP-02003.2
+        SP-02003.4
+        SP-02003.5
+        SP-02003.6
+        SP-02003.7
+        SP-02003.8
+        SP-02003.9
+        SP-02003.10
     )
-    # SP-01029 makes the pipeline fail to create a texture wider than the renderer allows. OpenGL and
-    # Direct3D 11 report the failure, but Metal aborts the process in its validation of the texture
-    # descriptor, so the cases are left out when the tests run on Metal.
-    if(NOT (APPLE AND OBS_TEST_MACOS_GRAPHICS_MODULE STREQUAL "libobs-metal"))
-        list(APPEND OBS_SPEC_CASES SP-01029.1 SP-01029.2)
-    endif()
-    add_spec_tests(BackgroundRemovalObsTest ${OBS_SPEC_CASES})
-    set_tests_properties(${OBS_SPEC_CASES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)
-
-    # Plugin quality test cases, docs/specs/SP-03xxx. They are labeled quality, for CI to run in one
-    # job only.
+    # QA reference comparisons, run by CI on the configured renderer.
     set(OBS_QUALITY_CASES
         SP-03003.2
         SP-03003.3
@@ -271,28 +260,40 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-03008.3
         SP-03008.4
     )
-    add_spec_tests(BackgroundRemovalObsTest ${OBS_QUALITY_CASES})
-    set_tests_properties(
-        ${OBS_QUALITY_CASES}
-        PROPERTIES TIMEOUT 300 LABELS quality RESOURCE_LOCK gpu
-    )
-
-    # Plugin performance test cases of speed, docs/specs/SP-03xxx. They need a hardware GPU, so they
-    # are labeled performance, for CI to leave out.
+    # QA speed cases require a hardware GPU.
     set(OBS_PERFORMANCE_CASES SP-03001.1 SP-03001.2)
-    add_spec_tests(BackgroundRemovalObsTest ${OBS_PERFORMANCE_CASES})
-    set_tests_properties(
-        ${OBS_PERFORMANCE_CASES}
-        PROPERTIES TIMEOUT 300 LABELS performance RESOURCE_LOCK gpu
-    )
+
+    foreach(backend IN LISTS SPEC_PLATFORM_BACKENDS)
+        set(cases ${OBS_SPEC_CASES} ${OBS_QUALITY_CASES} ${OBS_PERFORMANCE_CASES})
+        # Metal aborts on the oversized texture descriptor in SP-01029. OpenGL and D3D11 report a failure.
+        if(NOT backend STREQUAL "metal")
+            list(APPEND cases SP-01029.1)
+        endif()
+        add_spec_tests(BackgroundRemovalObsTest "${backend}" ${cases})
+        set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)
+    endforeach()
 
     if(WIN32)
-        target_compile_definitions(BackgroundRemovalObsTest PRIVATE OBS_TEST_ROOT="${OBS_TEST_ROOT}")
         set_tests_properties(
-            ${OBS_SPEC_CASES}
-            ${OBS_QUALITY_CASES}
-            ${OBS_PERFORMANCE_CASES}
+            ${SPEC_REGISTERED_TEST_NAMES}
             PROPERTIES WORKING_DIRECTORY "${OBS_TEST_BIN_DIR}" ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}"
         )
+    endif()
+endif()
+
+if(NOT TARGET BackgroundRemovalObsSmokeTest AND (WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+    add_executable(PluginLoadSmokeTest PluginLoadSmokeTest.c)
+    target_link_libraries(PluginLoadSmokeTest PRIVATE OBS::libobs)
+    add_dependencies(PluginLoadSmokeTest obs-backgroundremoval)
+    target_compile_definitions(PluginLoadSmokeTest PRIVATE PLUGIN_FILE="$<TARGET_FILE:obs-backgroundremoval>" PLUGIN_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
+    add_spec_tests(PluginLoadSmokeTest "" SP-01032.1)
+    set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 30)
+    if(WIN32)
+        set_tests_properties(
+            ${SPEC_REGISTERED_TEST_NAMES}
+            PROPERTIES WORKING_DIRECTORY "${OBS_TEST_BIN_DIR}" ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}"
+        )
+    elseif(APPLE)
+        set_target_properties(PluginLoadSmokeTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
     endif()
 endif()

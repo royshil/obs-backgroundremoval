@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // A MediaPipe pipeline running in libobs outside any filter, so that a test decides when a frame
-// starts: SP-01024 and SP-01025.
+// starts: SP-01024, SP-01025 and SP-01030.
 
 #pragma once
 
@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <graphics/graphics.h>
@@ -26,22 +28,30 @@
 namespace ObsHarness
 {
 
-/// A MediaPipe pipeline for the image source of the scene, created and destroyed in the graphics
-/// context. The pipeline renders the target of the filter at handleIndex; that filter serves only as
-/// the handle and is not rendered, while the filters below it are.
+/// A MediaPipe pipeline created and destroyed in the graphics context. The supplied filter is
+/// only a handle to the target source; the pipeline renders its target directly.
 class PipelineHarness final
 {
   public:
     explicit PipelineHarness(const Scene &scene, std::size_t handleIndex = 0)
-        : width_(scene.width()), height_(scene.height())
+        : PipelineHarness(scene.filter(handleIndex), scene.width(), scene.height(), obs_data_create())
     {
+    }
+
+    PipelineHarness(obs_source_t *handle, std::uint32_t width, std::uint32_t height, OBSDataAutoRelease settings,
+                    const std::string &backgroundPath = {})
+        : settings_(std::move(settings)), width_(width), height_(height)
+    {
+        REQUIRE(settings_ != nullptr);
+        backgroundImage_.setPath(backgroundPath);
+        backgroundImage_.tick(0.0F);
+        REQUIRE((backgroundPath.empty() || backgroundImage_.texture() != nullptr));
         // The default the filter gives v2_LoadBudget, so that the gate runs as users get it.
         obs_data_set_default_double(settings_, BackgroundRemoval::kLoadBudgetKey,
                                     BackgroundRemoval::MPLSPipeline::kDefaultLoadBudget);
-        obs_enter_graphics();
-        pipeline_ = std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, noBackgroundImage_,
-                                                                      scene.filter(handleIndex), width_, height_);
-        obs_leave_graphics();
+        const GraphicsScope graphics;
+        pipeline_ =
+            std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, backgroundImage_, handle, width_, height_);
     }
 
     ~PipelineHarness()
@@ -49,7 +59,6 @@ class PipelineHarness final
         obs_enter_graphics();
         pipeline_.reset();
         obs_leave_graphics();
-        obs_data_release(settings_);
     }
 
     PipelineHarness(const PipelineHarness &) = delete;
@@ -76,7 +85,8 @@ class PipelineHarness final
         Image image{width_, height_, std::vector<std::uint8_t>(static_cast<std::size_t>(width_) * height_ * 4)};
         obs_enter_graphics();
         gs_texrender_t *texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
-        if (gs_texrender_begin(texrender, width_, height_))
+        bool readBack = false;
+        if (texrender && gs_texrender_begin(texrender, width_, height_))
         {
             vec4 clearColor;
             vec4_zero(&clearColor);
@@ -89,22 +99,28 @@ class PipelineHarness final
             gs_texrender_end(texrender);
 
             gs_stagesurf_t *stage = gs_stagesurface_create(width_, height_, GS_RGBA);
-            gs_stage_texture(stage, gs_texrender_get_texture(texrender));
-            std::uint8_t *data = nullptr;
-            std::uint32_t linesize = 0;
-            if (gs_stagesurface_map(stage, &data, &linesize))
+            if (stage)
             {
-                for (std::uint32_t y = 0; y < height_; ++y)
+                gs_stage_texture(stage, gs_texrender_get_texture(texrender));
+                std::uint8_t *data = nullptr;
+                std::uint32_t linesize = 0;
+                if (gs_stagesurface_map(stage, &data, &linesize))
                 {
-                    std::copy_n(data + static_cast<std::size_t>(y) * linesize, width_ * 4,
-                                image.rgba.begin() + static_cast<std::ptrdiff_t>(y) * width_ * 4);
+                    for (std::uint32_t y = 0; y < height_; ++y)
+                    {
+                        std::copy_n(data + static_cast<std::size_t>(y) * linesize, width_ * 4,
+                                    image.rgba.begin() + static_cast<std::ptrdiff_t>(y) * width_ * 4);
+                    }
+                    gs_stagesurface_unmap(stage);
+                    readBack = true;
                 }
-                gs_stagesurface_unmap(stage);
+                gs_stagesurface_destroy(stage);
             }
-            gs_stagesurface_destroy(stage);
         }
         gs_texrender_destroy(texrender);
         obs_leave_graphics();
+        REQUIRE_FALSE(pipeline_->failed());
+        REQUIRE(readBack);
         return image;
     }
 
@@ -119,11 +135,9 @@ class PipelineHarness final
     }
 
   private:
-    /// Settings with no blur and the default load budget. The pipeline borrows them, so they
-    /// outlive it.
-    obs_data_t *const settings_ = obs_data_create();
-    /// No background image, which the pipeline borrows.
-    const BackgroundRemoval::BackgroundImage noBackgroundImage_;
+    /// The settings and background image outlive the pipeline that borrows them.
+    const OBSDataAutoRelease settings_;
+    BackgroundRemoval::BackgroundImage backgroundImage_;
     const std::uint32_t width_;
     const std::uint32_t height_;
     std::unique_ptr<BackgroundRemoval::MPLSPipeline> pipeline_;

@@ -4,24 +4,37 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: Test quality (Ubuntu)
+name: Build CI (QA)
 
 on:
+  merge_group:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-qa-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
-  DEBIAN_FRONTEND: noninteractive
 
 jobs:
-  # The quality test cases of docs/specs/SP-03xxx, on the GitHub-hosted ubuntu-26.04 runner itself and
-  # not in a container, with libobs and OBS Studio from Ubuntu. See SP-03000.
-  resolute:
+  verify-qa:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      DEBIAN_FRONTEND: noninteractive
+
     steps:
-      - name: Install dependencies (Ubuntu)
+      - name: Install dependencies (QA)
+        timeout-minutes: 5
         shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
         run: |
           sudo apt-get update && sudo apt-get -y --no-install-recommends install \
@@ -32,29 +45,28 @@ jobs:
             git \
             libcurl4-openssl-dev \
             libobs-dev \
+            ninja-build \
             obs-studio \
             qt6-base-dev \
             xauth \
             xvfb
 
-      - name: Checkout
+      - name: Checkout without submodules
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          submodules: false
 
-      - name: Configure (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
+      - name: Configure (QA)
         run: |
-          cmake -S "${GITHUB_WORKSPACE:?}" -B build \
+          cmake -B build -G Ninja \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DBUILD_TESTING=ON" \
             "-DENABLE_UPDATE_CHECKER=ON" \
             "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
 
-      - name: Build (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: cmake --build build --config RelWithDebInfo --parallel
+      - name: Build (QA)
+        run: cmake --build build --config RelWithDebInfo
 
-      - name: Test quality (Ubuntu)
-        shell: /usr/bin/bash --noprofile --norc -euo pipefail -O nullglob {0}
-        run: xvfb-run -a ctest --test-dir build --output-on-failure -L quality --no-tests=error
+      - name: Run QA tests
+        run: xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^qa$' --label-exclude '^no-ci$' --no-tests=error

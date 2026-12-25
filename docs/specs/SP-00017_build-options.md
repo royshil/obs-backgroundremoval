@@ -11,8 +11,8 @@ platforms: All
 ## Principle
 
 The plugin is built for users with no options set. Everything else, such as the tests, the update
-check and the renderer that the tests use, is turned on by a build option that is off or at its
-usual value by default, and CI sets the options for each kind of build.
+check, is turned on by a build option that is off by default, and CI sets the options for each
+kind of build.
 
 ## Rationale
 
@@ -25,25 +25,26 @@ are therefore switched on explicitly, and their names say what they do.
 
 1. The plugin's CMake project has these options:
 
-    | Option                           | Default         | Effect when set                                                   |
-    | -------------------------------- | --------------- | ----------------------------------------------------------------- |
-    | `BUILD_TESTING`                  | OFF             | Builds the tests and registers them with CTest                    |
-    | `ENABLE_UPDATE_CHECKER`          | OFF             | Builds the latest-version check with libcurl (SP-00019)           |
-    | `OBS_TEST_MACOS_GRAPHICS_MODULE` | `libobs-opengl` | On macOS, the renderer the tests run libobs on, or `libobs-metal` |
+    | Option                  | Default | Effect when set                                         |
+    | ----------------------- | ------- | ------------------------------------------------------- |
+    | `BUILD_TESTING`         | OFF     | Builds the tests and registers them with CTest          |
+    | `ENABLE_UPDATE_CHECKER` | OFF     | Builds the latest-version check with libcurl (SP-00019) |
 
-    `OBS_TEST_MACOS_GRAPHICS_MODULE` is a cache variable of `tests/CMakeLists.txt`, which exists
-    only when `BUILD_TESTING` is set and the build is for macOS.
+    On macOS, the graphics tests use the OBS Studio installation at `/Applications/OBS.app`.
+    CTest sets the `TESTING_GS_BACKEND` environment variable to `libobs-opengl` or
+    `libobs-metal` for each renderer-backed test. When invoked directly, the libobs test
+    executable defaults to `libobs-opengl`.
 
 2. Without `ENABLE_UPDATE_CHECKER`, the plugin neither links libcurl nor fetches anything; the
    startup procedure and the About dialog behave the same otherwise.
 3. Every build of CI sets `ENABLE_UPDATE_CHECKER`. Beyond that:
     - The Ubuntu, Debian and Arch Linux jobs build and run the tests, and the quality job runs the
       quality cases (SP-03000). The DEB and RPM jobs build the packages only, without the tests.
-    - The macOS job builds and runs the tests, except in a release build. Its tests run on
-      `libobs-metal` (SP-00007, SP-03000).
+    - The macOS verify job runs OpenGL and Metal tests from one build, according to SP-00030.
+      The macOS package job runs its tests with Metal and omits them in a release build.
     - The Windows job builds the plugin only, without the tests.
-4. The deployment target of macOS defaults to 13.0. CI builds macOS universal, for arm64 and
-   x86_64.
+4. The deployment target of macOS defaults to 13.0. CI build and verify jobs use arm64.
+   The macOS package job builds a universal binary for arm64 and x86_64.
 
 ## Rejected alternatives
 

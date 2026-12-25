@@ -23,7 +23,7 @@ const std::string kPortrait = testDataFile("portrait-umireon.jpg");
 
 // MARK: SP-01024 Once per video frame
 
-TEST_CASE("SP-01024.1 Renders in one frame process it once")
+TEST_CASE("SP-01024.1 Repeated renders process each frame once and reuse its output")
 {
     const Scene scene(kPortrait, {{"color_filter_v2", "{}"}});
     REQUIRE(scene.filter(0) != nullptr);
@@ -32,9 +32,11 @@ TEST_CASE("SP-01024.1 Renders in one frame process it once")
     PipelineHarness pipeline(scene);
 
     pipeline.startFrame();
-    for (int i = 0; i < 4; ++i)
+    const Image first = pipeline.render();
+    CHECK(backgroundIsRemoved(first));
+    for (int i = 1; i < 4; ++i)
     {
-        pipeline.render();
+        CHECK(maxDifference(first, pipeline.render()) == 0);
     }
     CHECK(pipeline.processedFrames() == 1);
 
@@ -55,19 +57,4 @@ TEST_CASE("SP-01024.2 A new pipeline processes its first render")
     pipeline.render();
     pipeline.render();
     CHECK(pipeline.processedFrames() == 1);
-}
-
-TEST_CASE("SP-01024.3 Every render of a frame draws the same image")
-{
-    const Scene scene(kPortrait, {{"color_filter_v2", "{}"}});
-    REQUIRE(scene.filter(0) != nullptr);
-    PipelineHarness pipeline(scene);
-
-    pipeline.startFrame();
-    const Image first = pipeline.render();
-    const Image second = pipeline.render();
-    REQUIRE(pipeline.processedFrames() == 1);
-    CHECK(maxDifference(first, second) == 0);
-    CHECK(backgroundIsRemoved(first));
-    CHECK(backgroundIsRemoved(second));
 }

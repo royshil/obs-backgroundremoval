@@ -329,8 +329,7 @@ bool setCheckForUpdatesLocked(bool enabled)
     return config && isValid(config.get()) && commit(target, false);
 }
 
-} // namespace
-
+// Whether NO_STARTUP_DIALOG.txt exists in the config directory of the plugin, which turns the startup dialog off.
 // When the file cannot be looked for, the startup dialog is treated as turned off, which is the side of silence.
 bool startupDialogDisabled() noexcept
 try
@@ -343,6 +342,8 @@ catch (...)
     return true;
 }
 
+// Commits version as the stored version when this is certainly the first startup after an install or an update,
+// and returns true only when that commit has succeeded.
 bool commitPluginVersion(std::string_view version) noexcept
 try
 {
@@ -353,6 +354,8 @@ catch (...)
 {
     return false;
 }
+
+} // namespace
 
 bool setCheckForUpdates(bool enabled) noexcept
 try
@@ -381,6 +384,15 @@ try
 catch (...)
 {
     return false;
+}
+
+StartupAction decideStartup(std::string_view version) noexcept
+{
+    if (!startupDialogDisabled() && commitPluginVersion(version))
+    {
+        return StartupAction::ShowDialog;
+    }
+    return checkForUpdatesEnabled() ? StartupAction::FetchLatestVersion : StartupAction::None;
 }
 
 } // namespace PluginGlobal::UpdateConfig

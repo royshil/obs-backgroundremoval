@@ -80,7 +80,8 @@ The libcurl of macOS is not listed: its run-time version on macOS 13 has not bee
 ## Verified by
 
 - SP-01021: Semantic version
-- SP-02002: Startup dialog, for when a fetch is made
+- SP-01034: Startup decision, for when a fetch is made
+- SP-02002: Startup dialog, for a fetch that OBS Studio starts
 
 The request, the notice and the libcurl of Requirement 7 are checked by reading the code: the
 build refuses a libcurl older than 7.84.0 in `find_package` and with an `#error`.

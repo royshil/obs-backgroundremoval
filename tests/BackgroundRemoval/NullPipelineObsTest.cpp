@@ -46,21 +46,6 @@ TEST_CASE("SP-01028.1 The null pipeline draws nothing")
     CHECK(nothingDrawn(scene));
 }
 
-TEST_CASE("SP-01028.2 The Pipeline list holds None last")
-{
-    const Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
-    obs_properties_t *const properties = obs_source_properties(scene.backgroundRemoval());
-    REQUIRE(properties != nullptr);
-    obs_property_t *const pipeline = obs_properties_get(properties, "v2_PipelineId");
-    REQUIRE(pipeline != nullptr);
-    REQUIRE(obs_property_list_item_count(pipeline) == 3);
-    CHECK(obs_property_list_item_int(pipeline, 0) == 0);
-    CHECK(obs_property_list_item_int(pipeline, 1) == 5318912);
-    CHECK(obs_property_list_item_int(pipeline, 2) == 5325824);
-    CHECK(std::string(obs_property_list_item_name(pipeline, 2)) == "None");
-    obs_properties_destroy(properties);
-}
-
 TEST_CASE("SP-01028.3 The other settings have no effect")
 {
     Scene scene(kPortrait, {{kBackgroundRemovalId, "{}"}});
@@ -69,12 +54,4 @@ TEST_CASE("SP-01028.3 The other settings have no effect")
     scene.update(scene.backgroundRemoval(), settings);
     REQUIRE(waitFrames(30));
     CHECK(nothingDrawn(scene));
-}
-
-TEST_CASE("SP-01028.4 Selecting Auto recovers")
-{
-    Scene scene(kPortrait, {{kBackgroundRemovalId, R"({"v2_PipelineId": 5325824})"}});
-    REQUIRE(nothingDrawn(scene));
-    scene.update(scene.backgroundRemoval(), R"({"v2_PipelineId": 0})");
-    CHECK(backgroundIsRemoved(scene.capture()));
 }

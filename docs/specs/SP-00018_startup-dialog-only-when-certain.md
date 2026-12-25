@@ -159,8 +159,9 @@ Each of these can show the dialog once more, or keep it away, but none shows it 
 ## Verified by
 
 The flushes, and the rows under About dialog closed, which need the dialog to be operated, are
-checked by reading the code. The rest is tested by starting OBS Studio with a prepared config
-directory, as SP-02002 specifies.
+checked by reading the code. SP-01034 tests what the plugin decides from the files in its config
+directory, and SP-02002 tests the first startup after an install or an update, and the next one,
+by starting OBS Studio.
 
 - Each row of the table under Startup leads to the target state and the outcome listed there.
 - After the dialog has been shown, the next startup declines.

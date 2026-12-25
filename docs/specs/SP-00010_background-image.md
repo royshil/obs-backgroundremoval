@@ -106,4 +106,6 @@ framing prepares the image to the shape of the output.
 
 - SP-01022: Background image
 - SP-01027: Background replacement settings
+- SP-01035: Pipeline selection and recreation
+- SP-01036: Background image file
 - SP-03008: Background replacement

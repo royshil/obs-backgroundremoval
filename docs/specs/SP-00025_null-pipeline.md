@@ -43,3 +43,4 @@ that never discloses the background and needs nothing to be ready.
 ## Verified by
 
 - SP-01028: Null pipeline
+- SP-01035: Pipeline selection and recreation

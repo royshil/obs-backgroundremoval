@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+@SP-02003
+Feature: Still output for background removal settings
+  Background:
+    Given a 1280 x 720 source with the Background Removal filter in the program output
+    And the portrait test image is the source unless the Scenario specifies the quadrant test image
+    And the quadrant test image has red, green and blue quadrants at the upper left, upper right and lower left
+    And each Scenario checks one captured 1280 x 720 output after applying its settings
+
+  @SP-02003.1 @xvfb
+  Scenario: Auto removes the background when replacement is off
+    When Pipeline is Auto and Replace Background is off with a replacement image path set
+    Then the person remains visible and the background is transparent
+
+  @SP-02003.2 @xvfb
+  Scenario: MediaPipe Landscape removes the background
+    When Pipeline is MediaPipe Landscape with the default background settings
+    Then the person remains visible and the background is transparent
+
+  @SP-02003.4 @xvfb
+  Scenario: A missing replacement image leaves the background transparent
+    When Replace Background is on and the image file does not exist
+    Then the person remains visible and the background is transparent
+
+  @SP-02003.5 @xvfb
+  Scenario: The replacement image is visible
+    When Replace Background uses the quadrant test image
+    Then the output is opaque and the upper corners show the red and green quadrants
+
+  @SP-02003.6 @xvfb
+  Scenario: Zero blur strength keeps a sharp boundary
+    Given the quadrant test image as the source
+    When Blur Background is on at strength 0
+    Then the output is opaque and the upper boundary between red and green remains sharp
+
+  @SP-02003.7 @xvfb
+  Scenario: Positive blur strength softens a sharp boundary
+    Given the quadrant test image as the source
+    When Blur Background is on at strength 20 with Focus ratio 0
+    Then the output is opaque and red and green mix near the upper boundary
+
+  @SP-02003.8 @xvfb
+  Scenario: Balanced focus softens the replacement image
+    When Replace Background uses the quadrant test image and blur is on at strength 20 with Focus ratio 0
+    Then the output is opaque and the upper corners show the red and green quadrants
+    And red and green mix near the upper boundary
+
+  @SP-02003.9 @xvfb
+  Scenario: Foreground focus blurs the replacement image
+    When Replace Background uses the quadrant test image and blur is on at strength 20 with Focus ratio -100
+    Then the output is opaque and red and blue mix near the left boundary
+
+  @SP-02003.10 @xvfb
+  Scenario: Background focus keeps the replacement image sharp
+    When Replace Background uses the quadrant test image and blur is on at strength 20 with Focus ratio 100
+    Then the output is opaque and the left boundary between red and blue remains sharp

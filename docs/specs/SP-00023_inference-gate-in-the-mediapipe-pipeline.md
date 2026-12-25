@@ -54,7 +54,8 @@ decision made from frame N applies to frame N + 1.
    top left.
 3. **Frame rate.** $F$ is the output frame rate of the canvas, `fps_num / fps_den` of
    `obs_get_video_info()`, reduced. $W$ is 2000 ms, and $M = \lfloor 2 F \rfloor$ is computed in
-   integers from it: 60 at 30 fps, 59 at 29.97 fps, 120 at 60 fps.
+   integers from it: 60 at 30 fps, 59 at 29.97 fps, 120 at 60 fps. Below 0.5 fps, where that is 0
+   and $W$ is shorter than section 10 of SP-00022 allows, $M$ is 1.
 4. **Arithmetic.** Luma in single precision, block differences in double precision, each the sum
    over the block divided once by $|B|$, a power of two.
 5. **Parameters.** $W = 2$ s, which the user cannot set. $T$ follows from the setting
@@ -70,17 +71,22 @@ decision made from frame N applies to frame N + 1.
     |    1 |   1 |
 
     $T$ is computed in double precision. A budget outside 0 to 1 is taken at the nearer end.
-6. **Streams.** The pipeline ends the stream and starts a new gate before passing a frame when:
-    - the pipeline is created, which happens for a new selection or a new size of the target
-      (SP-00002), and so whenever the image would be derived differently;
-    - the previous tick passed no frame, because no `video_render` processed a frame after it, as
-      while the parent is not showing, the filter is disabled, or the target's size differs from
-      the pipeline's;
-    - ticks were skipped: `round(seconds * F)` of the argument of `video_tick` is not 1;
-    - $F$ differs from the rate of the stream; or
-    - `update` changed $T$. A change of another setting does not end the stream.
+6. **Streams.** A new pipeline has no stream. While it has none, the next frame it processes
+   (requirement 8) starts one, and the pipeline runs the network on that frame. The stream takes
+   the $F$ and $T$ of that moment and keeps them: they are the ones in effect for its frames
+   (section 9.4 of SP-00022). A `video_tick` ends the stream when:
+    - the pipeline has processed no frame since the previous `video_tick`, as while the parent is
+      not showing, the filter is disabled, or the target's size differs from the pipeline's;
+    - ticks were skipped: `round(seconds * F)` of its argument is not 1;
+    - the $F$ of the canvas differs from that of the stream, or libobs has no video and so no $F$;
+    - the $T$ of the last `update` differs from that of the stream; or
+    - the gate does not record the frame, because the staging surface cannot be mapped or
+      memory runs out.
 
-    The pipeline runs the network on the first frame of every stream.
+    Nothing else ends a stream while the pipeline lives. In particular, a change of $T$ that is
+    undone before the next `video_tick` does not, and neither does a change of another setting. A
+    new selection or a new size of the target creates a new pipeline (SP-00002), so the image is
+    derived in one way throughout a stream.
 7. **Input.** The pipeline uses the gate on every source, and cannot tell whether a source lies in
    the domain of section 1.2 of SP-00022. It passes a frame at every tick, as D5 and section 9.3
    require. It departs from section 9.5 in one point: it runs the network on every frame for which
@@ -98,7 +104,8 @@ decision made from frame N applies to frame N + 1.
    `video_render` processes. Mapping waits for the copy if the GPU has not finished it. The copy
    follows the work of that frame, which has had a whole period of the canvas: while the GPU keeps
    up with the canvas it has finished, and the wait is short. A tick that ends the stream
-   (requirement 6) discards the request and passes the frame of the old stream to no gate.
+   (requirement 6) discards the gate and its request, and passes the frame of the old stream to no
+   later gate.
 10. The probability that a held frame is composited with was computed in the same stream. The
     pipeline never composites a frame with a probability of an earlier stream or of another size.
 11. A frame that the gate requested is an inference, even when it is a duplicate of its
@@ -114,13 +121,44 @@ decision made from frame N applies to frame N + 1.
   against the test vectors and the checks of SP-00022 section 16, with the image, the blocks and
   the arithmetic of this profile.
 - SP-01024: Once per video frame, whose frames processed include the frames held by the gate.
-- SP-01025: Inference gate, for requirements 5, 6 and 8: a still source held after its first frame,
-  a held frame drawn as the frame that ran the network, the ends of a stream, and the mapping of
-  the budget.
+- SP-01037: Inference stream, for requirements 3, 6, 8, 9 and 10: every condition that ends a stream,
+  the $F$, $T$ and $M$ that a stream takes and keeps, and the model below, without libobs.
+- SP-01025: Inference gate, for requirements 5, 6, 8 and 11: a still source held after its first
+  frame, a held frame drawn as the frame that ran the network, the ends of a stream, a change of $T$
+  that is undone, a requested duplicate whose predecessor ran, and the mapping of the budget.
 - SP-03001: Rendering does not stall.
 
-Not tested: a change of $F$ (requirement 6), which needs libobs to reset its video, and the wait of
-requirement 9 for a GPU that has not finished the copy. Review checks them.
+Not tested: that the pipeline reads a change or lack of $F$ from libobs (requirement 6), which needs
+libobs to reset or stop its video; that it reports a frame that the gate does not record
+(requirement 6), which needs the GPU or the memory to fail; and the wait of requirement 9 for a GPU
+that has not finished the copy. Review checks them.
+
+The [mCRL2 model](SP-00023_inference-gate-in-the-mediapipe-pipeline.mcrl2) describes a stream
+as a process of three states: the next frame runs the network, the next frame is held, or the frame
+of this tick has been processed. The
+[formulas](SP-00023_inference-gate-in-the-mediapipe-pipeline.mcf) check three things:
+
+- the first frame of every stream runs the network (requirement 6), so no frame is held with a
+  probability of an earlier stream (requirement 10);
+- each tick processes at most one frame, and that frame follows the answer of the gate
+  (requirement 8); and
+- in every state a frame can be drawn and any tick can follow.
+
+The check must print `true`. It then holds for every sequence of ticks and frames, however long.
+
+The model does not compute the answer of the gate, which SP-00022 defines, and does not decide which
+ticks are broken: `tick_broken` stands for a tick that ends the stream under any condition of
+requirement 6 except the first, which the model derives from the frames processed. The formulas are
+checked against the model, not against the C++ code. SP-01037.7 compares the C++ code with the model
+over every short sequence of ticks and renders.
+
+With the mCRL2 toolset installed, run the following command from the repository root.
+
+```sh
+mcrl22lps docs/specs/SP-00023_inference-gate-in-the-mediapipe-pipeline.mcrl2 |
+    lps2pbes --formula=docs/specs/SP-00023_inference-gate-in-the-mediapipe-pipeline.mcf |
+    pbessolve
+```
 
 ## Rejected alternatives
 
