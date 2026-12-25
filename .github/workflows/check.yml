@@ -5,20 +5,17 @@
 name: Check CI
 
 on:
+  merge_group:
   pull_request:
   push:
     branches: [main]
-    tags: ["*"]
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  check-biome:
+  check-biome: # required
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
@@ -34,7 +31,7 @@ jobs:
       - name: Check with Biome
         run: npx --yes @biomejs/biome@2.6.11 ci --reporter=github
 
-  check-clang-format:
+  check-clang-format: # required
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
@@ -51,7 +48,7 @@ jobs:
         shell: bash --noprofile --norc -euo pipefail {0}
         run: git ls-files -z -- '*.c' '*.h' '*.cpp' '*.hpp' | xargs -0 clang-format-21 --dry-run --Werror
 
-  check-editorconfig:
+  check-editorconfig: # required
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
@@ -67,7 +64,7 @@ jobs:
       - name: Check with editorconfig-checker
         run: pipx run 'editorconfig-checker==3.11.1' -format github-actions -exclude '\.(c|h|cpp|hpp|md)$'
 
-  check-gersemi:
+  check-gersemi: # required
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
@@ -83,7 +80,7 @@ jobs:
       - name: Check with gersemi
         run: pipx run 'gersemi==0.27.7' --check --diff CMakeLists.txt src tests
 
-  check-reuse:
+  check-reuse: # required
     runs-on: ubuntu-26.04
     timeout-minutes: 10
 
@@ -99,19 +96,10 @@ jobs:
       - name: Check with REUSE
         run: pipx run 'reuse[charset-normalizer]==6.2.0' lint
 
+  # Keep the old check passing until the repository's required checks are updated.
   accept-check-ci:
-    if: always()
-    needs:
-      - check-biome
-      - check-clang-format
-      - check-editorconfig
-      - check-gersemi
-      - check-reuse
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions: {}
     steps:
-      - name: All the checks MUST succeed
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: jq -ne '$ENV.NEEDS | fromjson | all(.result == "success")'
+      - run: echo OK

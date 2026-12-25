@@ -5,6 +5,7 @@
 name: Pages CI
 
 on:
+  merge_group:
   pull_request:
   push:
     branches: [main]
@@ -12,12 +13,14 @@ on:
     - cron: '43 2 * * *' # Every day at 2:43 UTC
   workflow_dispatch:
 
+permissions: {}
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.ref) || github.event_name == 'merge_group' && format('pages-merge-{0}', github.run_id) || 'pages-publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-pages:
+  build-pages: # required
     runs-on: ubuntu-slim
     timeout-minutes: 10
 
