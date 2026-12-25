@@ -20,6 +20,21 @@
 namespace ObsHarness
 {
 
+class GraphicsScope final
+{
+  public:
+    GraphicsScope()
+    {
+        obs_enter_graphics();
+    }
+    ~GraphicsScope()
+    {
+        obs_leave_graphics();
+    }
+    GraphicsScope(const GraphicsScope &) = delete;
+    auto operator=(const GraphicsScope &) -> GraphicsScope & = delete;
+};
+
 /// Starts libobs and loads the modules; returns false with a message on failure.
 auto start(std::string &error) -> bool;
 void stop();

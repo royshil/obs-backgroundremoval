@@ -120,6 +120,35 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
     target_link_libraries(BackgroundRemovalObsHarness PUBLIC obs-backgroundremoval_pluginlibs)
     target_compile_features(BackgroundRemovalObsHarness PUBLIC cxx_std_20)
 
+    set(smoke_sources "")
+    if("opengl" IN_LIST SPEC_PLATFORM_BACKENDS)
+        list(APPEND smoke_sources GlslKernelObsTest.cpp)
+    endif()
+    if("metal" IN_LIST SPEC_PLATFORM_BACKENDS)
+        list(APPEND smoke_sources PipelineRenderObsTest.cpp)
+    endif()
+    if(smoke_sources)
+        add_executable(BackgroundRemovalObsSmokeTest ${smoke_sources})
+        target_link_libraries(BackgroundRemovalObsSmokeTest PRIVATE BackgroundRemovalObsHarness)
+        add_dependencies(BackgroundRemovalObsSmokeTest obs-backgroundremoval)
+        if(APPLE)
+            set_target_properties(BackgroundRemovalObsSmokeTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
+        endif()
+        foreach(backend IN LISTS SPEC_PLATFORM_BACKENDS)
+            add_spec_tests(
+                BackgroundRemovalObsSmokeTest
+                "${backend}"
+                SP-01030.1
+                SP-01030.2
+                SP-01030.3
+                SP-01030.4
+                SP-01031.1
+                SP-01031.2
+            )
+            set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)
+        endforeach()
+    endif()
+
     add_executable(
         BackgroundRemovalObsTest
         BackgroundImageObsTest.cpp
@@ -175,6 +204,16 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01028.2
         SP-01028.3
         SP-01028.4
+        SP-02003.1
+        SP-02003.2
+        SP-02003.3
+        SP-02003.4
+        SP-02003.5
+        SP-02003.6
+        SP-02003.7
+        SP-02003.8
+        SP-02003.9
+        SP-02003.10
     )
     # QA reference comparisons, run by CI on the configured renderer.
     set(OBS_QUALITY_CASES
@@ -215,5 +254,22 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
             ${SPEC_REGISTERED_TEST_NAMES}
             PROPERTIES WORKING_DIRECTORY "${OBS_TEST_BIN_DIR}" ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}"
         )
+    endif()
+endif()
+
+if(NOT TARGET BackgroundRemovalObsSmokeTest AND (WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+    add_executable(PluginLoadSmokeTest PluginLoadSmokeTest.c)
+    target_link_libraries(PluginLoadSmokeTest PRIVATE OBS::libobs)
+    add_dependencies(PluginLoadSmokeTest obs-backgroundremoval)
+    target_compile_definitions(PluginLoadSmokeTest PRIVATE PLUGIN_FILE="$<TARGET_FILE:obs-backgroundremoval>" PLUGIN_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
+    add_spec_tests(PluginLoadSmokeTest "" SP-01032.1)
+    set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 30)
+    if(WIN32)
+        set_tests_properties(
+            ${SPEC_REGISTERED_TEST_NAMES}
+            PROPERTIES WORKING_DIRECTORY "${OBS_TEST_BIN_DIR}" ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}"
+        )
+    elseif(APPLE)
+        set_target_properties(PluginLoadSmokeTest PROPERTIES BUILD_RPATH "${OBS_MACOS_FRAMEWORKS_DIR}")
     endif()
 endif()
