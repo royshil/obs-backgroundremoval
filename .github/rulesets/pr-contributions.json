@@ -50,6 +50,10 @@
             "integration_id": 15368
           },
           {
+            "context": "check-formal-inference-gate",
+            "integration_id": 15368
+          },
+          {
             "context": "check-gersemi",
             "integration_id": 15368
           },

@@ -64,6 +64,47 @@ jobs:
       - name: Check with editorconfig-checker
         run: pipx run 'editorconfig-checker==3.11.1' -format github-actions -exclude '\.(c|h|cpp|hpp|md)$'
 
+  check-formal-inference-gate: # required
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    env:
+      MCRL2_VERSION: '202607.0'
+      MCRL2_SHA256: 00cb4c347638b3a418fb67c9d67b8d2bf2245e10d4affa4cd993b1c357bde969
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Unpack the package without installing it: the command-line tools do not need its Qt dependencies.
+      - name: Install dependencies
+        timeout-minutes: 5
+        shell: bash --noprofile --norc -euo pipefail {0}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/mcrl2.deb" \
+            "https://github.com/mCRL2org/mCRL2/releases/download/mcrl2-${MCRL2_VERSION}/mcrl2-${MCRL2_VERSION}_x86_64.deb"
+          echo "$MCRL2_SHA256  $RUNNER_TEMP/mcrl2.deb" | sha256sum --check
+          dpkg-deb --extract "$RUNNER_TEMP/mcrl2.deb" "$RUNNER_TEMP/mcrl2"
+          echo "$RUNNER_TEMP/mcrl2/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Print mCRL2 version
+        run: mcrl22lps --version
+
+      # pbessolve succeeds whether the formulas hold or not, so compare what it prints.
+      - name: Check the model of SP-00023 with mCRL2
+        shell: bash --noprofile --norc -euo pipefail {0}
+        env:
+          MODEL: docs/specs/SP-00023_inference-gate-in-the-mediapipe-pipeline
+        run: |
+          result=$(mcrl22lps "$MODEL.mcrl2" | lps2pbes --formula="$MODEL.mcf" | pbessolve)
+          echo "$result"
+          if [ "$result" != true ]; then
+            echo "::error file=$MODEL.mcrl2::The model does not satisfy the formulas of SP-00023."
+            exit 1
+          fi
+
   check-gersemi: # required
     runs-on: ubuntu-26.04
     timeout-minutes: 10
