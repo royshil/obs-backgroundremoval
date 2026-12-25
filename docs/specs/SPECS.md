@@ -37,6 +37,7 @@
 - [SP-00026: The filter context stays on the threads of OBS Studio](SP-00026_filter-context-on-obs-threads.md)
 - [SP-00027: Where the production build takes libobs and Qt from](SP-00027_libobs-and-qt.md)
 - [SP-00028: DEB and RPM package release ordering](SP-00028_package-release-ordering.md)
+- [SP-00029: Versioning policy](SP-00029_versioning-policy.md)
 
 ## Plugin unit test cases
 

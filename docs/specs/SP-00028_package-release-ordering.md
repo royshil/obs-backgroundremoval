@@ -27,6 +27,9 @@ override of the package release is outside this guarantee.
 The upstream version is the CMake project version. CI passes the complete revision to CPack.
 The default local build reports the same plugin SemVer as the tag. Its DEB or RPM revision
 places it below CI packages while source-based packagers can keep the plain upstream version.
+Release candidates share their package revision with stable tags of the same upstream version.
+[SP-00029](SP-00029_versioning-policy.md) requires a higher upstream version when moving from
+a release candidate to a stable release.
 The trunk and pull request workflow run numbers are positive decimal integers. Both use the
 same prerelease identifiers in the plugin SemVer and package revision. Within either series,
 a larger number must give a newer version. Every PR build sorts before every trunk build for

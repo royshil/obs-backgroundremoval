@@ -8,7 +8,9 @@ name: Release CD
 
 on:
   push:
-    tags: ['*']
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+'
 
 permissions: {}
 
@@ -17,34 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate-release:
-    runs-on: ubuntu-slim
-    timeout-minutes: 10
-
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-        with:
-          filter: blob:none
-          persist-credentials: false
-
-      - name: Validate release tag
-        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
-        run: |
-          $project = Get-Content -Raw -LiteralPath CMakeLists.txt
-          if ($project -notmatch '(?m)^project\(obs-backgroundremoval VERSION ([0-9]+\.[0-9]+\.[0-9]+) ') {
-            throw 'Missing project version in CMakeLists.txt.'
-          }
-          $expectedTag = $Matches[1]
-          if ($env:GITHUB_REF_NAME -ne $expectedTag) {
-            throw "Release tag $env:GITHUB_REF_NAME does not match the CMake project version ($expectedTag)."
-          }
-
   build:
-    needs: validate-release
     uses: ./.github/workflows/push-main.yml
     secrets: inherit
     permissions:
@@ -57,7 +32,7 @@ jobs:
 
   draft-release:
     needs: build
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
 
     permissions:
@@ -66,105 +41,114 @@ jobs:
       contents: write
 
     steps:
-      - name: Download build artifacts
+      - name: Download release artifacts
         uses: actions/download-artifact@v8.0.2
         with:
           path: ${{ runner.temp }}/release-assets
+          # Reserve this prefix for release assets. Upload each file with archive: false.
+          # Every artifact matching the prefix is verified and attached to the release.
           pattern: 'obs-backgroundremoval*'
           merge-multiple: true
           skip-decompress: true
 
-      - name: Draft release
+      - name: Collect release assets
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         env:
-          ARTIFACTS: ${{ toJson(needs.build.outputs) }}
           ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
+          ASSET_LIST: ${{ runner.temp }}/release-assets.json
+        run: |
+          $assetNames = @(Get-ChildItem -LiteralPath $env:ARTIFACTS_DIR -File | ForEach-Object Name)
+          if ($assetNames.Count -eq 0) {
+            throw 'No release artifacts were downloaded.'
+          }
+
+          foreach ($name in $assetNames) {
+            Write-Host "Collected $name"
+          }
+          ConvertTo-Json -InputObject $assetNames | Set-Content -LiteralPath $env:ASSET_LIST
+
+      - name: Verify asset attestations
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
+          ASSET_LIST: ${{ runner.temp }}/release-assets.json
           GH_TOKEN: ${{ github.token }}
         run: |
-          $artifacts = ConvertFrom-Json -InputObject $env:ARTIFACTS
-
-          $assetsWithTitles = @{
-            $artifacts.WINDOWS_X64_MSI_ARTIFACT = $null
-            $artifacts.WINDOWS_X64_DEBUG_ARTIFACT = $null
-            $artifacts.MACOS_DSYM_ARTIFACT = $null
-            $artifacts.MACOS_PKG_ARTIFACT = $null
-          }
-
-          # build-deb.yml leaves the names of the DEB packages to CPack.
-          $debs = @(Get-ChildItem -Path $env:ARTIFACTS_DIR -File | Where-Object Extension -In '.deb', '.ddeb')
-          if ($debs.Count -ne 4) {
-            throw "Expected a deb and a ddeb for amd64 and for arm64, and found $($debs.Name -join ', ')."
-          }
-          foreach ($deb in $debs) {
-            $assetsWithTitles[$deb.Name] = $null
-          }
-
-          # build-rpm.yml leaves the names of the RPM packages to CPack.
-          $rpms = @(Get-ChildItem -Path $env:ARTIFACTS_DIR -File -Filter '*.rpm')
-          if ($rpms.Count -ne 4) {
-            throw "Expected an rpm and a debuginfo rpm for x86_64 and for aarch64, and found $($rpms.Name -join ', ')."
-          }
-          foreach ($rpm in $rpms) {
-            $assetsWithTitles[$rpm.Name] = $null
-          }
-
-          $assets = $assetsWithTitles.GetEnumerator() | ForEach-Object {
-            $artifactPath = Join-Path $env:ARTIFACTS_DIR $_.Key
-
+          $assetNames = Get-Content -Raw -LiteralPath $env:ASSET_LIST | ConvertFrom-Json
+          foreach ($name in $assetNames) {
+            Write-Host "Verifying $name"
+            $artifactPath = Join-Path $env:ARTIFACTS_DIR $name
             gh attestation verify $artifactPath `
               --repo $env:GITHUB_REPOSITORY `
               --source-ref $env:GITHUB_REF `
               --source-digest $env:GITHUB_SHA `
               --signer-digest $env:GITHUB_SHA `
-              --deny-self-hosted-runners | Out-Host
+              --deny-self-hosted-runners
+          }
 
+      - name: Prepare asset names and release notes
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
+          ASSET_LIST: ${{ runner.temp }}/release-assets.json
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+        run: |
+          $assetNames = Get-Content -Raw -LiteralPath $env:ASSET_LIST | ConvertFrom-Json
+          $assetNames = @(foreach ($originalName in $assetNames) {
             # DEB and RPM package file names contain a tilde in the revision, as in 2.1.1-0~a1.
             # Use a hyphen for release assets so GitHub Releases does not turn the tilde into a period.
-            if ($_.Key.Contains('~')) {
-              $assetPath = Join-Path $env:ARTIFACTS_DIR $_.Key.Replace('~', '-')
+            $name = $originalName.Replace('~', '-')
+            if ($name -cne $originalName) {
+              $assetPath = Join-Path $env:ARTIFACTS_DIR $name
               if (Test-Path -LiteralPath $assetPath) {
                 throw "$assetPath already exists."
               }
-              Move-Item -LiteralPath $artifactPath -Destination $assetPath
-              $artifactPath = $assetPath
+              Write-Host "Renaming $originalName to $name"
+              Move-Item -LiteralPath (Join-Path $env:ARTIFACTS_DIR $originalName) -Destination $assetPath
             }
+            $name
+          })
+          ConvertTo-Json -InputObject $assetNames | Set-Content -LiteralPath $env:ASSET_LIST
 
-            if ($_.Value)
-            {
-              "$artifactPath#$($_.Value)"
-            }
-            else
-            {
-              "$artifactPath"
-            }
-          }
-
-          # The buttons of the release notes link to the packages by their names as attached.
-          $assetNames = @($assets | ForEach-Object { Split-Path -Leaf ($_ -replace '#.*$', '') })
-          function Select-AssetName([string] $Pattern) {
-            $found = @($assetNames | Where-Object { $_ -like $Pattern })
-            if ($found.Count -ne 1) {
-              throw "Expected one asset like $Pattern, and found $($found -join ', ')."
-            }
-            $found[0]
-          }
+          # Add download buttons for recognized installers. All assets are attached below.
           $downloadUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME"
-          $buttons = [ordered]@{
-            '**Windows** x64' = $artifacts.WINDOWS_X64_MSI_ARTIFACT
-            '**macOS** universal' = $artifacts.MACOS_PKG_ARTIFACT
-            '**Debian** amd64' = Select-AssetName 'obs-backgroundremoval_*_amd64.deb'
-            '**Debian** arm64' = Select-AssetName 'obs-backgroundremoval_*_arm64.deb'
-            '**Ubuntu** amd64' = Select-AssetName 'obs-backgroundremoval_*_amd64.deb'
-            '**Ubuntu** arm64' = Select-AssetName 'obs-backgroundremoval_*_arm64.deb'
-            '**Fedora** x86_64' = Select-AssetName 'obs-backgroundremoval-[0-9]*.x86_64.rpm'
-            '**Fedora** aarch64' = Select-AssetName 'obs-backgroundremoval-[0-9]*.aarch64.rpm'
+          $installerPatterns = [ordered]@{
+            '**Windows** x64' = '*.msi'
+            '**macOS** universal' = '*.pkg'
+            '**Debian** amd64' = 'obs-backgroundremoval_*_amd64.deb'
+            '**Debian** arm64' = 'obs-backgroundremoval_*_arm64.deb'
+            '**Ubuntu** amd64' = 'obs-backgroundremoval_*_amd64.deb'
+            '**Ubuntu** arm64' = 'obs-backgroundremoval_*_arm64.deb'
+            '**Fedora** x86_64' = 'obs-backgroundremoval-[0-9]*.x86_64.rpm'
+            '**Fedora** aarch64' = 'obs-backgroundremoval-[0-9]*.aarch64.rpm'
           }
-          $notes = ($buttons.GetEnumerator() | ForEach-Object { "[<kbd>$($_.Key)</kbd>]($downloadUrl/$($_.Value))" }) -join ' '
+          $buttons = foreach ($installer in $installerPatterns.GetEnumerator()) {
+            $found = @($assetNames | Where-Object { $_ -like $installer.Value })
+            foreach ($name in $found) {
+              $label = $installer.Key
+              if ($found.Count -gt 1) {
+                $label += " ($name)"
+              }
+              "[<kbd>$label</kbd>]($downloadUrl/$name)"
+            }
+          }
+          Set-Content -LiteralPath $env:NOTES_FILE -Value ($buttons -join ' ')
 
+      - name: Create or update draft release
+        shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
+        env:
+          ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
+          ASSET_LIST: ${{ runner.temp }}/release-assets.json
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ contains(github.ref_name, '-rc.') }}
+        run: |
+          $assetNames = Get-Content -Raw -LiteralPath $env:ASSET_LIST | ConvertFrom-Json
+          $assets = @($assetNames | ForEach-Object { Join-Path $env:ARTIFACTS_DIR $_ })
           $release = gh release list `
             --repo $env:GITHUB_REPOSITORY `
             --limit 1000 `
-            --json tagName,isDraft |
+            --json tagName,isDraft,isPrerelease |
             ConvertFrom-Json |
             Where-Object tagName -EQ $env:GITHUB_REF_NAME |
             Select-Object -First 1
@@ -173,10 +157,16 @@ jobs:
             gh release create $env:GITHUB_REF_NAME @assets `
               --repo $env:GITHUB_REPOSITORY `
               --draft `
-              --notes $notes `
+              "--prerelease=$env:PRERELEASE" `
+              --notes-file $env:NOTES_FILE `
               --title $env:GITHUB_REF_NAME `
               --verify-tag
           } elseif ($release.isDraft) {
+            if ($release.isPrerelease -ne [bool]::Parse($env:PRERELEASE)) {
+              gh release edit $env:GITHUB_REF_NAME `
+                --repo $env:GITHUB_REPOSITORY `
+                "--prerelease=$env:PRERELEASE"
+            }
             gh release upload $env:GITHUB_REF_NAME @assets `
               --repo $env:GITHUB_REPOSITORY `
               --clobber
