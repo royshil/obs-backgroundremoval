@@ -104,6 +104,14 @@ MPLSPipeline::MPLSPipeline(obs_data_t *settings, const BackgroundImage &backgrou
         throw std::invalid_argument("MPLSPipeline requires settings, a source and a frame size");
     }
 
+    // D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION, the upper bound across D3D11 feature levels.
+    constexpr std::uint32_t kD3d11MaxTextureDimension = 16384;
+    if (gs_get_device_type() == GS_DEVICE_DIRECT3D_11 &&
+        (sourceWidth_ > kD3d11MaxTextureDimension || sourceHeight_ > kD3d11MaxTextureDimension))
+    {
+        throw std::invalid_argument("The source dimensions exceed the Direct3D 11 texture limit");
+    }
+
     sourceTexture_.reset(gs_texture_create(sourceWidth_, sourceHeight_, GS_BGRA, 1, nullptr, GS_RENDER_TARGET));
     inputStage_.reset(gs_stagesurface_create(kModelWidth, kModelHeight, GS_BGRA));
     if (!sourceTexture_ || !inputStage_)

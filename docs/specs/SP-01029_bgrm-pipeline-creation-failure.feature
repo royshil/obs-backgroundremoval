@@ -6,8 +6,7 @@
 Feature: Pipeline creation failure
   A pipeline whose constructor throws stops the filter for the rest of its life: the filter logs
   the failure, creates no pipeline again and draws nothing (SP-00002 Requirement 8, SP-00020).
-  A target wider than any GPU texture makes the MediaPipe pipeline fail to create its textures,
-  without changing the plugin.
+  A target wider than the renderer's texture limit prevents the MediaPipe pipeline from being created.
 
   Background:
     Given libobs is started with the plugin and the OBS Studio filters loaded
@@ -20,7 +19,7 @@ Feature: Pipeline creation failure
   Scenario: A pipeline that cannot be created draws nothing
     When 2 frames have been rendered
     Then the plugin logs "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (65536x16)" once
-    And the plugin logs "[obs-backgroundremoval] Failed to create the rendering pipeline: Failed to create the MediaPipeLandscape textures" once
+    And the plugin logs exactly one line that starts with "[obs-backgroundremoval] Failed to create the rendering pipeline:"
     And nothing of the source rendered at 1280 x 16 is drawn
 
   @SP-01029.2
