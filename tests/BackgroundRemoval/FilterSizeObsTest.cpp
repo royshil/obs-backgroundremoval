@@ -213,14 +213,17 @@ TEST_CASE("SP-01014.3 A removed pipeline is unknown")
 TEST_CASE("SP-01015.1 Changing the pipeline selection recreates the pipeline")
 {
     Scene scene(kPortrait, {backgroundRemoval()});
+    const std::string creation = pipelineCreatedLine(1280, 720);
     clearLog();
-    std::size_t created = 0;
-    for (int change = 0; change < 10; ++change)
+    for (std::size_t change = 1; change <= 10; ++change)
     {
         CAPTURE(change);
-        scene.update(scene.backgroundRemoval(), pipelineId(change % 2 == 0 ? 5318912 : 0));
-        created += countLogLines(pipelineCreatedLine(1280, 720));
-        clearLog();
+        const std::string json = pipelineId(change % 2 == 1 ? 5318912 : 0);
+        const OBSDataAutoRelease settings = obs_data_create_from_json(json.c_str());
+        obs_source_update(scene.backgroundRemoval(), settings);
+        REQUIRE(eventually([&] { return countLogLines(creation) >= change; }));
+        REQUIRE(countLogLines(creation) == change);
     }
-    CHECK(created == 10);
+    REQUIRE(waitFrames(1));
+    CHECK(countLogLines(creation) == 10);
 }

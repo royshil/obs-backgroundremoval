@@ -14,8 +14,10 @@ Feature: Background image
     And the source has the Background Removal filter only, with "v2_ReplaceBg" true and "v2_BgImagePath" the 1280 x 720 quadrant test image, whose four quadrants are opaque red, green, blue and white
     And the source is shown in the program output, so it is active and showing
     And "the background" is the pixels that the filter with default settings, over the same filters, draws transparent
-    And "the output shows the quadrants" means that every pixel of the background more than 2 pixels away from the edges between the quadrants is opaque and within 2 of the color of its quadrant, in each channel, and that the background is more than a tenth of the output
-    And "eventually" means within 10 seconds while the source is rendered, since the image is loaded by a later video tick
+    And "the output shows the quadrants" means that every background pixel more than 2 pixels away from the edges between the quadrants is opaque
+    And the color is within 2 of its quadrant color in each channel for every such pixel that has no non-background pixel in its 1-pixel neighborhood, including diagonals
+    And the background pixels checked for color cover more than a tenth of the output
+    And "eventually" means after OBS processes a later video tick while the source is rendered
 
   @SP-01022.1
   Scenario: The image is drawn behind the person at the size of the target

@@ -64,7 +64,25 @@ struct Reference
 {
     Image removed;
     std::vector<bool> background;
+    std::vector<bool> interiorBackground;
 };
+
+auto isInteriorBackground(const Reference &reference, std::uint32_t x, std::uint32_t y) -> bool
+{
+    const auto width = reference.removed.width;
+    const auto height = reference.removed.height;
+    for (auto row = y == 0 ? 0 : y - 1; row <= std::min(y + 1, height - 1); ++row)
+    {
+        for (auto column = x == 0 ? 0 : x - 1; column <= std::min(x + 1, width - 1); ++column)
+        {
+            if (!reference.background[static_cast<std::size_t>(row) * width + column])
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
 
 auto makeReference(const std::vector<FilterSpec> &preceding = {}) -> Reference
 {
@@ -78,15 +96,23 @@ auto makeReference(const std::vector<FilterSpec> &preceding = {}) -> Reference
     {
         reference.background[i] = reference.removed.rgba[i * 4 + 3] == 0;
     }
+    reference.interiorBackground.resize(reference.background.size());
+    for (std::uint32_t y = 0; y < reference.removed.height; ++y)
+    {
+        for (std::uint32_t x = 0; x < reference.removed.width; ++x)
+        {
+            const std::size_t i = static_cast<std::size_t>(y) * reference.removed.width + x;
+            reference.interiorBackground[i] = reference.background[i] && isInteriorBackground(reference, x, y);
+        }
+    }
     return reference;
 }
 
-/// Whether the background shows the quadrant test image covering the output: each pixel of the background, away from
-/// the edges between the quadrants, is opaque and within 2 of the color of its quadrant in each channel, and the
-/// background is more than a tenth of the output.
+/// The background is opaque away from quadrant seams. Check color only in the interior so that
+/// backend-dependent blending at the subject boundary does not affect the color comparison.
 auto showsQuadrants(const Image &image, const Reference &reference) -> bool
 {
-    if (image.pixelCount() == 0 || image.pixelCount() != reference.background.size())
+    if (image.pixelCount() == 0 || image.width != reference.removed.width || image.height != reference.removed.height)
     {
         return false;
     }
@@ -104,6 +130,14 @@ auto showsQuadrants(const Image &image, const Reference &reference) -> bool
             {
                 continue;
             }
+            if (image.rgba[i * 4 + 3] != 255)
+            {
+                return false;
+            }
+            if (!reference.interiorBackground[i])
+            {
+                continue;
+            }
             ++backgrounds;
             const std::array<int, 3> &color = kColors[(y < middleY ? 0 : 2) + (x < middleX ? 0 : 1)];
             for (std::size_t c = 0; c < 3; ++c)
@@ -112,10 +146,6 @@ auto showsQuadrants(const Image &image, const Reference &reference) -> bool
                 {
                     return false;
                 }
-            }
-            if (image.rgba[i * 4 + 3] != 255)
-            {
-                return false;
             }
         }
     }
