@@ -5,44 +5,50 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/build-arch.yml':
         - 'actions/checkout@v7.0.1'
-    '.github/workflows/build-deb.yml':
+    '.github/workflows/build-debian.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/build-fedora.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/build-macos.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/build-qa.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/build-ubuntu.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/build-windows.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/check.yml':
+        - 'actions/checkout@v7.0.1'
+    '.github/workflows/package-deb.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
-    '.github/workflows/build-debian.yml':
-        - 'actions/checkout@v7.0.1'
-    '.github/workflows/build-macos.yml':
+    '.github/workflows/package-macos.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'kaito-tokyo/setup-apple-codesigning@v1.0.0'
-    '.github/workflows/build-rpm.yml':
+    '.github/workflows/package-rpm.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
-    '.github/workflows/build-ubuntu.yml':
-        - 'actions/checkout@v7.0.1'
-    '.github/workflows/build-windows.yml':
+    '.github/workflows/package-windows.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'kaito-tokyo/kaito-tokyo-cloudsigner@v1.0.0'
-    '.github/workflows/check.yml':
-        - 'actions/checkout@v7.0.1'
     '.github/workflows/pages.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/configure-pages@v6.0.0'
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.1'
     '.github/workflows/pr-check.yml': []
+    '.github/workflows/pr-package.yml': []
     '.github/workflows/push-main.yml': []
     '.github/workflows/release.yml':
-        - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
-    '.github/workflows/test-quality.yml':
-        - 'actions/checkout@v7.0.1'
 dependencies:
     'actions/attest@v4.2.2':
         ref: 'v4.2.2'

@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    uses: ./.github/workflows/push-main.yml
+    uses: $/.github/workflows/push-main.yml
     secrets: inherit
     permissions:
       artifact-metadata: write

@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-name: Build (RPM)
+name: Package (RPM)
 
 on:
   workflow_call:
@@ -14,10 +14,17 @@ env:
   VERSION_SUFFIX: ${{ github.event_name == 'pull_request' && format('-alpha.pr.{0}', github.run_number) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && format('-alpha.trunk.{0}', github.run_number)) || '' }}
 
 jobs:
-  package-rpm-x86_64:
+  package-rpm-x86_64: # required
     runs-on: ubuntu-26.04
-    container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    container: quay.io/fedora/fedora:44 # unpinned
     timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
 
     steps: &package-rpm-steps
       - name: Prepare runner user (RPM)
@@ -26,6 +33,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies (RPM)
+        timeout-minutes: 5
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
@@ -39,19 +47,22 @@ jobs:
             qt6-qtbase-devel \
             rpm-build
 
-      - name: Checkout without submodules
+      - name: Checkout with long path for CPack (Fedora)
         uses: actions/checkout@v7.0.1
         with:
-          # Use the commit SHA as a subdirectory so the checkout path is long enough for CPack debuginfo.
           path: ${{ github.sha }}
           persist-credentials: false
           submodules: false
 
+      - name: Prepare build directory
+        shell: /bin/sh -eu {0}
+        working-directory: ${{ github.sha }}
+        run: install -d -o runner -g runner build
+
       - name: Configure (RPM)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: ${{ github.sha }}
         run: |
-          cmake -S . -B /home/runner/build \
+          cmake -S . -B build \
             "-DBUILD_TESTING=OFF" \
             "-DCMAKE_BUILD_TYPE=RelWithDebInfo" \
             "-DCMAKE_INSTALL_PREFIX=/usr" \
@@ -61,56 +72,69 @@ jobs:
             "-DPLUGIN_VERSION_SUFFIX=${VERSION_SUFFIX-}"
 
       - name: Build (RPM)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: cmake --build build --config RelWithDebInfo --parallel
+        working-directory: ${{ github.sha }}
+        run: cmake --build build --config RelWithDebInfo
 
       - name: Check the stack of the binary (RPM)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: ${{ github.sha }}
-        run: ci_scripts/check-exec-stack /home/runner/build/obs-backgroundremoval.so
+        run: ci_scripts/check-exec-stack build/obs-backgroundremoval.so
 
       - name: Check the RELRO of the binary (RPM)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
         working-directory: ${{ github.sha }}
-        run: ci_scripts/check-full-relro /home/runner/build/obs-backgroundremoval.so
+        run: ci_scripts/check-full-relro build/obs-backgroundremoval.so
 
       - name: Package (RPM)
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
+        working-directory: ${{ github.sha }}
         run: cmake --build build --config RelWithDebInfo --target package
 
       - name: Attest rpm artifacts (RPM)
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/attest@v4.2.2
         with:
-          subject-path: /home/runner/build/*.rpm
+          subject-path: ${{ github.sha }}/build/*.rpm
 
       - name: Upload rpm artifact (RPM)
         uses: actions/upload-artifact@v7.0.2
         with:
-          path: /home/runner/build/obs-backgroundremoval-[0-9]*.rpm
+          path: ${{ github.sha }}/build/obs-backgroundremoval-[0-9]*.rpm
           archive: false
           if-no-files-found: error
 
       - name: Upload debuginfo rpm artifact (RPM)
         uses: actions/upload-artifact@v7.0.2
         with:
-          path: /home/runner/build/obs-backgroundremoval-debuginfo-*.rpm
+          path: ${{ github.sha }}/build/obs-backgroundremoval-debuginfo-*.rpm
           archive: false
           if-no-files-found: error
 
-  package-rpm-aarch64:
+  package-rpm-aarch64: # required
     runs-on: ubuntu-26.04-arm
-    container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    container: quay.io/fedora/fedora:44 # unpinned
     timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+
     steps: *package-rpm-steps
 
   install-rpm-fedora44-x86_64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-rpm-x86_64
+
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    container: quay.io/fedora/fedora:44 # unpinned
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
 
     steps: &install-rpm-steps
       - name: Prepare runner user
@@ -119,19 +143,15 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies
+        timeout-minutes: 5
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
           dnf -y --setopt=install_weak_deps=False install \
             obs-studio \
+            psmisc \
             xorg-x11-server-Xvfb \
             xorg-x11-xauth
-
-      - name: Checkout without submodules
-        uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          submodules: false
 
       - name: Download rpm artifact
         uses: actions/download-artifact@v8.0.2
@@ -146,28 +166,60 @@ jobs:
         working-directory: /root
         run: dnf -y install /tmp/rpm/*.rpm
 
-      - name: Check that OBS Studio loads the plugin
-        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
-        working-directory: /home/runner
-        run: '"${GITHUB_WORKSPACE:?}/ci_scripts/check-obs-loads-plugin"'
+      - name: Verify that OBS Studio loads the plugin
+        timeout-minutes: 10
+        shell: /usr/sbin/runuser -u runner -- /bin/bash -u {0}
+        env:
+          XDG_CONFIG_HOME: /home/runner/.config
+        run: |
+          wait_for_plugin() {
+            while IFS= read -r line; do
+              case "$line" in
+                *'[obs-backgroundremoval] plugin loaded successfully'*)
+                  killall -KILL obs
+                  return "$?"
+                  ;;
+              esac
+            done
+            return 1
+          }
+          xvfb-run -a obs 2>&1 | wait_for_plugin
 
   install-rpm-fedora45-x86_64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-rpm-x86_64
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    container: public.ecr.aws/docker/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    container: quay.io/fedora/fedora:45 # unpinned
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
     steps: *install-rpm-steps
 
   install-rpm-fedora44-aarch64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-rpm-aarch64
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
-    container: public.ecr.aws/docker/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    container: quay.io/fedora/fedora:44 # unpinned
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
     steps: *install-rpm-steps
 
   install-rpm-fedora45-aarch64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: package-rpm-aarch64
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
-    container: public.ecr.aws/docker/library/fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
+    container: quay.io/fedora/fedora:45 # unpinned
+
+    defaults:
+      run:
+        shell: /usr/sbin/runuser -u runner -- /bin/sh -eu {0}
+
     steps: *install-rpm-steps
