@@ -62,14 +62,7 @@ jobs:
         if: inputs.valid-release-tag
         env:
           SIGNED_FILE: build_x64/RelWithDebInfo/obs-backgroundremoval.dll
-        run: |
-          $signature = Get-AuthenticodeSignature -LiteralPath $env:SIGNED_FILE
-          Write-Host "File: $(Split-Path -Leaf $env:SIGNED_FILE)"
-          Write-Host "Signer: $($signature.SignerCertificate.Subject)"
-          Write-Host "Thumbprint: $($signature.SignerCertificate.Thumbprint)"
-          if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
-            throw "Expected a valid Authenticode signature with a timestamp: $($signature.Status) $($signature.StatusMessage)"
-          }
+        run: ./ci_scripts/check-authenticode-signature.ps1 -LiteralPath "$env:SIGNED_FILE"
 
       - name: Package debug artifact (Windows; x64)
         env:
@@ -125,14 +118,7 @@ jobs:
         if: inputs.valid-release-tag
         env:
           SIGNED_FILE: build_x64_msi/obs-backgroundremoval-${{ steps.configure.outputs.PLUGIN_VERSION }}-windows-x64.msi
-        run: |
-          $signature = Get-AuthenticodeSignature -LiteralPath $env:SIGNED_FILE
-          Write-Host "File: $(Split-Path -Leaf $env:SIGNED_FILE)"
-          Write-Host "Signer: $($signature.SignerCertificate.Subject)"
-          Write-Host "Thumbprint: $($signature.SignerCertificate.Thumbprint)"
-          if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
-            throw "Expected a valid Authenticode signature with a timestamp: $($signature.Status) $($signature.StatusMessage)"
-          }
+        run: ./ci_scripts/check-authenticode-signature.ps1 -LiteralPath "$env:SIGNED_FILE"
 
       - name: Attest MSI artifact (Windows; x64)
         if: inputs.valid-release-tag
