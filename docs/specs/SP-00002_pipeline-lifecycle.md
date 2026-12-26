@@ -49,7 +49,7 @@ a scene does not draw a source whose size is 0.
    name never frees the effect and never reuses one, so a pipeline does not create its own.
 7. The frame is processed and drawn at the target's size. There is no setting that makes the
    output smaller: a source shown small is scaled by OBS after the filter.
-8. A pipeline throws from its constructor only on a failure that cannot be recovered from, such as
+8. A pipeline throws from its constructor only on an unrecoverable creation failure, such as
    an effect that does not compile. The filter logs it and creates no pipeline again for the rest of
    its life, so it draws nothing (SP-00001, SP-00020). `std::bad_alloc` stops it the same way but is
    not logged. A failure that the user can fix, such as an unknown pipeline ID or a background
@@ -65,6 +65,11 @@ a scene does not draw a source whose size is 0.
    same composite. A `video_render` that draws nothing because the target's size differs
    (Requirement 3) leaves the frame unprocessed. The null pipeline has nothing to process per
    frame.
+10. A pipeline that was created successfully becomes `crashed` if it encounters an unrecoverable
+    failure while rendering, such as an unrecoverable GPU failure. The crashed instance draws
+    nothing for the rest of its life (SP-00001). The filter resumes drawing only after it
+    successfully creates a replacement under the recreation rules of Requirement 2 and that
+    replacement can draw. If the replacement's constructor throws, Requirement 8 applies.
 
 ## Verified by
 

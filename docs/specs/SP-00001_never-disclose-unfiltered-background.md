@@ -23,9 +23,10 @@ hide, at the moment they are least likely to notice.
 
 1. The filter draws nothing while its parent source is not showing.
 2. The filter draws nothing while it has no rendering pipeline, for example before the first one
-   is created, after creation failed, or while the selected pipeline is unknown.
-3. A rendering pipeline draws nothing after a GPU failure, and while the size of the filter's target
-   differs from the size it was created for.
+   is created, after a creation failure (SP-00002 Requirement 8), or while the selected pipeline
+   is unknown.
+3. A rendering pipeline draws nothing while it is `crashed` (SP-00002 Requirement 10), or while
+   the size of the filter's target differs from the size it was created for.
 4. When the filter is disabled, OBS bypasses it; this principle does not apply.
 
 ## Verified by
@@ -36,5 +37,5 @@ hide, at the moment they are least likely to notice.
 - SP-01029: Pipeline creation failure
 
 Not tested: Requirement 3. No case checks the frame in which the target's size changes, or a frame
-after a GPU failure; SP-01011 checks the output only after the pipeline is recreated. Review checks
-it.
+while the pipeline is `crashed`. SP-01011 checks the output only after the pipeline is recreated
+following a size change. Review checks these paths.
