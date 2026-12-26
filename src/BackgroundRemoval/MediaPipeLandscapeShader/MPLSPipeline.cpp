@@ -228,7 +228,7 @@ void MPLSPipeline::videoRender() noexcept
             network_.infer();
             ++inferences_;
         }
-        // Until the background image is loaded, and when it cannot be, the background is removed (SP-00001).
+        // The filter context only renders a replacement pipeline while it holds a usable image (SP-00010).
         background_ = MPLSOpsEffect::wrap(replaceBackground_ ? backgroundImage_.texture() : nullptr);
         compositor_.setBackground(background_.texture ? &background_ : nullptr);
         compositor_.prepare(MPLSOpsEffect::wrap(sourceTexture_.get()), MPLSOpsEffect::wrap(ops_.probability()));

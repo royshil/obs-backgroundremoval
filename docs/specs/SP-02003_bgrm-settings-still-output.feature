@@ -8,7 +8,7 @@ Feature: Still output for background removal settings
     Given a 1280 x 720 source with the Background Removal filter in the program output
     And the portrait test image is the source unless the Scenario specifies the quadrant test image
     And the quadrant test image has red, green and blue quadrants at the upper left, upper right and lower left
-    And each Scenario checks one captured 1280 x 720 output after applying its settings
+    And each Scenario checks captured 1280 x 720 output after applying its settings
 
   @SP-02003.1 @xvfb
   Scenario: Auto removes the background when replacement is off
@@ -21,9 +21,12 @@ Feature: Still output for background removal settings
     Then the person remains visible and the background is transparent
 
   @SP-02003.4 @xvfb
-  Scenario: A missing replacement image leaves the background transparent
-    When Replace Background is on and the image file does not exist
-    Then the person remains visible and the background is transparent
+  Scenario: A missing replacement image stops drawing until recreation
+    When Replace Background is on, the image file does not exist, and Blur Background is on at strength 0
+    Then the pipeline is created once and every channel of every captured pixel is 0
+    When the replacement image path is changed to the quadrant test image
+    Then the pipeline is recreated once
+    And the output is opaque and the upper corners show the red and green quadrants
 
   @SP-02003.5 @xvfb
   Scenario: The replacement image is visible

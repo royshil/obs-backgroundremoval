@@ -10,8 +10,8 @@ platforms: All
 
 ## Principle
 
-The filter never draws its input unprocessed. Whenever it cannot produce a filtered frame, it draws
-nothing.
+Whenever the filter cannot produce the output requested by its settings, it draws nothing.
+With replacement disabled, blur at strength 0 intentionally leaves the input sharp (SP-00004).
 
 ## Rationale
 
@@ -25,8 +25,10 @@ hide, at the moment they are least likely to notice.
 2. The filter draws nothing while it has no rendering pipeline, for example before the first one
    is created, after a creation failure (SP-00002 Requirement 8), or while the selected pipeline
    is unknown.
-3. A rendering pipeline draws nothing while it is `crashed` (SP-00002 Requirement 10), or while
-   the size of the filter's target differs from the size it was created for.
+3. A rendering pipeline draws nothing while it is `crashed` (SP-00002 Requirement 10), including
+   when replacement is enabled and it requires an image that the filter does not hold
+   (SP-00010). It also draws nothing while the size of the filter's target differs from the size
+   it was created for.
 4. When the filter is disabled, OBS bypasses it; this principle does not apply.
 
 ## Verified by
@@ -35,7 +37,9 @@ hide, at the moment they are least likely to notice.
 - SP-01014: Unknown pipeline
 - SP-01028: Null pipeline
 - SP-01029: Pipeline creation failure
+- SP-02003.4: A missing replacement image stops drawing until recreation
+- SP-03008.2: Nothing is drawn while there is no replacement image
 
-Not tested: Requirement 3. No case checks the frame in which the target's size changes, or a frame
-while the pipeline is `crashed`. SP-01011 checks the output only after the pipeline is recreated
-following a size change. Review checks these paths.
+Not tested under Requirement 3: the frame in which the target's size changes, or a frame
+after the pipeline crashes from a GPU failure. SP-01011 checks the output only after the pipeline
+is recreated following a size change. Review checks these paths.

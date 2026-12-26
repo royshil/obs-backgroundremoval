@@ -86,6 +86,9 @@ class FilterContext final
     /// The image of v2_BgImagePath while something draws it, which the pipelines borrow.
     BackgroundImage backgroundImage_;
 
+    /// The current pipeline cannot draw again without being replaced (SP-00002, SP-00010).
+    bool pipelineCrashedForMissingImage_ = false;
+
     /// Declared after settings_ and backgroundImage_, so that it is destroyed first.
     std::unique_ptr<IRenderingPipeline> pipeline_;
 };

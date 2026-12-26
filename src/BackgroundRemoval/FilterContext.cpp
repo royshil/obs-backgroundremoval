@@ -83,13 +83,24 @@ void FilterContext::videoTick(float seconds) noexcept
 
     backgroundImage_.tick(seconds);
 
+    const bool missingRequiredImage = pipelineKindOf(lifecycle_.pipelineId()) == PipelineKind::MPLS &&
+                                      obs_data_get_bool(settings_.get(), kReplaceBgKey) && !backgroundImage_.texture();
+    if (pipelineCrashedForMissingImage_ && !missingRequiredImage)
+    {
+        lifecycle_.request();
+    }
+
     // Starts the frame before any return below, and even while the parent is not showing: the parent
     // may become shown in its own video_tick after this one and be rendered in this frame, which must
     // then not draw a frame from before it was hidden. A pipeline created below starts with its frame
     // requested (SP-00002).
     if (pipeline_)
     {
-        pipeline_->videoTick(seconds);
+        pipelineCrashedForMissingImage_ |= missingRequiredImage;
+        if (!pipelineCrashedForMissingImage_)
+        {
+            pipeline_->videoTick(seconds);
+        }
     }
 
     obs_source_t *const parent = obs_filter_get_parent(source_);
@@ -99,6 +110,7 @@ void FilterContext::videoTick(float seconds) noexcept
     obs_enter_graphics();
     pipeline_.reset();
     pipeline_ = createPipeline();
+    pipelineCrashedForMissingImage_ = pipeline_ && missingRequiredImage;
     obs_leave_graphics();
 }
 
@@ -113,7 +125,7 @@ void FilterContext::videoRender() noexcept
     if (parent == nullptr || !obs_source_showing(parent))
         return;
 
-    if (pipeline_)
+    if (pipeline_ && !pipelineCrashedForMissingImage_)
     {
         pipeline_->videoRender();
     }

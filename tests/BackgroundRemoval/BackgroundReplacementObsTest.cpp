@@ -209,12 +209,22 @@ TEST_CASE("SP-02003.2 MediaPipe Landscape removes the background")
     CHECK(backgroundIsRemoved(output));
 }
 
-TEST_CASE("SP-02003.4 A missing replacement image leaves the background transparent")
+TEST_CASE("SP-02003.4 A missing replacement image stops drawing until recreation")
 {
-    const Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"))}});
+    constexpr auto zeroBlur = R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 0)";
+    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"), zeroBlur)}});
+    const auto creation = pipelineCreatedLine(1280, 720);
+    REQUIRE(countLogLines(creation) == 1);
     const Image output = scene.capture();
     checkFrameSize(output);
-    CHECK(backgroundIsRemoved(output));
+    CHECK(std::ranges::all_of(output.rgba, [](std::uint8_t value) { return value == 0; }));
+
+    clearLog();
+    scene.update(scene.backgroundRemoval(), replacement(kQuadrants, zeroBlur));
+    CHECK(countLogLines(creation) == 1);
+    const Image recovered = scene.capture();
+    checkOpaqueFrame(recovered);
+    checkUpperQuadrants(recovered);
 }
 
 TEST_CASE("SP-02003.5 The replacement image is visible")
@@ -298,17 +308,20 @@ TEST_CASE("SP-03008.4 An image of another shape covers the output")
     checkPersonOverQuadrants(kSquareQuadrants);
 }
 
-TEST_CASE("SP-03008.2 The background is removed while there is no image")
+TEST_CASE("SP-03008.2 Nothing is drawn while there is no replacement image")
 {
-    const Reference reference = makeReference();
-    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"))}});
+    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(kQuadrants)}});
+    clearLog();
+    scene.update(scene.backgroundRemoval(), replacement(testDataFile("does-not-exist.png")));
     REQUIRE(eventually([] {
         const auto lines = logLines();
         return std::ranges::any_of(lines, [](const std::string &line) {
             return line.find("background image could not be loaded") != line.npos;
         });
     }));
-    CHECK(maxDifference(scene.capture(), reference.removed) <= 1);
+    const Image output = scene.capture();
+    checkFrameSize(output);
+    CHECK(std::ranges::all_of(output.rgba, [](std::uint8_t value) { return value == 0; }));
 }
 
 TEST_CASE("SP-03008.3 The blur blurs the image behind the person")
