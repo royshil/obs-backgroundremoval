@@ -10,7 +10,8 @@ on:
   merge_group:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_call:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -42,7 +43,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install build dependencies (Arch)
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
@@ -90,7 +91,7 @@ jobs:
           xvfb-run -a ctest --test-dir build --output-on-failure --label-regex '^smoke$' --label-regex '^xvfb$' --no-tests=ignore
 
   verify-arch-x86_64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     container: ghcr.io/archlinux/archlinux:base-devel-20261122.0.629543 # unpinned
@@ -109,7 +110,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install build and test dependencies (Arch)
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |

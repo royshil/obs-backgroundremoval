@@ -15,12 +15,69 @@ on:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release
   cancel-in-progress: false
+  queue: max
 
 jobs:
-  build:
-    uses: $/.github/workflows/push-main.yml
+  validate-tag:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout tag and branch history
+        if: github.event_name == 'push'
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Verify tag commit is on main
+        if: github.event_name == 'push'
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
+
+  package-deb:
+    needs: validate-tag
+    uses: $/.github/workflows/package-deb.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      valid-release-tag: true
+
+  package-rpm:
+    needs: validate-tag
+    uses: $/.github/workflows/package-rpm.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      valid-release-tag: true
+
+  package-windows:
+    needs: validate-tag
+    if: github.event_name == 'push'
+    uses: $/.github/workflows/package-windows.yml
+    permissions:
+      artifact-metadata: write
+      attestations: write
+      contents: read
+      id-token: write
+    with:
+      valid-release-tag: true
+
+  package-macos:
+    needs: validate-tag
+    if: github.event_name == 'push'
+    uses: $/.github/workflows/package-macos.yml
     secrets: inherit
     permissions:
       artifact-metadata: write
@@ -28,10 +85,11 @@ jobs:
       contents: read
       id-token: write
     with:
-      release-build: true
+      valid-release-tag: true
 
   draft-release:
-    needs: build
+    if: github.event_name == 'push'
+    needs: [package-deb, package-rpm, package-windows, package-macos]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -45,9 +103,8 @@ jobs:
         uses: actions/download-artifact@v8.0.2
         with:
           path: ${{ runner.temp }}/release-assets
-          # Reserve this prefix for release assets. Upload each file with archive: false.
-          # Every artifact matching the prefix is verified and attached to the release.
-          pattern: 'obs-backgroundremoval*'
+          # Upload each release file with archive: false under its final name.
+          pattern: '@(obs-backgroundremoval|x-obs-backgroundremoval)*'
           merge-multiple: true
           skip-decompress: true
 
@@ -57,9 +114,11 @@ jobs:
           ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
           ASSET_LIST: ${{ runner.temp }}/release-assets.json
         run: |
-          $assetNames = @(Get-ChildItem -LiteralPath $env:ARTIFACTS_DIR -File | ForEach-Object Name)
-          if ($assetNames.Count -eq 0) {
-            throw 'No release artifacts were downloaded.'
+          $assetNames = @(if (Test-Path -LiteralPath $env:ARTIFACTS_DIR) {
+            Get-ChildItem -LiteralPath $env:ARTIFACTS_DIR -File | ForEach-Object Name
+          })
+          if ($assetNames.Count -ne 12) {
+            throw "Expected exactly 12 release artifacts, found $($assetNames.Count)."
           }
 
           foreach ($name in $assetNames) {
@@ -86,30 +145,13 @@ jobs:
               --deny-self-hosted-runners
           }
 
-      - name: Prepare asset names and release notes
+      - name: Prepare release notes
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         env:
-          ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
           ASSET_LIST: ${{ runner.temp }}/release-assets.json
           NOTES_FILE: ${{ runner.temp }}/release-notes.md
         run: |
           $assetNames = Get-Content -Raw -LiteralPath $env:ASSET_LIST | ConvertFrom-Json
-          $assetNames = @(foreach ($originalName in $assetNames) {
-            # DEB and RPM package file names contain a tilde in the revision, as in 2.1.1-0~a1.
-            # Use a hyphen for release assets so GitHub Releases does not turn the tilde into a period.
-            $name = $originalName.Replace('~', '-')
-            if ($name -cne $originalName) {
-              $assetPath = Join-Path $env:ARTIFACTS_DIR $name
-              if (Test-Path -LiteralPath $assetPath) {
-                throw "$assetPath already exists."
-              }
-              Write-Host "Renaming $originalName to $name"
-              Move-Item -LiteralPath (Join-Path $env:ARTIFACTS_DIR $originalName) -Destination $assetPath
-            }
-            $name
-          })
-          ConvertTo-Json -InputObject $assetNames | Set-Content -LiteralPath $env:ASSET_LIST
-
           # Add download buttons for recognized installers. All assets are attached below.
           $downloadUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME"
           $installerPatterns = [ordered]@{
@@ -134,7 +176,7 @@ jobs:
           }
           Set-Content -LiteralPath $env:NOTES_FILE -Value ($buttons -join ' ')
 
-      - name: Create or update draft release
+      - name: Create or replace draft release
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         env:
           ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
@@ -148,28 +190,22 @@ jobs:
           $release = gh release list `
             --repo $env:GITHUB_REPOSITORY `
             --limit 1000 `
-            --json tagName,isDraft,isPrerelease |
+            --json tagName,isDraft |
             ConvertFrom-Json |
             Where-Object tagName -EQ $env:GITHUB_REF_NAME |
             Select-Object -First 1
 
-          if ($null -eq $release) {
-            gh release create $env:GITHUB_REF_NAME @assets `
-              --repo $env:GITHUB_REPOSITORY `
-              --draft `
-              "--prerelease=$env:PRERELEASE" `
-              --notes-file $env:NOTES_FILE `
-              --title $env:GITHUB_REF_NAME `
-              --verify-tag
-          } elseif ($release.isDraft) {
-            if ($release.isPrerelease -ne [bool]::Parse($env:PRERELEASE)) {
-              gh release edit $env:GITHUB_REF_NAME `
-                --repo $env:GITHUB_REPOSITORY `
-                "--prerelease=$env:PRERELEASE"
+          if ($null -ne $release) {
+            if (!$release.isDraft) {
+              throw "Release $env:GITHUB_REF_NAME is already published."
             }
-            gh release upload $env:GITHUB_REF_NAME @assets `
-              --repo $env:GITHUB_REPOSITORY `
-              --clobber
-          } else {
-            throw "Release $env:GITHUB_REF_NAME is already published."
+            gh release delete $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --yes
           }
+
+          gh release create $env:GITHUB_REF_NAME @assets `
+            --repo $env:GITHUB_REPOSITORY `
+            --draft `
+            "--prerelease=$env:PRERELEASE" `
+            --notes-file $env:NOTES_FILE `
+            --title $env:GITHUB_REF_NAME `
+            --verify-tag
