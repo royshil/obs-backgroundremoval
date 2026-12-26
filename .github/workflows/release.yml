@@ -176,7 +176,7 @@ jobs:
           }
           Set-Content -LiteralPath $env:NOTES_FILE -Value ($buttons -join ' ')
 
-      - name: Create or replace draft release
+      - name: Create draft release
         shell: pwsh -Command "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
         env:
           ARTIFACTS_DIR: ${{ runner.temp }}/release-assets
@@ -187,19 +187,11 @@ jobs:
         run: |
           $assetNames = Get-Content -Raw -LiteralPath $env:ASSET_LIST | ConvertFrom-Json
           $assets = @($assetNames | ForEach-Object { Join-Path $env:ARTIFACTS_DIR $_ })
-          $release = gh release list `
-            --repo $env:GITHUB_REPOSITORY `
-            --limit 1000 `
-            --json tagName,isDraft |
-            ConvertFrom-Json |
-            Where-Object tagName -EQ $env:GITHUB_REF_NAME |
-            Select-Object -First 1
+          $releaseTags = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" `
+            --paginate --jq '.[].tag_name'
 
-          if ($null -ne $release) {
-            if (!$release.isDraft) {
-              throw "Release $env:GITHUB_REF_NAME is already published."
-            }
-            gh release delete $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --yes
+          if ($releaseTags -ccontains $env:GITHUB_REF_NAME) {
+            throw "A release already exists for tag $env:GITHUB_REF_NAME."
           }
 
           gh release create $env:GITHUB_REF_NAME @assets `
