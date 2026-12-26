@@ -35,8 +35,10 @@ are therefore switched on explicitly, and their names say what they do.
     `libobs-metal` for each renderer-backed test. When invoked directly, the libobs test
     executable defaults to `libobs-opengl`.
 
-2. Without `ENABLE_UPDATE_CHECKER`, the plugin neither links libcurl nor fetches anything; the
-   startup procedure and the About dialog behave the same otherwise.
+2. Without `ENABLE_UPDATE_CHECKER`, the plugin neither links libcurl nor fetches anything. The
+   About dialog leaves out the setting of update notifications, which would have no effect, and
+   writes nothing to `update.ini` when it is closed. The startup procedure and the rest of the
+   About dialog behave the same.
 3. Every build of CI sets `ENABLE_UPDATE_CHECKER`. Beyond that:
     - The Ubuntu, Debian and Arch Linux jobs build and run the tests, and the quality job runs the
       quality cases (SP-03000). The DEB and RPM jobs build the packages only, without the tests.

@@ -30,8 +30,8 @@ give way to it.
 
 A dialog that opens by itself is fair on the first startup after an install or an update. On any
 other startup it is a nuisance, and one that comes back at every startup is a defect that the user
-cannot work around, short of removing the plugin. Missing a dialog costs little in comparison: the
-About dialog stays in the Tools menu.
+cannot work around, short of removing the plugin. Missing a dialog costs little in comparison: a
+button in the filter's properties always opens the About dialog.
 
 `update.ini` belongs to the plugin, in its directory under `plugin_config`, but the plugin cannot
 rely on it: the user may edit or break it, two installations may share it, and `plugin_config` may
@@ -124,6 +124,9 @@ Whenever the procedure ends without showing the dialog, the plugin fetches the l
 the fetch waits until the user closes it with update notifications enabled.
 
 ### About dialog closed
+
+This section applies only to a plugin built with `ENABLE_UPDATE_CHECKER`. Without it, the About
+dialog has no setting of update notifications, and closing it writes nothing (SP-00017).
 
 When the About dialog is closed with update notifications set to a value, the target state is:
 

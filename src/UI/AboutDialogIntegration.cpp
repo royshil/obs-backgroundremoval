@@ -6,6 +6,7 @@
 
 #include <exception>
 #include <new>
+#include <optional>
 
 #include <QApplication>
 #include <QDialog>
@@ -128,10 +129,16 @@ bool show()
         return false;
     }
 
-    const bool updateNotificationsEnabled = PluginGlobal::UpdateConfig::checkForUpdatesEnabled();
+#ifdef PLUGIN_ENABLE_UPDATE_CHECKER
+    const std::optional<bool> updateNotificationsEnabled = PluginGlobal::UpdateConfig::checkForUpdatesEnabled();
+#else  // PLUGIN_ENABLE_UPDATE_CHECKER
+    // This build never fetches the latest version, so the dialog has no setting to show or to save (SP-00017).
+    const std::optional<bool> updateNotificationsEnabled = std::nullopt;
+#endif // PLUGIN_ENABLE_UPDATE_CHECKER
 
     auto *dialog = new AboutDialog(QString::fromUtf8(PLUGIN_VERSION), parent, updateNotificationsEnabled);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+#ifdef PLUGIN_ENABLE_UPDATE_CHECKER
     // A Qt callback, so no exception may leave it (SP-00020).
     QObject::connect(dialog, &QDialog::finished, dialog, [dialog](int) noexcept {
         try
@@ -158,6 +165,7 @@ bool show()
             obs_log_warning("Failed to handle the closing of the About dialog: Unknown error");
         }
     });
+#endif // PLUGIN_ENABLE_UPDATE_CHECKER
     dialog->show();
     dialog->raise();
     dialog->activateWindow();

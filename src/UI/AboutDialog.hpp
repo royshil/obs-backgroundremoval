@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <optional>
+
 #include <QDialog>
 
 class QDialogButtonBox;
@@ -17,12 +19,14 @@ class QString;
 class AboutDialog : public QDialog
 {
   public:
-    AboutDialog(const QString &version, QWidget *parent = nullptr, bool updateNotificationsEnabled = true);
+    // Without a value of updateNotificationsEnabled, the dialog leaves out the setting of update notifications.
+    AboutDialog(const QString &version, QWidget *parent = nullptr,
+                std::optional<bool> updateNotificationsEnabled = true);
     ~AboutDialog() noexcept override;
     bool updateNotificationsEnabled() const;
 
   private:
-    void setupUi(const QString &version, bool updateNotificationsEnabled);
+    void setupUi(const QString &version, std::optional<bool> updateNotificationsEnabled);
 
     QLabel *const logoLabel;
     QLabel *const productNameLabel;
