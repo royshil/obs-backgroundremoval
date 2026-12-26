@@ -125,6 +125,9 @@ the fetch waits until the user closes it with update notifications enabled.
 
 ### About dialog closed
 
+This section applies only to a plugin built with `ENABLE_UPDATE_CHECKER`. Without it, the About
+dialog has no setting of update notifications, and closing it writes nothing (SP-00017).
+
 When the About dialog is closed with update notifications set to a value, the target state is:
 
 | `update.ini` before | Target state                                                             |
