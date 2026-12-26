@@ -80,7 +80,7 @@ jobs:
 
       # Unpack the package without installing it: the command-line tools do not need its Qt dependencies.
       - name: Install dependencies
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: bash --noprofile --norc -euo pipefail {0}
         run: |
           curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/mcrl2.deb" \

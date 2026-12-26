@@ -60,7 +60,7 @@ jobs:
           & 'C:\Program Files\CMake\bin\ctest.exe' --test-dir build_x64 --build-config RelWithDebInfo --output-on-failure --label-regex '^smoke$' --no-tests=error
 
   verify-windows-x64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     needs: build-windows-x64
     runs-on: windows-2025-vs2026
     timeout-minutes: 60

@@ -10,7 +10,8 @@ on:
   merge_group:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_call:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
 
     steps: &build-ubuntu-steps
       - name: Install dependencies (Ubuntu)
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           sudo apt-get update && sudo apt-get -y --no-install-recommends install \
             build-essential \
@@ -88,7 +89,7 @@ jobs:
     steps: *build-ubuntu-steps
 
   verify-ubuntu-amd64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -98,7 +99,7 @@ jobs:
 
     steps: &verify-ubuntu-steps
       - name: Install dependencies (Ubuntu)
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           sudo apt-get update && sudo apt-get -y --no-install-recommends install \
             build-essential \
@@ -161,7 +162,7 @@ jobs:
           xvfb-run -a obs 2>&1 | wait_for_plugin
 
   verify-ubuntu-arm64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
 
