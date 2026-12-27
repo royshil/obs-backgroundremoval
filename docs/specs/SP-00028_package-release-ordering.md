@@ -51,14 +51,14 @@ and also place `~` before an ordinary segment. Both compare letters lexically an
 integers. [SemVer][semver] compares the prerelease identifiers from left to right and orders a
 prerelease before its corresponding normal version.
 
-| Required comparison                               | First deciding comparison                                                                          |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Local default to any GitHub development series    | After `0~`, `a` precedes `gh` in both comparators. |
-| GitHub PR to merge queue to trunk                 | After the common alpha prefix, `pr` precedes `queued`, which precedes `trunk`, in all three comparators. |
-| GitHub development to GitHub tag                  | DEB and RPM compare `0` and `1` after `0~gh`. SemVer orders the prerelease before the tag version. |
-| Two builds in the same GitHub development series  | The prefix through the last dot is common. The final decimal segments are compared as integers.    |
-| GitHub tag to Ubuntu                              | The leading `0` is common. Debian orders `~` before the `u` in `ubuntu`.                           |
-| GitHub tag to Fedora                              | RPM compares the leading integers `0` and `N`, where `N >= 1`.                                     |
+| Required comparison                              | First deciding comparison                                                                                |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Local default to any GitHub development series   | After `0~`, `a` precedes `gh` in both comparators.                                                       |
+| GitHub PR to merge queue to trunk                | After the common alpha prefix, `pr` precedes `queued`, which precedes `trunk`, in all three comparators. |
+| GitHub development to GitHub tag                 | DEB and RPM compare `0` and `1` after `0~gh`. SemVer orders the prerelease before the tag version.       |
+| Two builds in the same GitHub development series | The prefix through the last dot is common. The final decimal segments are compared as integers.          |
+| GitHub tag to Ubuntu                             | The leading `0` is common. Debian orders `~` before the `u` in `ubuntu`.                                 |
+| GitHub tag to Fedora                             | RPM compares the leading integers `0` and `N`, where `N >= 1`.                                           |
 
 The local, GitHub development and GitHub tag ordering belongs to the intersection of the
 DEB and RPM strict orders. Each distribution boundary uses the comparator for that format.

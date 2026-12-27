@@ -201,8 +201,8 @@ TEST_CASE("SP-01037.6 The stream takes the frame rate and the tolerance of its f
         FrameRate rate;
         std::uint64_t windowFrames;
     };
-    for (const Example &example : {Example{k30Fps, 60}, Example{{.numerator = 30000, .denominator = 1001}, 59},
-                                   Example{k60Fps, 120}})
+    for (const Example &example :
+         {Example{k30Fps, 60}, Example{{.numerator = 30000, .denominator = 1001}, 59}, Example{k60Fps, 120}})
     {
         CAPTURE(example.windowFrames);
         InferenceStream stream;
