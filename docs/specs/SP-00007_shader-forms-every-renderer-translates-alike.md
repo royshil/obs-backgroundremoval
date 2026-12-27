@@ -44,9 +44,8 @@ its translator, and the plugin does not depend on which version fixes it.
    Direct3D 11, which binds the textures of a shader by their order, then binds the others one
    register off.
 4. Each replacement has a comment that names the backend and what it gets wrong.
-5. CI runs the quality cases, which compare the output with reference values, on OpenGL and on
-   Metal (SP-03000), so that a form that one of them translates wrongly fails there. Direct3D 11 is
-   checked on Windows machines outside CI.
+5. CI runs the applicable quality cases on OpenGL on Ubuntu. Pushes to main and release tags
+   also run applicable quality cases on Metal and Direct3D 11 (SP-00030, SP-03000).
 
 ## Known limits
 
