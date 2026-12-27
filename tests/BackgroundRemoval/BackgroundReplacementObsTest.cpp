@@ -15,6 +15,8 @@
 
 #include <obs.h>
 
+#include <BackgroundRemoval/FilterContext.hpp>
+
 #include "ObsHarness.hpp"
 
 using namespace ObsHarness;
@@ -209,12 +211,81 @@ TEST_CASE("SP-02003.2 MediaPipe Landscape removes the background")
     CHECK(backgroundIsRemoved(output));
 }
 
-TEST_CASE("SP-02003.4 A missing replacement image leaves the background transparent")
+TEST_CASE("SP-02003.4 A missing replacement image stops drawing until recreation")
 {
-    const Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"))}});
+    constexpr auto zeroBlur = R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 0)";
+    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"), zeroBlur)}});
+    const auto creation = pipelineCreatedLine(1280, 720);
+    REQUIRE(countLogLines(creation) == 1);
     const Image output = scene.capture();
     checkFrameSize(output);
-    CHECK(backgroundIsRemoved(output));
+    CHECK(std::ranges::all_of(output.rgba, [](std::uint8_t value) { return value == 0; }));
+    const auto missing = testDataFile("does-not-exist.png");
+    for (const auto blur : {R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 8)", zeroBlur})
+    {
+        scene.update(scene.backgroundRemoval(), replacement(missing, blur));
+        CHECK(std::ranges::all_of(scene.capture().rgba, [](std::uint8_t value) { return value == 0; }));
+    }
+    CHECK(countLogLines(creation) == 1);
+
+    clearLog();
+    scene.update(scene.backgroundRemoval(), replacement(kQuadrants, zeroBlur));
+    CHECK(countLogLines(creation) == 1);
+    const Image recovered = scene.capture();
+    checkOpaqueFrame(recovered);
+    checkUpperQuadrants(recovered);
+}
+
+TEST_CASE("SP-02003.11 A replacement path changed after tick recovers on the next tick")
+{
+    constexpr auto zeroBlur = R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 0)";
+    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(kSquareQuadrants, zeroBlur)}});
+    REQUIRE(opaque(scene.capture()));
+    clearLog();
+
+    auto *const filter = scene.backgroundRemoval();
+    const OBSDataAutoRelease settings = obs_data_create_from_json(replacement(kQuadrants, zeroBlur).c_str());
+    REQUIRE(settings.Get() != nullptr);
+    auto *const context = obs_obj_get_data(filter);
+    REQUIRE(context != nullptr);
+    const Image stopped = capture(scene.source(), [&] {
+        // Start a frame even if OBS already drew the source in its main render. Then call
+        // update directly so libobs does not defer it to the next tick.
+        BackgroundRemoval::videoTick(context, 1.0f / 30.0f);
+        BackgroundRemoval::update(context, settings);
+    });
+    checkFrameSize(stopped);
+    CHECK(std::ranges::all_of(stopped.rgba, [](std::uint8_t value) { return value == 0; }));
+
+    const Image recovered = scene.capture();
+    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 1);
+    checkOpaqueFrame(recovered);
+    checkUpperQuadrants(recovered);
+}
+
+TEST_CASE("SP-02003.12 A pipeline selection changed after tick suppresses the old output")
+{
+    constexpr auto unprocessed = R"({"v2_PipelineId": 0, "v2_BlurBg": true, "v2_BlurBg_Factor": 0})";
+    Scene scene(kPortrait, {{kBackgroundRemovalId, unprocessed}});
+    REQUIRE(opaque(scene.capture()));
+    clearLog();
+
+    const OBSDataAutoRelease settings = obs_data_create_from_json(R"({"v2_PipelineId": 5318912, "v2_BlurBg": false})");
+    REQUIRE(settings.Get() != nullptr);
+    auto *const context = obs_obj_get_data(scene.backgroundRemoval());
+    REQUIRE(context != nullptr);
+    const Image stopped = capture(scene.source(), [&] {
+        // Start a frame and apply the setting before the next draw, without libobs deferring it.
+        BackgroundRemoval::videoTick(context, 1.0f / 30.0f);
+        BackgroundRemoval::update(context, settings);
+    });
+    checkFrameSize(stopped);
+    CHECK(std::ranges::all_of(stopped.rgba, [](std::uint8_t value) { return value == 0; }));
+
+    const Image recovered = scene.capture();
+    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 1);
+    checkFrameSize(recovered);
+    CHECK(backgroundIsRemoved(recovered));
 }
 
 TEST_CASE("SP-02003.5 The replacement image is visible")
@@ -298,17 +369,20 @@ TEST_CASE("SP-03008.4 An image of another shape covers the output")
     checkPersonOverQuadrants(kSquareQuadrants);
 }
 
-TEST_CASE("SP-03008.2 The background is removed while there is no image")
+TEST_CASE("SP-03008.2 Nothing is drawn while there is no replacement image")
 {
-    const Reference reference = makeReference();
-    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(testDataFile("does-not-exist.png"))}});
+    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(kQuadrants)}});
+    clearLog();
+    scene.update(scene.backgroundRemoval(), replacement(testDataFile("does-not-exist.png")));
     REQUIRE(eventually([] {
         const auto lines = logLines();
         return std::ranges::any_of(lines, [](const std::string &line) {
             return line.find("background image could not be loaded") != line.npos;
         });
     }));
-    CHECK(maxDifference(scene.capture(), reference.removed) <= 1);
+    const Image output = scene.capture();
+    checkFrameSize(output);
+    CHECK(std::ranges::all_of(output.rgba, [](std::uint8_t value) { return value == 0; }));
 }
 
 TEST_CASE("SP-03008.3 The blur blurs the image behind the person")

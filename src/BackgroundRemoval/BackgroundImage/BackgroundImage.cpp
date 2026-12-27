@@ -16,7 +16,7 @@ BackgroundImage::~BackgroundImage() noexcept
     destroyTexture();
 }
 
-void BackgroundImage::setPath(const std::string &path) noexcept
+void BackgroundImage::setPath(std::string_view path)
 {
     if (file_.setPath(path))
     {

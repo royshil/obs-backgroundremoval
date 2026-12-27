@@ -75,3 +75,10 @@ Feature: Startup decision
       | check                     |
       | "check_for_updates" false |
       | no "check_for_updates"    |
+
+  @SP-01034.7
+  Scenario: Startup wait allocation failure suppresses fallback and logging
+    When scheduling or advancing the wait fails with an allocation exception
+    Then no fallback or log is issued
+    When the wait fails with an ordinary exception
+    Then the failure is logged and the fallback is called once

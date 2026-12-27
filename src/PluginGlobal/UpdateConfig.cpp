@@ -331,45 +331,29 @@ bool setCheckForUpdatesLocked(bool enabled)
 
 // Whether NO_STARTUP_DIALOG.txt exists in the config directory of the plugin, which turns the startup dialog off.
 // When the file cannot be looked for, the startup dialog is treated as turned off, which is the side of silence.
-bool startupDialogDisabled() noexcept
-try
+bool startupDialogDisabled()
 {
     const ModuleString path = modulePath("NO_STARTUP_DIALOG.txt");
     return !path || os_file_exists(path.get());
 }
-catch (...)
-{
-    return true;
-}
 
 // Commits version as the stored version when this is certainly the first startup after an install or an update,
 // and returns true only when that commit has succeeded.
-bool commitPluginVersion(std::string_view version) noexcept
-try
+bool commitPluginVersion(std::string_view version)
 {
     const std::lock_guard lock(g_updateConfigMutex);
     return commitPluginVersionLocked(version);
 }
-catch (...)
-{
-    return false;
-}
 
 } // namespace
 
-bool setCheckForUpdates(bool enabled) noexcept
-try
+bool setCheckForUpdates(bool enabled)
 {
     const std::lock_guard lock(g_updateConfigMutex);
     return setCheckForUpdatesLocked(enabled);
 }
-catch (...)
-{
-    return false;
-}
 
-bool checkForUpdatesEnabled() noexcept
-try
+bool checkForUpdatesEnabled()
 {
     const std::lock_guard lock(g_updateConfigMutex);
     const ModuleString updateConfigPath = modulePath("update.ini");
@@ -381,18 +365,29 @@ try
     return config && config_has_user_value(config.get(), kSection, kCheckForUpdates) &&
            config_get_bool(config.get(), kSection, kCheckForUpdates);
 }
-catch (...)
-{
-    return false;
-}
 
 StartupAction decideStartup(std::string_view version) noexcept
+try
 {
     if (!startupDialogDisabled() && commitPluginVersion(version))
     {
         return StartupAction::ShowDialog;
     }
     return checkForUpdatesEnabled() ? StartupAction::FetchLatestVersion : StartupAction::None;
+}
+catch (const std::bad_alloc &)
+{
+    return StartupAction::None;
+}
+catch (const std::exception &exception)
+{
+    obs_log_warning("Failed to decide startup: %s", exception.what());
+    return StartupAction::None;
+}
+catch (...)
+{
+    obs_log_warning("Failed to decide startup: Unknown error");
+    return StartupAction::None;
 }
 
 } // namespace PluginGlobal::UpdateConfig

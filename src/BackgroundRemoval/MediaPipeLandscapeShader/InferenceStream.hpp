@@ -4,7 +4,6 @@
 
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -50,8 +49,7 @@ class InferenceStream final
         {
             gate_.emplace(InferenceGate::Parameters{
                 .tolerance = tolerance,
-                .windowFrames =
-                    std::max<std::uint64_t>(InferenceGate::windowFrames(kWindowMilliseconds, *canvasRate), 1),
+                .windowFrames = InferenceGate::windowFrames(kWindowMilliseconds, *canvasRate),
             });
             rate_ = *canvasRate;
         }

@@ -1,0 +1,4 @@
+Repository: https://github.com/obsproject/obs-deps
+Archive: https://github.com/obsproject/obs-deps/releases/download/2024-05-08/windows-deps-2024-05-08-x64.zip
+Archive-SHA256: 773c87a0d173125ef2768aaca6f6de64a7d6053213cc9f7d3970a301152042d8
+Path: lib/libcurl_imp.lib

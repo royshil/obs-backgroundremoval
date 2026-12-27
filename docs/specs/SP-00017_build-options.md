@@ -40,11 +40,13 @@ are therefore switched on explicitly, and their names say what they do.
    writes nothing to `update.ini` when it is closed. The startup procedure and the rest of the
    About dialog behave the same.
 3. Every build of CI sets `ENABLE_UPDATE_CHECKER`. Beyond that:
-    - The Ubuntu, Debian and Arch Linux jobs build and run the tests, and the quality job runs the
+    - The Ubuntu, Debian, Fedora and Arch Linux jobs build and run the tests, and the quality job runs the
       quality cases (SP-03000). The DEB and RPM jobs build the packages only, without the tests.
-    - The macOS verify job runs OpenGL and Metal tests from one build, according to SP-00030.
-      The macOS package job runs its tests with Metal and omits them in a release build.
-    - The Windows job builds the plugin only, without the tests.
+    - The macOS build job runs graphics smoke on OpenGL and Metal. The verify job runs Metal
+      regression tests and includes QA on push events (SP-00030).
+      The macOS and Windows package jobs build with tests disabled.
+    - The Windows build job runs smoke tests. The verify job runs Direct3D 11 regression tests
+      and includes QA on push events (SP-00030).
 4. The deployment target of macOS defaults to 13.0. CI build and verify jobs use arm64.
    The macOS package job builds a universal binary for arm64 and x86_64.
 

@@ -5,7 +5,7 @@
 #pragma once
 
 #include <cstdint>
-#include <string>
+#include <string_view>
 
 #include <obs.h>
 
@@ -37,7 +37,7 @@ class BackgroundImage final
     /// Chooses the file to show. A path other than the current one drops the image at once, and the
     /// next tick() loads the new one; an empty path loads none. An empty path or a file that cannot
     /// be decoded is logged as a warning.
-    void setPath(const std::string &path) noexcept;
+    void setPath(std::string_view path);
 
     /// Loads the file of a new path, and loads the file again when its modification time changed
     /// since it was last loaded. Call it once per frame with the seconds since the previous call.

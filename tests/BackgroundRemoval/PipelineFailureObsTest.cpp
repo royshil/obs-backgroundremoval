@@ -56,3 +56,26 @@ TEST_CASE("SP-01029.1 A pipeline that cannot be created draws nothing")
     REQUIRE(waitFrames(2));
     CHECK(countLogLinesStartingWith(kCreating) == 0);
 }
+
+TEST_CASE("SP-01029.2 Failed recreation keeps a crashed filter blank")
+{
+    const SourceSpec small{"color_source_v3", R"({"width": 1280, "height": 16})"};
+    const std::string missingImage = R"({"v2_ReplaceBg": true, "v2_BlurBg": true, "v2_BlurBg_Factor": 0})";
+    Scene scene(small, {{kBackgroundRemovalId, R"({"v2_BlurBg": true, "v2_BlurBg_Factor": 0})"}});
+    REQUIRE(opaqueShare(scene.capture()) == 1.0);
+    scene.update(scene.backgroundRemoval(), missingImage);
+    REQUIRE(countLogLines(pipelineCreatedLine(1280, 16)) == 1);
+    REQUIRE(nothingDrawn(scene.capture()));
+
+    clearLog();
+    scene.update(scene.source(), kTooWide.settingsJson);
+    CHECK(countLogLines(kCreated) == 1);
+    CHECK(countLogLinesStartingWith(kFailed) == 1);
+    CHECK(nothingDrawn(capture(scene.source(), 1280, 16)));
+
+    clearLog();
+    scene.update(scene.source(), small.settingsJson);
+    scene.update(scene.backgroundRemoval(), R"({"v2_ReplaceBg": false, "v2_PipelineId": 5325824})");
+    CHECK(countLogLinesStartingWith(kCreating) == 0);
+    CHECK(nothingDrawn(scene.capture()));
+}

@@ -181,6 +181,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         endforeach()
     endif()
 
+    # The direct filter callbacks in the path-change test link plugin code that needs obs_current_module.
     add_executable(
         BackgroundRemovalObsTest
         BackgroundImageObsTest.cpp
@@ -195,6 +196,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         MPLSOpsEffectBenchObsTest.cpp
         InferenceObsTest.cpp
         PerformanceObsTest.cpp
+        "${PLUGIN_SOURCE_DIR}/plugin-main.c"
     )
     target_link_libraries(BackgroundRemovalObsTest PRIVATE BackgroundRemovalObsHarness)
     add_dependencies(BackgroundRemovalObsTest obs-backgroundremoval)
@@ -209,6 +211,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01009.1
         SP-01010.1
         SP-01011.1
+        SP-01011.2
         SP-01012.1
         SP-01012.2
         SP-01012.3
@@ -221,6 +224,11 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01022.4
         SP-01024.1
         SP-01024.2
+        SP-01024.3
+        SP-01024.4
+        SP-01024.5
+        SP-01024.6
+        SP-01024.7
         SP-01025.1
         SP-01025.3
         SP-01025.4
@@ -238,6 +246,8 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-02003.8
         SP-02003.9
         SP-02003.10
+        SP-02003.11
+        SP-02003.12
     )
     # QA reference comparisons, run by CI on the configured renderer.
     set(OBS_QUALITY_CASES
@@ -267,7 +277,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         set(cases ${OBS_SPEC_CASES} ${OBS_QUALITY_CASES} ${OBS_PERFORMANCE_CASES})
         # Metal aborts on the oversized texture descriptor in SP-01029. OpenGL and D3D11 report a failure.
         if(NOT backend STREQUAL "metal")
-            list(APPEND cases SP-01029.1)
+            list(APPEND cases SP-01029.1 SP-01029.2)
         endif()
         add_spec_tests(BackgroundRemovalObsTest "${backend}" ${cases})
         set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES TIMEOUT 300 RESOURCE_LOCK gpu)

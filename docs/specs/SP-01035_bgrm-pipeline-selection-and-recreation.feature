@@ -32,7 +32,7 @@ Feature: Pipeline selection and recreation
       Then the pipeline is to be recreated once after each change
 
     @SP-01035.3
-    Scenario: The replacement and the image never recreate the pipeline
+    Scenario: Changing the replacement settings does not recreate a working pipeline
       When "v2_ReplaceBg" is set to true with an image in "v2_BgImagePath"
       And "v2_BgImagePath" is set to another image
       And "v2_ReplaceBg" is set to false

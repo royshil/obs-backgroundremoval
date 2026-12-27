@@ -82,10 +82,17 @@ class RenderStateGuard final
 
 MPLSPipeline::MPLSPipeline(obs_data_t *settings, const BackgroundImage &backgroundImage, obs_source_t *source,
                            std::uint32_t sourceWidth, std::uint32_t sourceHeight)
-    : settings_(settings), backgroundImage_(backgroundImage), source_(source), network_(ops_), compositor_(ops_),
-      sourceWidth_(sourceWidth), sourceHeight_(sourceHeight)
+    : MPLSPipeline(settings, backgroundImage, source, sourceWidth, sourceHeight, FrameOperations{})
 {
-    if (!settings_ || !source_ || sourceWidth_ == 0 || sourceHeight_ == 0)
+}
+
+MPLSPipeline::MPLSPipeline(obs_data_t *settings, const BackgroundImage &backgroundImage, obs_source_t *source,
+                           std::uint32_t sourceWidth, std::uint32_t sourceHeight, FrameOperations frameOperations)
+    : settings_(settings), backgroundImage_(backgroundImage), source_(source), frameOperations_(frameOperations),
+      network_(ops_), compositor_(ops_), sourceWidth_(sourceWidth), sourceHeight_(sourceHeight)
+{
+    if (!settings_ || !source_ || sourceWidth_ == 0 || sourceHeight_ == 0 || !frameOperations_.prepare ||
+        !frameOperations_.observe)
     {
         throw std::invalid_argument("MPLSPipeline requires settings, a source and a frame size");
     }
@@ -112,6 +119,7 @@ MPLSPipeline::~MPLSPipeline() noexcept = default;
 
 auto MPLSPipeline::update() noexcept -> bool
 {
+    settingsChangedAfterPreparation_ = !stream_.frameDue();
     // Without refinement the probability is drawn as it is, compared with 0.5.
     const bool refineMask = obs_data_get_bool(settings_, kRefineMaskEnabledKey);
     compositor_.setMaskRefinement(!refineMask ? MPLSCompositor::MaskRefinement::kNone
@@ -136,6 +144,11 @@ auto MPLSPipeline::update() noexcept -> bool
 
 void MPLSPipeline::videoTick(float seconds) noexcept
 {
+    if (failed_)
+    {
+        return;
+    }
+    settingsChangedAfterPreparation_ = false;
     stream_.tick(seconds, canvasFrameRate(), tolerance_, [this](InferenceGate &gate, bool ranNetwork) noexcept {
         return observeStagedFrame(gate, ranNetwork);
     });
@@ -150,20 +163,23 @@ auto MPLSPipeline::observeStagedFrame(InferenceGate &gate, bool ranNetwork) noex
     // Waits for the copy if the GPU has not finished it.
     if (gs_stagesurface_map(inputStage_.get(), &data, &linesize))
     {
-        try
+        if (data && linesize >= kModelWidth * 4)
         {
-            request = gate.observe(data, linesize, ranNetwork);
-        }
-        catch (const std::bad_alloc &)
-        {
-        }
-        catch (const std::exception &exception)
-        {
-            obs_log(LOG_ERROR, "MPLSPipeline failed to observe a frame: %s", exception.what());
-        }
-        catch (...)
-        {
-            obs_log(LOG_ERROR, "MPLSPipeline failed to observe a frame: Unknown error");
+            try
+            {
+                request = frameOperations_.observe(gate, data, linesize, ranNetwork);
+            }
+            catch (const std::bad_alloc &)
+            {
+            }
+            catch (const std::exception &exception)
+            {
+                obs_log(LOG_ERROR, "MPLSPipeline failed to observe a frame: %s", exception.what());
+            }
+            catch (...)
+            {
+                obs_log(LOG_ERROR, "MPLSPipeline failed to observe a frame: Unknown error");
+            }
         }
         gs_stagesurface_unmap(inputStage_.get());
     }
@@ -171,14 +187,30 @@ auto MPLSPipeline::observeStagedFrame(InferenceGate &gate, bool ranNetwork) noex
     return request;
 }
 
+void MPLSPipeline::drawPreparedFrame() noexcept
+{
+    // Each final shader applies the selected treatment to every fragment it writes.
+    compositor_.draw(MPLSOpsEffect::wrap(sourceTexture_.get()));
+    if (const char *const technique = ops_.failedTechnique())
+    {
+        failed_ = true;
+        obs_log(LOG_ERROR, "MPLSPipeline could not draw technique %s", technique);
+    }
+}
+
 void MPLSPipeline::videoRender() noexcept
 {
     // The filter context recreates the pipeline when the target's size changes; until then, and
     // after a failure, draw nothing rather than the unfiltered background.
     obs_source_t *const target = obs_filter_get_target(source_);
-    if (failed_ || !target || obs_source_get_base_width(target) != sourceWidth_ ||
+    if (failed_ || settingsChangedAfterPreparation_ || !target || obs_source_get_base_width(target) != sourceWidth_ ||
         obs_source_get_base_height(target) != sourceHeight_)
     {
+        return;
+    }
+    if (replaceBackground_ && !backgroundImage_.texture())
+    {
+        failed_ = true;
         return;
     }
     const std::uint32_t width = sourceWidth_;
@@ -188,13 +220,14 @@ void MPLSPipeline::videoRender() noexcept
     // process it on the first, and draw the same composite again on the others.
     if (!stream_.frameDue())
     {
-        compositor_.draw(MPLSOpsEffect::wrap(sourceTexture_.get()));
+        drawPreparedFrame();
         return;
     }
 
     try
     {
         RenderStateGuard guard;
+        ops_.resetPassFailure();
         vec4 zero;
         vec4_zero(&zero);
 
@@ -223,26 +256,35 @@ void MPLSPipeline::videoRender() noexcept
         // The first frame of a stream runs the network, and so does every frame the gate requests;
         // the others keep the probability of the last frame that ran it, in the same stream
         // (SP-00023).
-        if (stream_.networkDue())
+        const bool runNetwork = stream_.networkDue();
+        if (runNetwork)
         {
             network_.infer();
-            ++inferences_;
         }
-        // Until the background image is loaded, and when it cannot be, the background is removed (SP-00001).
+        // The filter context only renders a replacement pipeline while it holds a usable image (SP-00010).
         background_ = MPLSOpsEffect::wrap(replaceBackground_ ? backgroundImage_.texture() : nullptr);
         compositor_.setBackground(background_.texture ? &background_ : nullptr);
-        compositor_.prepare(MPLSOpsEffect::wrap(sourceTexture_.get()), MPLSOpsEffect::wrap(ops_.probability()));
+        frameOperations_.prepare(compositor_, MPLSOpsEffect::wrap(sourceTexture_.get()),
+                                 MPLSOpsEffect::wrap(ops_.probability()));
+        if (const char *const technique = ops_.failedTechnique())
+        {
+            failed_ = true;
+            obs_log(LOG_ERROR, "MPLSPipeline could not prepare technique %s", technique);
+            return;
+        }
         gs_stage_texture(inputStage_.get(), ops_.inputTexture());
-        ++processedFrames_;
         stream_.frameProcessed(canvasFrameRate(), tolerance_);
+        ++processedFrames_;
+        inferences_ += runNetwork;
     }
     catch (const std::bad_alloc &)
     {
+        failed_ = true;
         return;
     }
     catch (const MPLSEffectError &error)
     {
-        obs_log(LOG_ERROR, "MPLSPipeline failed: %s: %s", error.what(), error.name());
+        obs_log(LOG_ERROR, "MPLSPipeline failed: %s: %s", error.what(), error.detail());
         failed_ = true;
         return;
     }
@@ -258,8 +300,14 @@ void MPLSPipeline::videoRender() noexcept
         failed_ = true;
         return;
     }
+    catch (...)
+    {
+        failed_ = true;
+        obs_log(LOG_ERROR, "MPLSPipeline failed: Unknown error");
+        return;
+    }
 
-    compositor_.draw(MPLSOpsEffect::wrap(sourceTexture_.get()));
+    drawPreparedFrame();
 }
 
 } // namespace BackgroundRemoval

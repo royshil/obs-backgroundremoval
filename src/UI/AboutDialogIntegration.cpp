@@ -18,6 +18,7 @@
 #include <obs-module.h>
 
 #include <PluginGlobal/PluginLoader.h>
+#include <PluginGlobal/StartupWait.hpp>
 #include <PluginGlobal/UpdateConfig.hpp>
 #include <plugin-support.h>
 
@@ -46,29 +47,29 @@ void checkModalDialog(QObject *waiter, void (*callback)() noexcept)
         return;
     }
 
-    // A Qt callback, so no exception may leave it (SP-00020).
+    // A Qt callback, so no exception may leave it (SP-00031).
     const auto recheck = [modal, waiter, callback]() noexcept {
+        PluginGlobal::runStartupWait(
+            "Failed to wait for modal dialogs",
+            [&] {
+                QObject::disconnect(modal, nullptr, waiter, nullptr);
+                scheduleModalDialogCheck(waiter, callback);
+                return true;
+            },
+            PluginGlobal::fetchRemoteLatestVersionAsync);
+    };
+    const auto destroyed = QObject::connect(modal, &QObject::destroyed, waiter, recheck);
+    if (auto *const dialog = qobject_cast<QDialog *>(modal))
+    {
         try
         {
-            QObject::disconnect(modal, nullptr, waiter, nullptr);
-            scheduleModalDialogCheck(waiter, callback);
-        }
-        catch (const std::bad_alloc &)
-        {
-        }
-        catch (const std::exception &exception)
-        {
-            obs_log_warning("Failed to wait for modal dialogs: %s", exception.what());
+            QObject::connect(dialog, &QDialog::finished, waiter, recheck);
         }
         catch (...)
         {
-            obs_log_warning("Failed to wait for modal dialogs: Unknown error");
+            QObject::disconnect(destroyed);
+            throw;
         }
-    };
-    QObject::connect(modal, &QObject::destroyed, waiter, recheck);
-    if (auto *const dialog = qobject_cast<QDialog *>(modal))
-    {
-        QObject::connect(dialog, &QDialog::finished, waiter, recheck);
     }
 }
 
@@ -76,23 +77,15 @@ void checkModalDialog(QObject *waiter, void (*callback)() noexcept)
 // OBS_FRONTEND_EVENT_FINISHED_LOADING, so the wizard is open when the first check runs.
 void scheduleModalDialogCheck(QObject *waiter, void (*callback)() noexcept)
 {
-    // A Qt callback, so no exception may leave it (SP-00020).
+    // A Qt callback, so no exception may leave it (SP-00031).
     QTimer::singleShot(0, waiter, [waiter, callback]() noexcept {
-        try
-        {
-            checkModalDialog(waiter, callback);
-        }
-        catch (const std::bad_alloc &)
-        {
-        }
-        catch (const std::exception &exception)
-        {
-            obs_log_warning("Failed to check for modal dialogs: %s", exception.what());
-        }
-        catch (...)
-        {
-            obs_log_warning("Failed to check for modal dialogs: Unknown error");
-        }
+        PluginGlobal::runStartupWait(
+            "Failed to check for modal dialogs",
+            [&] {
+                checkModalDialog(waiter, callback);
+                return true;
+            },
+            PluginGlobal::fetchRemoteLatestVersionAsync);
     });
 }
 
@@ -139,7 +132,7 @@ bool show()
     auto *dialog = new AboutDialog(QString::fromUtf8(PLUGIN_VERSION), parent, updateNotificationsEnabled);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
 #ifdef PLUGIN_ENABLE_UPDATE_CHECKER
-    // A Qt callback, so no exception may leave it (SP-00020).
+    // A Qt callback, so no exception may leave it (SP-00031).
     QObject::connect(dialog, &QDialog::finished, dialog, [dialog](int) noexcept {
         try
         {

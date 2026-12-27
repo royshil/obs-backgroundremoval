@@ -168,7 +168,7 @@ constexpr const char *kCompositorTechniqueNames[] = {"RefineMask",          "Cop
                                                      "Downsample",          "Upsample",          "DrawFrame",
                                                      "DrawBlurred"};
 
-// The effect source, joined once.
+// Dynamic string: joins the shared shader fragments once for libobs to compile as a single effect.
 auto makeEffectCode() -> std::string
 {
     std::string code(kDeclarations);
@@ -184,7 +184,7 @@ auto requireParam(gs_effect_t *effect, const char *name) -> gs_eparam_t *
     gs_eparam_t *const param = gs_effect_get_param_by_name(effect, name);
     if (!param)
     {
-        throw MPLSEffectError(MPLSEffectError::Missing::kParameter, name);
+        throw MPLSEffectError(MPLSEffectError::Reason::kParameter, name);
     }
     return param;
 }
@@ -210,13 +210,13 @@ MPLSEffect::MPLSEffect(gs_effect_t *effect)
     // checked by MPLSOpsEffect.
     if (!gs_effect_get_technique(effect, "Draw"))
     {
-        throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, "Draw");
+        throw MPLSEffectError(MPLSEffectError::Reason::kTechnique, "Draw");
     }
     for (const char *technique : kCompositorTechniqueNames)
     {
         if (!gs_effect_get_technique(effect, technique))
         {
-            throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, technique);
+            throw MPLSEffectError(MPLSEffectError::Reason::kTechnique, technique);
         }
     }
 }
@@ -229,7 +229,8 @@ const MPLSEffect &makeMPLSEffect()
     static std::unique_ptr<char, void (*)(void *)> s_errorString(s_pErrorString, &bfree);
     if (!s_effect)
     {
-        throw std::runtime_error(s_pErrorString ? s_pErrorString : "Unknown error");
+        throw MPLSEffectError(MPLSEffectError::Reason::kCompilation,
+                              s_errorString ? s_errorString.get() : "No compiler diagnostic");
     }
     static const MPLSEffect s_mplsEffect(s_effect);
     return s_mplsEffect;
@@ -258,7 +259,7 @@ auto requireTechnique(gs_effect_t *effect, const char *name) -> const char *
 {
     if (!gs_effect_get_technique(effect, name))
     {
-        throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, name);
+        throw MPLSEffectError(MPLSEffectError::Reason::kTechnique, name);
     }
     return name;
 }
@@ -424,13 +425,27 @@ auto MPLSOpsEffect::meanPass(const Layer &reader, const Tensor &a, bool addsB) c
 
 // Draws a pass. Every texture parameter is set in the loop body, right before the draw it is for;
 // the end of the loop clears them all.
+auto MPLSOpsEffect::beginPass(const char *technique) noexcept -> bool
+{
+    if (failedTechnique_)
+    {
+        return false;
+    }
+    if (gs_effect_loop(effect_.effect, technique))
+    {
+        return true;
+    }
+    failedTechnique_ = technique;
+    return false;
+}
+
 void MPLSOpsEffect::draw(const char *technique, gs_texture_t *target, std::uint32_t width, std::uint32_t height,
                          const PassTextures &textures) noexcept
 {
     gs_set_render_target_with_color_space(target, nullptr, GS_CS_SRGB);
     gs_ortho(0.0F, static_cast<float>(width), 0.0F, static_cast<float>(height), -100.0F, 100.0F);
     gs_set_viewport(0, 0, toInt(width), toInt(height));
-    while (gs_effect_loop(effect_.effect, technique))
+    for (bool pass = beginPass(technique); pass; pass = gs_effect_loop(effect_.effect, technique))
     {
         gs_effect_set_texture(effect_.epTensor, textures.tensor);
         gs_effect_set_texture(effect_.epScale, textures.scale);
@@ -601,7 +616,7 @@ void MPLSOpsEffect::run(const RefineMaskOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, "RefineMask"))
+    for (bool pass = beginPass("RefineMask"); pass; pass = gs_effect_loop(effect_.effect, "RefineMask"))
     {
         gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
         gs_effect_set_texture(effect_.epImage, nullptr);
@@ -618,7 +633,7 @@ void MPLSOpsEffect::run(const CopyMaskOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, "CopyMask"))
+    for (bool pass = beginPass("CopyMask"); pass; pass = gs_effect_loop(effect_.effect, "CopyMask"))
     {
         gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
         gs_effect_set_texture(effect_.epImage, nullptr);
@@ -632,7 +647,7 @@ void MPLSOpsEffect::run(const GuideOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, "Guide"))
+    for (bool pass = beginPass("Guide"); pass; pass = gs_effect_loop(effect_.effect, "Guide"))
     {
         gs_effect_set_texture(effect_.epImage, textureOf(op.frame));
         gs_effect_set_texture(effect_.epProbability, textureOf(op.probability));
@@ -648,7 +663,8 @@ void MPLSOpsEffect::run(const BoxFilterOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, op.vertical ? "BoxFilterVertical" : "BoxFilterHorizontal"))
+    const char *const technique = op.vertical ? "BoxFilterVertical" : "BoxFilterHorizontal";
+    for (bool pass = beginPass(technique); pass; pass = gs_effect_loop(effect_.effect, technique))
     {
         gs_effect_set_texture(effect_.epGuide, textureOf(op.source));
         gs_effect_set_texture(effect_.epImage, nullptr);
@@ -666,7 +682,7 @@ void MPLSOpsEffect::run(const GuidedCoefficientsOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, "GuidedCoefficients"))
+    for (bool pass = beginPass("GuidedCoefficients"); pass; pass = gs_effect_loop(effect_.effect, "GuidedCoefficients"))
     {
         gs_effect_set_texture(effect_.epGuide, textureOf(op.means));
         gs_effect_set_texture(effect_.epImage, nullptr);
@@ -684,7 +700,7 @@ void MPLSOpsEffect::run(const GuidedFinalizeOp &op) noexcept
 {
     gs_enable_blending(false);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, "GuidedFinalize"))
+    for (bool pass = beginPass("GuidedFinalize"); pass; pass = gs_effect_loop(effect_.effect, "GuidedFinalize"))
     {
         gs_effect_set_texture(effect_.epImage, textureOf(op.frame));
         gs_effect_set_texture(effect_.epGuide, textureOf(op.coefficients));
@@ -701,7 +717,7 @@ void MPLSOpsEffect::run(const DownsampleOp &op) noexcept
     vec2 halfPixel;
     vec2_set(&halfPixel, op.halfPixel[0], op.halfPixel[1]);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, "Downsample"))
+    for (bool pass = beginPass("Downsample"); pass; pass = gs_effect_loop(effect_.effect, "Downsample"))
     {
         gs_effect_set_texture(effect_.epImage, textureOf(op.source));
         gs_effect_set_texture(effect_.epBlurred, nullptr);
@@ -718,7 +734,7 @@ void MPLSOpsEffect::run(const UpsampleOp &op) noexcept
     vec2 halfPixel;
     vec2_set(&halfPixel, op.halfPixel[0], op.halfPixel[1]);
     setTarget(textureOf(op.target), op.target.width, op.target.height);
-    while (gs_effect_loop(effect_.effect, "Upsample"))
+    for (bool pass = beginPass("Upsample"); pass; pass = gs_effect_loop(effect_.effect, "Upsample"))
     {
         gs_effect_set_texture(effect_.epBlurred, textureOf(op.lower));
         gs_effect_set_texture(effect_.epImage, textureOf(op.unblurred));
@@ -744,7 +760,7 @@ void MPLSOpsEffect::run(const ReplaceBackgroundOp &op) noexcept
     setTarget(textureOf(op.target), op.target.width, op.target.height);
     const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(true);
-    while (gs_effect_loop(effect_.effect, "ReplaceBackground"))
+    for (bool pass = beginPass("ReplaceBackground"); pass; pass = gs_effect_loop(effect_.effect, "ReplaceBackground"))
     {
         gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
         gs_effect_set_texture_srgb(effect_.epBackground, textureOf(op.background));
@@ -766,7 +782,7 @@ void MPLSOpsEffect::run(const RemoveBackgroundOp &op) noexcept
 {
     const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(true);
-    while (gs_effect_loop(effect_.effect, "RemoveBackground"))
+    for (bool pass = beginPass("RemoveBackground"); pass; pass = gs_effect_loop(effect_.effect, "RemoveBackground"))
     {
         gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
         gs_effect_set_texture(effect_.epMask, textureOf(op.mask));
@@ -783,7 +799,7 @@ void MPLSOpsEffect::run(const DrawFrameOp &op) noexcept
 {
     const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(true);
-    while (gs_effect_loop(effect_.effect, "DrawFrame"))
+    for (bool pass = beginPass("DrawFrame"); pass; pass = gs_effect_loop(effect_.effect, "DrawFrame"))
     {
         gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
         gs_effect_set_texture(effect_.epBlurred, nullptr);
@@ -798,7 +814,7 @@ void MPLSOpsEffect::run(const DrawBlurredOp &op) noexcept
 {
     const bool previousFramebufferSrgb = gs_framebuffer_srgb_enabled();
     gs_enable_framebuffer_srgb(true);
-    while (gs_effect_loop(effect_.effect, "DrawBlurred"))
+    for (bool pass = beginPass("DrawBlurred"); pass; pass = gs_effect_loop(effect_.effect, "DrawBlurred"))
     {
         gs_effect_set_texture_srgb(effect_.epImage, textureOf(op.frame));
         gs_effect_set_texture_srgb(effect_.epBlurred, textureOf(op.blurred));

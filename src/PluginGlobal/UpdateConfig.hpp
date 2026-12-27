@@ -25,9 +25,9 @@ enum class StartupAction
 [[nodiscard]] StartupAction decideStartup(std::string_view version) noexcept;
 
 // Commits the setting of update checks, keeping the stored version. Returns false when it was not committed.
-[[nodiscard]] bool setCheckForUpdates(bool enabled) noexcept;
+[[nodiscard]] bool setCheckForUpdates(bool enabled);
 
 // Whether update.ini opens and states check_for_updates as true.
-[[nodiscard]] bool checkForUpdatesEnabled() noexcept;
+[[nodiscard]] bool checkForUpdatesEnabled();
 
 } // namespace PluginGlobal::UpdateConfig

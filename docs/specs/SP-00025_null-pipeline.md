@@ -16,7 +16,7 @@ It runs no model. It is a way to hide the source with the filter and its setting
 ## Rationale
 
 Disabling the filter shows the source with its background, which is what the filter exists to
-prevent (SP-00001). A user who wants the camera gone for a moment, without losing the settings of
+prevent (SP-00031). A user who wants the camera gone for a moment, without losing the settings of
 the filter, needs a selection that keeps the background hidden. Drawing nothing is the one result
 that never discloses the background and needs nothing to be ready.
 

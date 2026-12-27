@@ -93,7 +93,7 @@ class InferenceGate final
     }
 
     /// The parameters with which a gate is created: T = 4 and M for W = 2 s at 30 frames per second by default, the
-    /// starting values of section 10 of SP-00022. T must be at least 1, and M at least 1.
+    /// starting values of section 10 of SP-00022. The profile requires T and M to be at least 1.
     struct Parameters
     {
         /// T: how many times its floor a block of a held frame may differ from s.

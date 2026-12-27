@@ -32,7 +32,8 @@ execution requirement or select a useful group of tests.
   effect on OpenGL and compares small output samples with a CPU calculation.
 - `opengl`, `metal`, and `d3d11` declare the graphics backends a Scenario covers.
   List each applicable backend. A renderer-backed CTest registration carries only the
-  backend label for that run.
+  backend label for that run. When the Scenario has no explicit backend tags, CTest uses the
+  backend selected by its registration.
 - `xvfb` marks a Scenario whose test needs an X display on Linux. Use it while the test
   initializes graphics or starts OBS Studio on Linux. Remove it when the Scenario can
   exercise the same product behavior without an X display. Other platforms run these
@@ -41,8 +42,7 @@ execution requirement or select a useful group of tests.
   Use it by default when a case asserts real elapsed time, sustained frame cadence, or
   continuity during rendering. An ordered change of state, a simulated frame sequence, or a
   timeout that bounds a test's wait does not by itself make a case a QA check.
-  PR and merge queue CI run QA on Ubuntu. Pushes to main and release tags also run QA on
-  Direct3D 11 and Metal.
+  PR and merge queue CI run QA on Ubuntu. Pushes to main also run QA on Direct3D 11 and Metal.
 - `no-ci` selects cases for verification on physical hardware only. Every CI test run
   excludes them. They may carry other labels, except `smoke`.
 

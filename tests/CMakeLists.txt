@@ -116,6 +116,7 @@ add_spec_tests(
     SP-01034.4
     SP-01034.5
     SP-01034.6
+    SP-01034.7
 )
 if(WIN32)
     set_tests_properties(${SPEC_REGISTERED_TEST_NAMES} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OBS_TEST_BIN_DIR}")

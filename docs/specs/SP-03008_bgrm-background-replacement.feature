@@ -22,9 +22,9 @@ Feature: Background replacement
     And every pixel of the background farther than 2 pixels from the edges of the quadrants has the color of its quadrant, within 2
 
   @SP-03008.2 @qa @xvfb
-  Scenario: The background is removed while there is no image
+  Scenario: Nothing is drawn while there is no replacement image
     When "v2_BgImagePath" is set to a file that does not exist
-    Then the output is that of the filter with default settings, within 1
+    Then every channel of every captured pixel is 0
 
   @SP-03008.3 @qa @xvfb
   Scenario: The blur blurs the image behind the person

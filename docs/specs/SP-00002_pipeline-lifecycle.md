@@ -26,32 +26,35 @@ a scene does not draw a source whose size is 0.
 
 1. The filter decides in `video_tick` whether to recreate the pipeline, and creates or destroys it
    inside the graphics context.
-2. The pipeline is recreated when the pipeline selection or the target's size changes, and never
-   for the background image, which the filter loads apart from the pipeline (SP-00010). A
-   selection that yields no pipeline, such as an unknown pipeline ID, is not tried again until one
-   of them changes again. A pipeline whose constructor throws stops the filter (Requirement 8).
+2. The pipeline is recreated when the pipeline selection or the target's size changes, a
+   successful settings update follows a failed settings update (SP-00031), or when
+   a pipeline that crashed for lack of a replacement image can resume with an image or with
+   replacement turned off (Requirement 10, SP-00010). Changing the image or replacement
+   settings does not recreate a working pipeline. A selection that yields no pipeline, such as
+   an unknown pipeline ID, is not tried again until the selection or size changes. A pipeline
+   whose constructor throws stops the filter (Requirement 8).
 3. The target's size is its base size, `obs_source_get_base_width/height(target)`. It reflects
    any size-changing filter before this one. `obs_source_get_width/height` of the parent source
    would return the size of its first filter, possibly this filter, under the parent's filter
    mutex. The filter reads the size in `video_render` while its parent is showing, and the next
    `video_tick` creates the pipeline for it. The first frame after the filter is created draws
    nothing. The frame in which the size changes is still passed to the pipeline of the old size,
-   which draws nothing for it (SP-00001), a transient state that is kept for simpler control.
+   which draws nothing for it (SP-00031), a transient state that is kept for simpler control.
 4. The filter implements neither `get_width` nor `get_height`, so that libobs reports the size of
    its target, with or without a pipeline. Without a pipeline the filter draws nothing at that size
-   (SP-00001).
+   (SP-00031).
 5. The filter creates no pipeline while its parent is not showing. A disabled filter keeps its
-   pipeline as a hot standby and keeps it current: users toggle filters quickly, and enabling one
-   must draw at once without recreating anything. libobs does not render a disabled filter, so it
+   pipeline as a hot standby and keeps it current. Enabling a filter with a working pipeline must
+   draw at once without recreating anything. libobs does not render a disabled filter, so it
    keeps the pipeline current with the selection and the settings, and follows a size change once
    it is rendered again.
 6. Effects are compiled once and shared by all pipelines and filters. `gs_effect_create` with a
    name never frees the effect and never reuses one, so a pipeline does not create its own.
 7. The frame is processed and drawn at the target's size. There is no setting that makes the
    output smaller: a source shown small is scaled by OBS after the filter.
-8. A pipeline throws from its constructor only on a failure that cannot be recovered from, such as
+8. A pipeline throws from its constructor only on an unrecoverable creation failure, such as
    an effect that does not compile. The filter logs it and creates no pipeline again for the rest of
-   its life, so it draws nothing (SP-00001, SP-00020). `std::bad_alloc` stops it the same way but is
+   its life, so it draws nothing (SP-00031). `std::bad_alloc` stops it the same way but is
    not logged. A failure that the user can fix, such as an unknown pipeline ID or a background
    image that cannot be loaded, throws nothing.
 9. A frame is processed once. OBS calls `video_render` once for every view that shows the source,
@@ -65,6 +68,12 @@ a scene does not draw a source whose size is 0.
    same composite. A `video_render` that draws nothing because the target's size differs
    (Requirement 3) leaves the frame unprocessed. The null pipeline has nothing to process per
    frame.
+10. A pipeline that was created successfully becomes `crashed` if it encounters an unrecoverable
+    failure while rendering, such as an unrecoverable GPU failure, or if it requires a replacement
+    image and the filter holds none (SP-00010). The crashed instance draws
+    nothing for the rest of its life (SP-00031). The filter resumes drawing only after it
+    successfully creates a replacement under the recreation rules of Requirement 2 and that
+    replacement can draw. If the replacement's constructor throws, Requirement 8 applies.
 
 ## Verified by
 
@@ -83,6 +92,7 @@ a scene does not draw a source whose size is 0.
 - SP-01029: Pipeline creation failure
 - SP-01035: Pipeline selection and recreation
 - SP-02001: Preview only
+- SP-02003.4: A missing replacement image stops drawing until recreation
 - SP-03001: Rendering does not stall
 
 SP-01029 checks Requirement 8 through a target wider than any GPU texture, whose texture the

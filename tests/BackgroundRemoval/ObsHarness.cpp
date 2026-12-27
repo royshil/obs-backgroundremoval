@@ -399,8 +399,16 @@ auto capture(obs_source_t *source, std::uint32_t width, std::uint32_t height) ->
 
 auto capture(obs_source_t *source) -> Image
 {
+    return capture(source, [] {});
+}
+
+auto capture(obs_source_t *source, const std::function<void()> &beforeRender) -> Image
+{
     Image image;
-    onVideoThread([&] { image = renderAndRead(source, obs_source_get_width(source), obs_source_get_height(source)); });
+    onVideoThread([&] {
+        beforeRender();
+        image = renderAndRead(source, obs_source_get_width(source), obs_source_get_height(source));
+    });
     return image;
 }
 

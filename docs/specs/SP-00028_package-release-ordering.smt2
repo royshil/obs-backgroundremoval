@@ -75,6 +75,8 @@
     (release 0 true "a" 0 false "" 0))                ; 0~a0
 (define-fun github-pr ((run Int)) Release
     (release 0 true "gh" 0 true "pr" run))            ; 0~gh0~alpha.pr.<run>
+(define-fun github-queued ((run Int)) Release
+    (release 0 true "gh" 0 true "queued" run))        ; 0~gh0~alpha.queued.<run>
 (define-fun github-trunk ((run Int)) Release
     (release 0 true "gh" 0 true "trunk" run))         ; 0~gh0~alpha.trunk.<run>
 (define-fun github-tag () Release
@@ -85,6 +87,7 @@
     (release revision false "fc" dist false "" 0))    ; N.fcM
 
 (declare-const pr-run Int)
+(declare-const queued-run Int)
 (declare-const trunk-run Int)
 (declare-const older-run Int)
 (declare-const newer-run Int)
@@ -92,6 +95,7 @@
 (declare-const fedora-release Int)
 (declare-const fedora-dist Int)
 (assert (>= pr-run 1))
+(assert (>= queued-run 1))
 (assert (>= trunk-run 1))
 (assert (>= older-run 1))
 (assert (> newer-run older-run))
@@ -109,9 +113,15 @@
 (check-sat)
 (pop 1)
 
-(echo "GitHub pull request < GitHub trunk (SemVer, DEB and RPM)")
+(echo "GitHub pull request < GitHub merge queue (SemVer, DEB and RPM)")
 (push 1)
-(assert (not (older-in-all (github-pr pr-run) (github-trunk trunk-run))))
+(assert (not (older-in-all (github-pr pr-run) (github-queued queued-run))))
+(check-sat)
+(pop 1)
+
+(echo "GitHub merge queue < GitHub trunk (SemVer, DEB and RPM)")
+(push 1)
+(assert (not (older-in-all (github-queued queued-run) (github-trunk trunk-run))))
 (check-sat)
 (pop 1)
 
@@ -121,11 +131,12 @@
 (check-sat)
 (pop 1)
 
-(echo "Run numbers order the builds within pull request or trunk (SemVer, DEB and RPM)")
+(echo "Run numbers order the builds within pull request, merge queue and trunk (SemVer, DEB and RPM)")
 (push 1)
 (assert
     (not (and
         (older-in-all (github-pr older-run) (github-pr newer-run))
+        (older-in-all (github-queued older-run) (github-queued newer-run))
         (older-in-all (github-trunk older-run) (github-trunk newer-run)))))
 (check-sat)
 (pop 1)
@@ -143,37 +154,44 @@
 (pop 1)
 
 ; The pairs that are not adjacent in the adopted order.
-(echo "Local default < GitHub trunk and GitHub tag (DEB and RPM)")
+(echo "Local default < GitHub merge queue, trunk and tag (DEB and RPM)")
 (push 1)
 (assert
     (not (and
+        (older-in-both local-default (github-queued queued-run))
         (older-in-both local-default (github-trunk trunk-run))
         (older-in-both local-default github-tag))))
 (check-sat)
 (pop 1)
 
-(echo "GitHub pull request < GitHub tag (SemVer, DEB and RPM)")
+(echo "GitHub pull request < GitHub trunk and tag, and merge queue < tag (SemVer, DEB and RPM)")
 (push 1)
-(assert (not (older-in-all (github-pr pr-run) github-tag)))
+(assert
+    (not (and
+        (older-in-all (github-pr pr-run) (github-trunk trunk-run))
+        (older-in-all (github-pr pr-run) github-tag)
+        (older-in-all (github-queued queued-run) github-tag))))
 (check-sat)
 (pop 1)
 
-(echo "Local default, pull request and trunk < 0ubuntuN (DEB)")
+(echo "Local default, pull request, merge queue and trunk < 0ubuntuN (DEB)")
 (push 1)
 (assert
     (not (and
         (deb-less local-default (ubuntu-package ubuntu-revision))
         (deb-less (github-pr pr-run) (ubuntu-package ubuntu-revision))
+        (deb-less (github-queued queued-run) (ubuntu-package ubuntu-revision))
         (deb-less (github-trunk trunk-run) (ubuntu-package ubuntu-revision)))))
 (check-sat)
 (pop 1)
 
-(echo "Local default, pull request and trunk < N.fcM (RPM)")
+(echo "Local default, pull request, merge queue and trunk < N.fcM (RPM)")
 (push 1)
 (assert
     (not (and
         (rpm-less local-default (fedora-package fedora-release fedora-dist))
         (rpm-less (github-pr pr-run) (fedora-package fedora-release fedora-dist))
+        (rpm-less (github-queued queued-run) (fedora-package fedora-release fedora-dist))
         (rpm-less (github-trunk trunk-run) (fedora-package fedora-release fedora-dist)))))
 (check-sat)
 (pop 1)

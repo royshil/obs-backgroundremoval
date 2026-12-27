@@ -54,8 +54,10 @@ decision made from frame N applies to frame N + 1.
    top left.
 3. **Frame rate.** $F$ is the output frame rate of the canvas, `fps_num / fps_den` of
    `obs_get_video_info()`, reduced. $W$ is 2000 ms, and $M = \lfloor 2 F \rfloor$ is computed in
-   integers from it: 60 at 30 fps, 59 at 29.97 fps, 120 at 60 fps. Below 0.5 fps, where that is 0
-   and $W$ is shorter than section 10 of SP-00022 allows, $M$ is 1.
+   integers from it: 60 at 30 fps, 59 at 29.97 fps, 120 at 60 fps. This profile applies at canvas
+   rates of 0.5 fps or higher, where $W \ge 1/F$ as required by section 10 of SP-00022. The
+   pipeline does not check this lower bound. It applies to the canvas rate independently of
+   whether the source delivers a new frame on a given tick. SP-00031 still applies at any rate.
 4. **Arithmetic.** Luma in single precision, block differences in double precision, each the sum
    over the block divided once by $|B|$, a power of two.
 5. **Parameters.** $W = 2$ s, which the user cannot set. $T$ follows from the setting
@@ -81,7 +83,8 @@ decision made from frame N applies to frame N + 1.
     - the $F$ of the canvas differs from that of the stream, or libobs has no video and so no $F$;
     - the $T$ of the last `update` differs from that of the stream; or
     - the gate does not record the frame, because the staging surface cannot be mapped or
-      memory runs out.
+      memory runs out. A failed observation does not crash the pipeline. Discard the old stream
+      and infer again before drawing the next processed frame (SP-00031).
 
     Nothing else ends a stream while the pipeline lives. In particular, a change of $T$ that is
     undone before the next `video_tick` does not, and neither does a change of another setting. A
@@ -123,15 +126,16 @@ decision made from frame N applies to frame N + 1.
 - SP-01024: Once per video frame, whose frames processed include the frames held by the gate.
 - SP-01037: Inference stream, for requirements 3, 6, 8, 9 and 10: every condition that ends a stream,
   the $F$, $T$ and $M$ that a stream takes and keeps, and the model below, without libobs.
+- SP-01024.7: A failed allocation during real frame observation ends the stream and the next
+  processed frame runs a new inference.
 - SP-01025: Inference gate, for requirements 5, 6, 8 and 11: a still source held after its first
   frame, a held frame drawn as the frame that ran the network, the ends of a stream, a change of $T$
   that is undone, a requested duplicate whose predecessor ran, and the mapping of the budget.
 - SP-03001: Rendering does not stall.
 
 Not tested: that the pipeline reads a change or lack of $F$ from libobs (requirement 6), which needs
-libobs to reset or stop its video; that it reports a frame that the gate does not record
-(requirement 6), which needs the GPU or the memory to fail; and the wait of requirement 9 for a GPU
-that has not finished the copy. Review checks them.
+libobs to reset or stop its video; the backend reporting a failed staging surface map; and the wait
+of requirement 9 for a GPU that has not finished the copy. Review checks them.
 
 The [mCRL2 model](SP-00023_inference-gate-in-the-mediapipe-pipeline.mcrl2) describes a stream
 as a process of three states: the next frame runs the network, the next frame is held, or the frame

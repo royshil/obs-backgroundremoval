@@ -67,7 +67,6 @@ Feature: Inference stream
       | 30         | 60     |
       | 30000/1001 | 59     |
       | 60         | 120    |
-      | 1/4        | 1      |
 
   @SP-01037.7
   Scenario: Every short sequence follows the model of SP-00023

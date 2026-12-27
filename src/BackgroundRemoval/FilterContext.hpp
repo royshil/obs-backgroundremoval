@@ -66,11 +66,12 @@ class FilterContext final
         }
     };
 
-    /// Creates the pipeline that lifecycle_ selects, at its target size, and tells it when that threw.
-    /// The handler of std::bad_alloc does nothing else (SP-00020).
+    /// Creates the pipeline that lifecycle_ selects, at its target size.
     /// Call it inside the graphics context.
     /// @return The pipeline, or null when the ID is unknown or creating it threw.
     auto createPipeline() noexcept -> std::unique_ptr<IRenderingPipeline>;
+
+    [[nodiscard]] auto missingRequiredImage() const noexcept -> bool;
 
     obs_source_t *const source_;
 
@@ -85,6 +86,16 @@ class FilterContext final
 
     /// The image of v2_BgImagePath while something draws it, which the pipelines borrow.
     BackgroundImage backgroundImage_;
+
+    /// The current pipeline cannot draw again without being replaced (SP-00002, SP-00010).
+    bool pipelineCrashedForMissingImage_ = false;
+    enum class SettingsState
+    {
+        Ready,
+        Failed,
+        AwaitingRecreation,
+    };
+    SettingsState settingsState_ = SettingsState::Ready;
 
     /// Declared after settings_ and backgroundImage_, so that it is destroyed first.
     std::unique_ptr<IRenderingPipeline> pipeline_;

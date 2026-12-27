@@ -18,6 +18,7 @@
 
 #include <BackgroundRemoval/FilterContext.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
+#include <PluginGlobal/StartupWait.hpp>
 #include <PluginGlobal/UpdateConfig.hpp>
 #include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
@@ -58,6 +59,7 @@ struct StartupThread
 
 constinit std::mutex g_startupThreadMutex;
 constinit std::optional<StartupThread> g_startupThread;
+constinit bool g_startupFetchAttempted = false;
 
 // Waits for the fetch in progress, so that it does not outlive libobs.
 void joinStartupThread() noexcept
@@ -66,6 +68,7 @@ void joinStartupThread() noexcept
     {
         std::lock_guard lock(g_startupThreadMutex);
         g_startupThread.reset();
+        g_startupFetchAttempted = false;
     }
     catch (const std::bad_alloc &)
     {
@@ -141,25 +144,16 @@ void showStartupDialogHandler(enum obs_frontend_event event, void *) noexcept
         return;
     }
 
-    try
-    {
-        // When the wait for modal dialogs cannot be set up, the startup procedure gives up, and only the fetch runs.
-        if (setStartupCallbackRegistration(false) && !AboutDialogIntegration::runWhenNoModalDialog(runStartupProcedure))
-        {
+    PluginGlobal::runStartupWait(
+        "Failed to schedule the startup procedure",
+        [] {
+            return !setStartupCallbackRegistration(false) ||
+                   AboutDialogIntegration::runWhenNoModalDialog(runStartupProcedure);
+        },
+        []() noexcept {
+            AboutDialogIntegration::cancelRunWhenNoModalDialog();
             PluginGlobal::fetchRemoteLatestVersionAsync();
-        }
-    }
-    catch (const std::bad_alloc &)
-    {
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log_warning("Failed to schedule the startup procedure: %s", exception.what());
-    }
-    catch (...)
-    {
-        obs_log_warning("Failed to schedule the startup procedure: Unknown error");
-    }
+        });
 }
 
 } // namespace
@@ -174,8 +168,9 @@ try
     }
 
     std::lock_guard lock(g_startupThreadMutex);
-    if (!g_startupThread)
+    if (!g_startupFetchAttempted)
     {
+        g_startupFetchAttempted = true;
         g_startupThread.emplace();
 #ifdef PLUGIN_ENABLE_UPDATE_CHECKER
         obs_log_info("Fetching the latest version");

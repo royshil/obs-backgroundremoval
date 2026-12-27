@@ -57,6 +57,7 @@ FilterContext::~FilterContext() noexcept
 }
 
 void FilterContext::update(obs_data_t *settings) noexcept
+try
 {
     obs_data_clear(settings_.get());
     obs_data_apply(settings_.get(), settings);
@@ -70,18 +71,47 @@ void FilterContext::update(obs_data_t *settings) noexcept
         obs_log_warning("The background image could not be loaded: no image is chosen");
     }
 
-    if (!lifecycle_.update(settings_.get()) && pipeline_ && !pipeline_->update())
+    if (lifecycle_.update(settings_.get()) || (pipeline_ && !pipeline_->update()) ||
+        settingsState_ == SettingsState::Failed)
     {
         lifecycle_.request();
+        // The old pipeline may still hold settings that expose the background.
+        settingsState_ = SettingsState::AwaitingRecreation;
     }
+}
+catch (const std::bad_alloc &)
+{
+    settingsState_ = SettingsState::Failed;
+}
+catch (const std::exception &exception)
+{
+    settingsState_ = SettingsState::Failed;
+    obs_log_error("Failed to update the filter settings: %s", exception.what());
+}
+catch (...)
+{
+    settingsState_ = SettingsState::Failed;
+    obs_log_error("Failed to update the filter settings: Unknown error");
+}
+
+auto FilterContext::missingRequiredImage() const noexcept -> bool
+{
+    return pipelineKindOf(lifecycle_.pipelineId()) == PipelineKind::MPLS &&
+           obs_data_get_bool(settings_.get(), kReplaceBgKey) && !backgroundImage_.texture();
 }
 
 void FilterContext::videoTick(float seconds) noexcept
 {
-    if (source_ == nullptr)
+    if (source_ == nullptr || settingsState_ == SettingsState::Failed)
         return;
 
     backgroundImage_.tick(seconds);
+
+    const bool imageMissing = missingRequiredImage();
+    if (pipelineCrashedForMissingImage_ && !imageMissing)
+    {
+        lifecycle_.request();
+    }
 
     // Starts the frame before any return below, and even while the parent is not showing: the parent
     // may become shown in its own video_tick after this one and be rendered in this frame, which must
@@ -89,7 +119,11 @@ void FilterContext::videoTick(float seconds) noexcept
     // requested (SP-00002).
     if (pipeline_)
     {
-        pipeline_->videoTick(seconds);
+        pipelineCrashedForMissingImage_ |= imageMissing;
+        if (!pipelineCrashedForMissingImage_ && settingsState_ == SettingsState::Ready)
+        {
+            pipeline_->videoTick(seconds);
+        }
     }
 
     obs_source_t *const parent = obs_filter_get_parent(source_);
@@ -99,23 +133,38 @@ void FilterContext::videoTick(float seconds) noexcept
     obs_enter_graphics();
     pipeline_.reset();
     pipeline_ = createPipeline();
+    if (!pipeline_ && pipelineKindOf(lifecycle_.pipelineId()) != PipelineKind::Unknown)
+    {
+        lifecycle_.fail();
+    }
+    pipelineCrashedForMissingImage_ = pipeline_ && imageMissing;
+    if (pipeline_)
+    {
+        settingsState_ = SettingsState::Ready;
+    }
     obs_leave_graphics();
 }
 
 void FilterContext::videoRender() noexcept
 {
-    if (source_ == nullptr)
+    if (source_ == nullptr || settingsState_ == SettingsState::Failed)
         return;
 
-    // Draws nothing while the parent is not showing, and creates no pipeline for it (SP-00001,
+    // Draws nothing while the parent is not showing, and creates no pipeline for it (SP-00031,
     // SP-00002).
     obs_source_t *const parent = obs_filter_get_parent(source_);
     if (parent == nullptr || !obs_source_showing(parent))
         return;
 
-    if (pipeline_)
+    if (pipeline_ && settingsState_ == SettingsState::Ready)
     {
-        pipeline_->videoRender();
+        // A path change can discard the texture after tick. Record the crash here so the
+        // next tick can request recreation even if it immediately loads the new image.
+        pipelineCrashedForMissingImage_ |= missingRequiredImage();
+        if (!pipelineCrashedForMissingImage_)
+        {
+            pipeline_->videoRender();
+        }
     }
 
     if (obs_source_t *const target = obs_filter_get_target(source_); target != nullptr)
@@ -145,31 +194,26 @@ try
 }
 catch (const std::bad_alloc &)
 {
-    lifecycle_.fail();
     return nullptr;
 }
 catch (const MPLSEffectError &error)
 {
-    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.name());
-    lifecycle_.fail();
+    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.detail());
     return nullptr;
 }
 catch (const MPLSLayerError &error)
 {
     obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.layerName());
-    lifecycle_.fail();
     return nullptr;
 }
 catch (const std::exception &exception)
 {
     obs_log_error("Failed to create the rendering pipeline: %s", exception.what());
-    lifecycle_.fail();
     return nullptr;
 }
 catch (...)
 {
     obs_log_error("Failed to create the rendering pipeline: Unknown error");
-    lifecycle_.fail();
     return nullptr;
 }
 

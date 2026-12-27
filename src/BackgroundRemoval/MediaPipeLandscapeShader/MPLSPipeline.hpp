@@ -40,6 +40,18 @@ namespace BackgroundRemoval
 class MPLSPipeline final : public IRenderingPipeline
 {
   public:
+    struct FrameOperations
+    {
+        void (*prepare)(MPLSCompositor &, const MPLSCompositorOps::Image &, const MPLSCompositorOps::Image &) =
+            [](MPLSCompositor &compositor, const auto &frame, const auto &probability) {
+                compositor.prepare(frame, probability);
+            };
+        bool (*observe)(InferenceGate &, const std::uint8_t *, std::size_t,
+                        bool) = [](InferenceGate &gate, const std::uint8_t *data, std::size_t stride, bool ranNetwork) {
+            return gate.observe(data, stride, ranNetwork);
+        };
+    };
+
     /// Processes and draws frames of sourceWidth x sourceHeight, the size of the filter's target,
     /// with the settings in settings and the background image, both of which it borrows
     /// (IRenderingPipeline). Evaluates the network and draws with the effect shared by all pipelines
@@ -49,6 +61,9 @@ class MPLSPipeline final : public IRenderingPipeline
     /// textures of a layer cannot be created.
     MPLSPipeline(obs_data_t *settings, const BackgroundImage &backgroundImage, obs_source_t *source,
                  std::uint32_t sourceWidth, std::uint32_t sourceHeight);
+    /// Supplies alternate frame operations for exercising failures at the real rendering and observation boundaries.
+    MPLSPipeline(obs_data_t *settings, const BackgroundImage &backgroundImage, obs_source_t *source,
+                 std::uint32_t sourceWidth, std::uint32_t sourceHeight, FrameOperations frameOperations);
     ~MPLSPipeline() noexcept override;
 
     MPLSPipeline(const MPLSPipeline &) = delete;
@@ -143,10 +158,12 @@ class MPLSPipeline final : public IRenderingPipeline
     /// the network for the next frame, or nothing if the staging surface cannot be mapped or the gate cannot record
     /// the frame.
     auto observeStagedFrame(InferenceGate &gate, bool ranNetwork) noexcept -> std::optional<bool>;
+    void drawPreparedFrame() noexcept;
 
     obs_data_t *const settings_;
     const BackgroundImage &backgroundImage_;
     obs_source_t *const source_;
+    const FrameOperations frameOperations_;
     MPLSOpsEffect ops_;
     MPLSNetwork network_;
     MPLSCompositor compositor_;
@@ -167,6 +184,7 @@ class MPLSPipeline final : public IRenderingPipeline
     std::uint64_t processedFrames_ = 0;
     std::uint64_t inferences_ = 0;
     bool failed_ = false;
+    bool settingsChangedAfterPreparation_ = false;
 };
 
 } // namespace BackgroundRemoval
