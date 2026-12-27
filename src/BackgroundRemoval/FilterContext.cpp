@@ -96,6 +96,12 @@ catch (...)
     obs_log_error("Failed to update the filter settings: Unknown error");
 }
 
+auto FilterContext::missingRequiredImage() const noexcept -> bool
+{
+    return pipelineKindOf(lifecycle_.pipelineId()) == PipelineKind::MPLS &&
+           obs_data_get_bool(settings_.get(), kReplaceBgKey) && !backgroundImage_.texture();
+}
+
 void FilterContext::videoTick(float seconds) noexcept
 {
     if (source_ == nullptr || settingsState_ == SettingsState::Failed)
@@ -103,9 +109,8 @@ void FilterContext::videoTick(float seconds) noexcept
 
     backgroundImage_.tick(seconds);
 
-    const bool missingRequiredImage = pipelineKindOf(lifecycle_.pipelineId()) == PipelineKind::MPLS &&
-                                      obs_data_get_bool(settings_.get(), kReplaceBgKey) && !backgroundImage_.texture();
-    if (pipelineCrashedForMissingImage_ && !missingRequiredImage)
+    const bool imageMissing = missingRequiredImage();
+    if (pipelineCrashedForMissingImage_ && !imageMissing)
     {
         lifecycle_.request();
     }
@@ -116,7 +121,7 @@ void FilterContext::videoTick(float seconds) noexcept
     // requested (SP-00002).
     if (pipeline_)
     {
-        pipelineCrashedForMissingImage_ |= missingRequiredImage;
+        pipelineCrashedForMissingImage_ |= imageMissing;
         if (!pipelineCrashedForMissingImage_ && settingsState_ == SettingsState::Ready)
         {
             pipeline_->videoTick(seconds);
@@ -134,7 +139,7 @@ void FilterContext::videoTick(float seconds) noexcept
     {
         lifecycle_.fail();
     }
-    pipelineCrashedForMissingImage_ = pipeline_ && missingRequiredImage;
+    pipelineCrashedForMissingImage_ = pipeline_ && imageMissing;
     settingsState_ = SettingsState::Ready;
     obs_leave_graphics();
 }
@@ -150,9 +155,15 @@ void FilterContext::videoRender() noexcept
     if (parent == nullptr || !obs_source_showing(parent))
         return;
 
-    if (pipeline_ && !pipelineCrashedForMissingImage_ && settingsState_ == SettingsState::Ready)
+    if (pipeline_ && settingsState_ == SettingsState::Ready)
     {
-        pipeline_->videoRender();
+        // A path change can discard the texture after tick. Record the crash here so the
+        // next tick can request recreation even if it immediately loads the new image.
+        pipelineCrashedForMissingImage_ |= missingRequiredImage();
+        if (!pipelineCrashedForMissingImage_)
+        {
+            pipeline_->videoRender();
+        }
     }
 
     if (obs_source_t *const target = obs_filter_get_target(source_); target != nullptr)

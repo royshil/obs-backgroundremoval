@@ -15,6 +15,8 @@
 
 #include <obs.h>
 
+#include <BackgroundRemoval/FilterContext.hpp>
+
 #include "ObsHarness.hpp"
 
 using namespace ObsHarness;
@@ -230,6 +232,33 @@ TEST_CASE("SP-02003.4 A missing replacement image stops drawing until recreation
     scene.update(scene.backgroundRemoval(), replacement(kQuadrants, zeroBlur));
     CHECK(countLogLines(creation) == 1);
     const Image recovered = scene.capture();
+    checkOpaqueFrame(recovered);
+    checkUpperQuadrants(recovered);
+}
+
+TEST_CASE("SP-02003.11 A replacement path changed after tick recovers on the next tick")
+{
+    constexpr auto zeroBlur = R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 0)";
+    Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(kSquareQuadrants, zeroBlur)}});
+    REQUIRE(opaque(scene.capture()));
+    clearLog();
+
+    auto *const filter = scene.backgroundRemoval();
+    const OBSDataAutoRelease settings = obs_data_create_from_json(replacement(kQuadrants, zeroBlur).c_str());
+    REQUIRE(settings.Get() != nullptr);
+    auto *const context = obs_obj_get_data(filter);
+    REQUIRE(context != nullptr);
+    const Image stopped = capture(scene.source(), [&] {
+        // Start a frame even if OBS already drew the source in its main render. Then call
+        // update directly so libobs does not defer it to the next tick.
+        BackgroundRemoval::videoTick(context, 1.0f / 30.0f);
+        BackgroundRemoval::update(context, settings);
+    });
+    checkFrameSize(stopped);
+    CHECK(std::ranges::all_of(stopped.rgba, [](std::uint8_t value) { return value == 0; }));
+
+    const Image recovered = scene.capture();
+    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 1);
     checkOpaqueFrame(recovered);
     checkUpperQuadrants(recovered);
 }

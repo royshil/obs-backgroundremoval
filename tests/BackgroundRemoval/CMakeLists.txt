@@ -181,6 +181,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         endforeach()
     endif()
 
+    # The direct filter callbacks in the path-change test link plugin code that needs obs_current_module.
     add_executable(
         BackgroundRemovalObsTest
         BackgroundImageObsTest.cpp
@@ -195,6 +196,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         MPLSOpsEffectBenchObsTest.cpp
         InferenceObsTest.cpp
         PerformanceObsTest.cpp
+        "${PLUGIN_SOURCE_DIR}/plugin-main.c"
     )
     target_link_libraries(BackgroundRemovalObsTest PRIVATE BackgroundRemovalObsHarness)
     add_dependencies(BackgroundRemovalObsTest obs-backgroundremoval)
@@ -244,6 +246,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-02003.8
         SP-02003.9
         SP-02003.10
+        SP-02003.11
     )
     # QA reference comparisons, run by CI on the configured renderer.
     set(OBS_QUALITY_CASES

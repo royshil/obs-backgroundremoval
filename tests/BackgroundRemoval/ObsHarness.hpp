@@ -84,6 +84,8 @@ auto sourceSize(obs_source_t *source) -> std::pair<std::uint32_t, std::uint32_t>
 auto capture(obs_source_t *source, std::uint32_t width, std::uint32_t height) -> Image;
 /// Renders the source at its own size in that frame.
 auto capture(obs_source_t *source) -> Image;
+/// Runs beforeRender on the video thread after tick and immediately before capturing the source.
+auto capture(obs_source_t *source, const std::function<void()> &beforeRender) -> Image;
 
 /// Pixels with alpha of at least 128.
 auto foregroundMask(const Image &image) -> std::vector<bool>;

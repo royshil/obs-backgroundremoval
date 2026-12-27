@@ -71,6 +71,8 @@ class FilterContext final
     /// @return The pipeline, or null when the ID is unknown or creating it threw.
     auto createPipeline() noexcept -> std::unique_ptr<IRenderingPipeline>;
 
+    [[nodiscard]] auto missingRequiredImage() const noexcept -> bool;
+
     obs_source_t *const source_;
 
     /// A copy of the settings that update() was last given, with the defaults. The settings of the

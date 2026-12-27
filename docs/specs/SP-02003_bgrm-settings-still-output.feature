@@ -62,3 +62,10 @@ Feature: Still output for background removal settings
   Scenario: Background focus keeps the replacement image sharp
     When Replace Background uses the quadrant test image and blur is on at strength 20 with Focus ratio 100
     Then the output is opaque and the left boundary between red and blue remains sharp
+
+  @SP-02003.11 @xvfb
+  Scenario: A replacement path changed after tick recovers on the next tick
+    Given Replace Background is on and draws a usable image at blur strength 0
+    When the replacement path changes after tick and before drawing
+    Then the filter draws nothing in that frame
+    And the next tick loads the new image and recreates the pipeline before drawing resumes
