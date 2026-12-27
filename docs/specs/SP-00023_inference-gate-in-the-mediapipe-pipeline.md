@@ -54,8 +54,10 @@ decision made from frame N applies to frame N + 1.
    top left.
 3. **Frame rate.** $F$ is the output frame rate of the canvas, `fps_num / fps_den` of
    `obs_get_video_info()`, reduced. $W$ is 2000 ms, and $M = \lfloor 2 F \rfloor$ is computed in
-   integers from it: 60 at 30 fps, 59 at 29.97 fps, 120 at 60 fps. Below 0.5 fps, where that is 0
-   and $W$ is shorter than section 10 of SP-00022 allows, $M$ is 1.
+   integers from it: 60 at 30 fps, 59 at 29.97 fps, 120 at 60 fps. This profile applies at canvas
+   rates of 0.5 fps or higher, where $W \ge 1/F$ as required by section 10 of SP-00022. The
+   pipeline does not check this lower bound. It applies to the canvas rate independently of
+   whether the source delivers a new frame on a given tick. SP-00031 still applies at any rate.
 4. **Arithmetic.** Luma in single precision, block differences in double precision, each the sum
    over the block divided once by $|B|$, a power of two.
 5. **Parameters.** $W = 2$ s, which the user cannot set. $T$ follows from the setting
