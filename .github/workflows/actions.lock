@@ -47,7 +47,9 @@ workflows:
     '.github/workflows/pr-check.yml': []
     '.github/workflows/pr-package.yml': []
     '.github/workflows/push-main.yml': []
+    '.github/workflows/release-dispatch.yml': []
     '.github/workflows/release.yml':
+        - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
 dependencies:
     'actions/attest@v4.2.2':

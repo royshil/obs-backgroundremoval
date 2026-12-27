@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+# SPDX-FileCopyrightText: 2026 Kaito Udagawa <umireon@kaito.tokyo>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: Release dispatch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-dispatch
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  package-deb:
+    uses: $/.github/workflows/package-deb.yml
+
+  package-macos:
+    uses: $/.github/workflows/package-macos.yml
+
+  package-rpm:
+    uses: $/.github/workflows/package-rpm.yml
+
+  package-windows:
+    uses: $/.github/workflows/package-windows.yml
