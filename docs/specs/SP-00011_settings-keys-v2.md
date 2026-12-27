@@ -48,7 +48,7 @@ no migration.
     | `v2_ReplaceBg`            | bool   |   false | true replaces the background with the image of `v2_BgImagePath`             | SP-00010     |
     | `v2_BgImagePath`          | string |   empty | The path of an image file                                                   | SP-00010     |
     | `v2_LoadBudget`           | double |     0.5 | 0 to 1, in steps of 0.05                                                    | SP-00023     |
-    | `v2_RefineMaskEnabled`    | bool   |    true | false uses the probability as it is, with no refinement or mask threshold   | SP-00003     |
+    | `v2_RefineMaskEnabled`    | bool   |    true | false uses the unrefined probability and a fixed foreground threshold of 0.5 | SP-00003     |
     | `v2_MaskRefinementMethod` | int    |       0 | 0 for the 5 x 5 average, 1 for the guided filter                            | SP-00003     |
     | `v2_MaskThreshold`        | double |     0.5 | the refined mask from which a pixel is foreground, 0 to 1, in steps of 0.01 | SP-03002     |
 

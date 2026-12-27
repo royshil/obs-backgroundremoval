@@ -32,8 +32,11 @@ honest and simple to use.
    its own, so it is never in focus by itself.
    Each pipeline places the ratio on its own mask, since where the person, the background and the
    balance between them lie there depends on the distribution of the model's output.
-3. The distance from the focus point is computed from the foreground probability alone, which is
-   the refined mask itself.
+3. The distance from the focus point is computed from the foreground probability. For a mask
+   threshold between 0 and 1, map the mask linearly from [0, threshold] to [0, 0.5] and from
+   [threshold, 1] to [0.5, 1], so that the blur follows the outline set by the threshold.
+   At an endpoint threshold, only the interval with positive width is used, with the value at
+   the threshold itself set to 0.5.
 4. The output is the blurred frame alone, with the transparency of the frame blurred along with
    it: an opaque source stays opaque and a translucent one stays translucent. The person is not
    composited back sharp, so that the focus point keeps its meaning.
@@ -48,6 +51,7 @@ honest and simple to use.
 ## Verified by
 
 - SP-01003: Blur variance
+- SP-03002.11: Blur follows the mask threshold
 - SP-03004: Blur strength
 - SP-03005: Blur focus ratio
 - SP-03007: Translucent source
