@@ -30,3 +30,40 @@ Feature: Once per video frame
   Scenario: A new pipeline processes its first render
     When the pipeline renders twice without starting a frame
     Then the frames processed is 1
+
+  @SP-01024.3 @xvfb
+  Scenario: A settings change invalidates the prepared output
+    Given the pipeline has prepared a frame with sharp blur
+    When the blur strength changes and another view renders before the next tick
+    Then nothing is drawn and the frame is not processed again
+    When the next frame starts
+    Then the pipeline prepares and draws it
+
+  @SP-01024.4 @xvfb
+  Scenario: A partial final draw only writes protected pixels
+    Given the pipeline has drawn a frame with a replacement image and blur at strength 0
+    When a second view clips the final draw to half the output in the same frame
+    Then the drawn half matches the prepared output and the rest stays transparent
+    And the frames processed is 1
+
+  @SP-01024.5 @xvfb
+  Scenario: Failed allocation cannot publish an older frame
+    Given the pipeline has drawn a frame and a separate source has been captured
+    When compositor preparation reports an allocation failure in the next frame
+    Then the pipeline is crashed and draws nothing, including in subsequent views and ticks
+    And the caller's graphics state and the separate source's output are preserved
+    And the pipeline does not log the allocation failure
+
+  @SP-01024.6 @xvfb
+  Scenario: A rejected final pass leaves the output untouched
+    Given the pipeline has prepared and drawn a frame
+    When libobs rejects the final effect pass of another view in the same frame
+    Then nothing is drawn and the pipeline is crashed
+    And the caller's active effect is preserved
+
+  @SP-01024.7 @xvfb
+  Scenario: Failed gate allocation starts a new stream
+    Given the gate has held the previous frame
+    When an allocation fails while recording the gate's observation
+    Then the pipeline does not crash or log the allocation failure
+    And the next processed frame runs a new inference

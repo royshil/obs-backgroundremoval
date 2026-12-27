@@ -29,7 +29,7 @@ on it, would make the plugin a software updater, with the security and trust tha
    is valid with `check_for_updates` true (SP-00018), and at most once per session, at the times
    SP-00018 gives.
 2. The fetch runs on a thread of its own. Starting it never throws; a fetch that cannot be started
-   is skipped and logged, except on `std::bad_alloc`, which is not logged (SP-00020).
+   is skipped and logged, except on `std::bad_alloc`, which is not logged (SP-00031).
 
 ### How
 
@@ -41,7 +41,7 @@ on it, would make the plugin a software updater, with the security and trust tha
    semantic version (SP-01021).
 5. On any failure the plugin logs a warning and keeps no version. It does not try again in the
    session, including when starting the fetch thread fails. A `std::bad_alloc` is not logged
-   (SP-00020).
+   (SP-00031).
 6. The fetched version is kept in memory only, never in `update.ini`.
 7. The fetch thread calls `curl_global_init` and `curl_global_cleanup` itself, while OBS runs
    other threads. libcurl allows that only where `curl_global_init` is thread-safe: from 7.84.0,

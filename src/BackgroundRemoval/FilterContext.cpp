@@ -57,6 +57,7 @@ FilterContext::~FilterContext() noexcept
 }
 
 void FilterContext::update(obs_data_t *settings) noexcept
+try
 {
     obs_data_clear(settings_.get());
     obs_data_apply(settings_.get(), settings);
@@ -74,11 +75,30 @@ void FilterContext::update(obs_data_t *settings) noexcept
     {
         lifecycle_.request();
     }
+    if (settingsState_ == SettingsState::Failed)
+    {
+        lifecycle_.request();
+        settingsState_ = SettingsState::AwaitingRecreation;
+    }
+}
+catch (const std::bad_alloc &)
+{
+    settingsState_ = SettingsState::Failed;
+}
+catch (const std::exception &exception)
+{
+    settingsState_ = SettingsState::Failed;
+    obs_log_error("Failed to update the filter settings: %s", exception.what());
+}
+catch (...)
+{
+    settingsState_ = SettingsState::Failed;
+    obs_log_error("Failed to update the filter settings: Unknown error");
 }
 
 void FilterContext::videoTick(float seconds) noexcept
 {
-    if (source_ == nullptr)
+    if (source_ == nullptr || settingsState_ == SettingsState::Failed)
         return;
 
     backgroundImage_.tick(seconds);
@@ -97,7 +117,7 @@ void FilterContext::videoTick(float seconds) noexcept
     if (pipeline_)
     {
         pipelineCrashedForMissingImage_ |= missingRequiredImage;
-        if (!pipelineCrashedForMissingImage_)
+        if (!pipelineCrashedForMissingImage_ && settingsState_ == SettingsState::Ready)
         {
             pipeline_->videoTick(seconds);
         }
@@ -115,21 +135,22 @@ void FilterContext::videoTick(float seconds) noexcept
         lifecycle_.fail();
     }
     pipelineCrashedForMissingImage_ = pipeline_ && missingRequiredImage;
+    settingsState_ = SettingsState::Ready;
     obs_leave_graphics();
 }
 
 void FilterContext::videoRender() noexcept
 {
-    if (source_ == nullptr)
+    if (source_ == nullptr || settingsState_ == SettingsState::Failed)
         return;
 
-    // Draws nothing while the parent is not showing, and creates no pipeline for it (SP-00001,
+    // Draws nothing while the parent is not showing, and creates no pipeline for it (SP-00031,
     // SP-00002).
     obs_source_t *const parent = obs_filter_get_parent(source_);
     if (parent == nullptr || !obs_source_showing(parent))
         return;
 
-    if (pipeline_ && !pipelineCrashedForMissingImage_)
+    if (pipeline_ && !pipelineCrashedForMissingImage_ && settingsState_ == SettingsState::Ready)
     {
         pipeline_->videoRender();
     }

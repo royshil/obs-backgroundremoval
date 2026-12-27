@@ -81,7 +81,8 @@ decision made from frame N applies to frame N + 1.
     - the $F$ of the canvas differs from that of the stream, or libobs has no video and so no $F$;
     - the $T$ of the last `update` differs from that of the stream; or
     - the gate does not record the frame, because the staging surface cannot be mapped or
-      memory runs out.
+      memory runs out. A failed observation does not crash the pipeline. Discard the old stream
+      and infer again before drawing the next processed frame (SP-00031).
 
     Nothing else ends a stream while the pipeline lives. In particular, a change of $T$ that is
     undone before the next `video_tick` does not, and neither does a change of another setting. A
@@ -123,15 +124,16 @@ decision made from frame N applies to frame N + 1.
 - SP-01024: Once per video frame, whose frames processed include the frames held by the gate.
 - SP-01037: Inference stream, for requirements 3, 6, 8, 9 and 10: every condition that ends a stream,
   the $F$, $T$ and $M$ that a stream takes and keeps, and the model below, without libobs.
+- SP-01024.7: A failed allocation during real frame observation ends the stream and the next
+  processed frame runs a new inference.
 - SP-01025: Inference gate, for requirements 5, 6, 8 and 11: a still source held after its first
   frame, a held frame drawn as the frame that ran the network, the ends of a stream, a change of $T$
   that is undone, a requested duplicate whose predecessor ran, and the mapping of the budget.
 - SP-03001: Rendering does not stall.
 
 Not tested: that the pipeline reads a change or lack of $F$ from libobs (requirement 6), which needs
-libobs to reset or stop its video; that it reports a frame that the gate does not record
-(requirement 6), which needs the GPU or the memory to fail; and the wait of requirement 9 for a GPU
-that has not finished the copy. Review checks them.
+libobs to reset or stop its video; the backend reporting a failed staging surface map; and the wait
+of requirement 9 for a GPU that has not finished the copy. Review checks them.
 
 The [mCRL2 model](SP-00023_inference-gate-in-the-mediapipe-pipeline.mcrl2) describes a stream
 as a process of three states: the next frame runs the network, the next frame is held, or the frame

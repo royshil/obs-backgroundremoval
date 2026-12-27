@@ -61,8 +61,7 @@ copy does not hold up the frame being drawn.
    opaque source stays opaque (SP-00004 requirement 4).
 9. Only the model input is read back to the CPU, through a staging surface mapped in the next
    `video_tick`, for the gate (SP-00023). The frame, the probability and the composite are not.
-   After a failure of the GPU, or while the target's size differs from the one the pipeline was
-   created for, the pipeline draws nothing (SP-00001).
+   SP-00031 defines the draw conditions and handling of reported graphics failures.
 
 ## Verified by
 

@@ -94,6 +94,8 @@ file: on some file systems, reading one stops the process.
 
 The startup procedure runs at most once per session, after OBS Studio has finished loading and no
 modal dialog is open. When it cannot wait for that, it gives up, and only the fetch below runs.
+If the wait or the configuration decision fails with `std::bad_alloc`, the procedure also
+abandons the fetch (SP-00031).
 
 When `NO_STARTUP_DIALOG.txt`, as a file or a directory, exists next to `update.ini`, the procedure
 does not write `update.ini`, reads it only to decide the fetch below, and does not show the

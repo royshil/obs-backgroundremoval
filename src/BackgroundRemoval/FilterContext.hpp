@@ -87,6 +87,13 @@ class FilterContext final
 
     /// The current pipeline cannot draw again without being replaced (SP-00002, SP-00010).
     bool pipelineCrashedForMissingImage_ = false;
+    enum class SettingsState
+    {
+        Ready,
+        Failed,
+        AwaitingRecreation,
+    };
+    SettingsState settingsState_ = SettingsState::Ready;
 
     /// Declared after settings_ and backgroundImage_, so that it is destroyed first.
     std::unique_ptr<IRenderingPipeline> pipeline_;

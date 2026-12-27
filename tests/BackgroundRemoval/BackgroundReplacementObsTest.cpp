@@ -218,6 +218,13 @@ TEST_CASE("SP-02003.4 A missing replacement image stops drawing until recreation
     const Image output = scene.capture();
     checkFrameSize(output);
     CHECK(std::ranges::all_of(output.rgba, [](std::uint8_t value) { return value == 0; }));
+    const auto missing = testDataFile("does-not-exist.png");
+    for (const auto blur : {R"(, "v2_BlurBg": true, "v2_BlurBg_Factor": 8)", zeroBlur})
+    {
+        scene.update(scene.backgroundRemoval(), replacement(missing, blur));
+        CHECK(std::ranges::all_of(scene.capture().rgba, [](std::uint8_t value) { return value == 0; }));
+    }
+    CHECK(countLogLines(creation) == 1);
 
     clearLog();
     scene.update(scene.backgroundRemoval(), replacement(kQuadrants, zeroBlur));

@@ -39,7 +39,8 @@ class PipelineHarness final
     }
 
     PipelineHarness(obs_source_t *handle, std::uint32_t width, std::uint32_t height, OBSDataAutoRelease settings,
-                    const std::string &backgroundPath = {})
+                    const std::string &backgroundPath = {},
+                    BackgroundRemoval::MPLSPipeline::FrameOperations frameOperations = {})
         : settings_(std::move(settings)), width_(width), height_(height)
     {
         REQUIRE(settings_ != nullptr);
@@ -50,8 +51,8 @@ class PipelineHarness final
         obs_data_set_default_double(settings_, BackgroundRemoval::kLoadBudgetKey,
                                     BackgroundRemoval::MPLSPipeline::kDefaultLoadBudget);
         const GraphicsScope graphics;
-        pipeline_ =
-            std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, backgroundImage_, handle, width_, height_);
+        pipeline_ = std::make_unique<BackgroundRemoval::MPLSPipeline>(settings_, backgroundImage_, handle, width_,
+                                                                      height_, frameOperations);
     }
 
     ~PipelineHarness()
@@ -82,6 +83,14 @@ class PipelineHarness final
     /// Renders to a cleared target of the pipeline's size and reads it back.
     auto render() -> Image
     {
+        Image image = renderWith([](auto draw) { draw(); });
+        REQUIRE_FALSE(failed());
+        return image;
+    }
+
+    /// Lets a test control the graphics state around a draw to the cleared target.
+    template <typename AroundDraw> auto renderWith(AroundDraw &&aroundDraw) -> Image
+    {
         Image image{width_, height_, std::vector<std::uint8_t>(static_cast<std::size_t>(width_) * height_ * 4)};
         obs_enter_graphics();
         gs_texrender_t *texrender = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
@@ -94,7 +103,7 @@ class PipelineHarness final
             gs_ortho(0.0F, static_cast<float>(width_), 0.0F, static_cast<float>(height_), -100.0F, 100.0F);
             gs_blend_state_push();
             gs_blend_function(GS_BLEND_ONE, GS_BLEND_ZERO);
-            pipeline_->videoRender();
+            std::forward<AroundDraw>(aroundDraw)([this] { pipeline_->videoRender(); });
             gs_blend_state_pop();
             gs_texrender_end(texrender);
 
@@ -119,9 +128,13 @@ class PipelineHarness final
         }
         gs_texrender_destroy(texrender);
         obs_leave_graphics();
-        REQUIRE_FALSE(pipeline_->failed());
         REQUIRE(readBack);
         return image;
+    }
+
+    [[nodiscard]] auto failed() const noexcept -> bool
+    {
+        return pipeline_->failed();
     }
 
     [[nodiscard]] auto processedFrames() const -> std::uint64_t

@@ -36,7 +36,7 @@ auto modificationTimeOf(const std::string &path) noexcept -> std::time_t
 
 } // namespace
 
-auto BackgroundImageFile::setPath(const std::string &path) noexcept -> bool
+auto BackgroundImageFile::setPath(std::string_view path) -> bool
 {
     if (path == path_)
     {

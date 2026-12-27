@@ -5,7 +5,7 @@
 @SP-01029
 Feature: Pipeline creation failure
   A pipeline whose constructor throws stops the filter for the rest of its life: the filter logs
-  the failure, creates no pipeline again and draws nothing (SP-00002 Requirement 8, SP-00020).
+  the failure, creates no pipeline again and draws nothing (SP-00002 Requirement 8, SP-00031).
   A target wider than the renderer's texture limit prevents the MediaPipe pipeline from being created.
 
   Background:
@@ -23,3 +23,11 @@ Feature: Pipeline creation failure
     And nothing of the source rendered at 1280 x 16 is drawn
     When "v2_PipelineId" is set to 5325824, the null pipeline
     Then the plugin logs no line that starts with "[obs-backgroundremoval] Creating the"
+
+  @SP-01029.2 @xvfb
+  Scenario: Failed recreation keeps a crashed filter blank
+    Given a 1280 x 16 color source whose pipeline has crashed for lack of a replacement image
+    When the target is resized to 65536 x 16
+    Then recreation fails once and nothing is drawn
+    When a supported size is restored and pipeline None is selected
+    Then the filter does not attempt another creation and draws nothing

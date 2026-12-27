@@ -29,7 +29,7 @@ recommended pipeline.
 | None                           | 2026-12-17 |        0 | 5325824 | `0x514400`  |
 
 A removed pipeline keeps its row, so that its ID is not assigned again. The filter treats it as
-unknown (SP-00001).
+unknown (SP-00031).
 
 The table records allocation dates. Allocation can precede the commit that first records it in
 Git, and the commit date does not change the assigned ID.

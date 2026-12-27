@@ -9,7 +9,6 @@
 ## Design principles
 
 - [SP-00000: Design principles](SP-00000_design-principles.md)
-- [SP-00001: Never disclose the unfiltered background](SP-00001_never-disclose-unfiltered-background.md)
 - [SP-00002: Pipeline lifecycle](SP-00002_pipeline-lifecycle.md)
 - [SP-00003: Published techniques, as published](SP-00003_published-techniques-as-published.md)
 - [SP-00004: Focal blur model](SP-00004_focal-blur-model.md)
@@ -28,7 +27,6 @@
 - [SP-00017: Build options](SP-00017_build-options.md)
 - [SP-00018: The startup dialog is shown only when it is certain](SP-00018_startup-dialog-only-when-certain.md)
 - [SP-00019: The latest version is checked, never installed](SP-00019_latest-version-check.md)
-- [SP-00020: Exception handling](SP-00020_exception-handling.md)
 - [SP-00021: Strings are fixed at compile time](SP-00021_strings-fixed-at-compile-time.md)
 - [SP-00022: Inference gate](SP-00022_inference-gate.md)
 - [SP-00023: The inference gate in the MediaPipe pipeline](SP-00023_inference-gate-in-the-mediapipe-pipeline.md)
@@ -39,6 +37,7 @@
 - [SP-00028: DEB and RPM package release ordering](SP-00028_package-release-ordering.md)
 - [SP-00029: Versioning policy](SP-00029_versioning-policy.md)
 - [SP-00030: Test execution labels](SP-00030_test-execution-labels.md)
+- [SP-00031: Failure safety](SP-00031_failure-safety.md), incorporating SP-00001 and SP-00020
 
 ## Plugin unit test cases
 

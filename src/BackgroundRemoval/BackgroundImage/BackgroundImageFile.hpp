@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include <graphics/graphics.h>
 #include <util/bmem.h>
@@ -40,7 +41,7 @@ class BackgroundImageFile final
   public:
     /// Chooses the file, which the next tick() decodes; an empty path chooses none.
     /// @return Whether the path is another one than before.
-    auto setPath(const std::string &path) noexcept -> bool;
+    auto setPath(std::string_view path) -> bool;
 
     /// Decodes the file of a new path, and checks once a second whether its modification time changed
     /// since it was last decoded, and decodes it again if it did. A file that cannot be decoded is

@@ -38,7 +38,7 @@ time are marked, so that they can be found and kept few.
    a file to allow it in the whole file.
 4. An exception carries no message built at run time. Its `what()` is a fixed string, and any detail
    is a field of the exception. The handler that logs it adds the detail through `obs_log`
-   (Requirement 2, SP-00020).
+   (SP-00031 Requirement 6).
 5. An exception type expresses the error domain of one module and is declared in that module's
    header, such as `MPLSEffectError` in `MPLSOpsEffect.hpp`. No general-purpose error
    type, whose meaning is fixed by no module, is made. The standard exception types, such as

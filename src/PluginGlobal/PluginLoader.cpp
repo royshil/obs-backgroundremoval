@@ -18,6 +18,7 @@
 
 #include <BackgroundRemoval/FilterContext.hpp>
 #include <PluginGlobal/PluginVersion.hpp>
+#include <PluginGlobal/StartupWait.hpp>
 #include <PluginGlobal/UpdateConfig.hpp>
 #include <PluginLocale/PluginLocale.hpp>
 #include <UI/AboutDialogIntegration.hpp>
@@ -143,27 +144,16 @@ void showStartupDialogHandler(enum obs_frontend_event event, void *) noexcept
         return;
     }
 
-    try
-    {
-        // When the wait for modal dialogs cannot be set up, the startup procedure gives up, and only the fetch runs.
-        if (!setStartupCallbackRegistration(false) || AboutDialogIntegration::runWhenNoModalDialog(runStartupProcedure))
-        {
-            return;
-        }
-    }
-    catch (const std::bad_alloc &)
-    {
-    }
-    catch (const std::exception &exception)
-    {
-        obs_log_warning("Failed to schedule the startup procedure: %s", exception.what());
-    }
-    catch (...)
-    {
-        obs_log_warning("Failed to schedule the startup procedure: Unknown error");
-    }
-    AboutDialogIntegration::cancelRunWhenNoModalDialog();
-    PluginGlobal::fetchRemoteLatestVersionAsync();
+    PluginGlobal::runStartupWait(
+        "Failed to schedule the startup procedure",
+        [] {
+            return !setStartupCallbackRegistration(false) ||
+                   AboutDialogIntegration::runWhenNoModalDialog(runStartupProcedure);
+        },
+        []() noexcept {
+            AboutDialogIntegration::cancelRunWhenNoModalDialog();
+            PluginGlobal::fetchRemoteLatestVersionAsync();
+        });
 }
 
 } // namespace

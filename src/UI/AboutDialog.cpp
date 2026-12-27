@@ -207,7 +207,7 @@ void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnable
 
     licensesButton->setText(tr("Licenses"));
     buttonBox->addButton(licensesButton, QDialogButtonBox::ActionRole);
-    // Qt callbacks, so no exception may leave them (SP-00020).
+    // Qt callbacks, so no exception may leave them (SP-00031).
     connect(licensesButton, &QPushButton::clicked, licensesDialog, [dialog = licensesDialog]() noexcept {
         try
         {

@@ -10,11 +10,15 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <new>
+#include <stdexcept>
 #include <string>
 
 #include <obs-module.h>
+#include <util/base.h>
 #include <util/bmem.h>
 
+#include <PluginGlobal/StartupWait.hpp>
 #include <PluginGlobal/UpdateConfig.hpp>
 #include <plugin-support.h>
 
@@ -167,4 +171,23 @@ TEST_CASE("SP-01034.6 No fetch is made without check_for_updates true")
         writeFile(config.updateIni(), "[update]\nversion=" PLUGIN_VERSION "\n" + check);
         CHECK(decideStartup(PLUGIN_VERSION) == StartupAction::None);
     }
+}
+
+TEST_CASE("SP-01034.7 Startup wait allocation failure suppresses fallback and logging")
+{
+    int logs = 0;
+    int fallbacks = 0;
+    base_set_log_handler([](int, const char *, va_list, void *data) { ++*static_cast<int *>(data); }, &logs);
+
+    const auto fallback = [&]() noexcept { ++fallbacks; };
+    PluginGlobal::runStartupWait("Wait failed", []() -> bool { throw std::bad_alloc(); }, fallback);
+    const int allocationFailureLogs = logs;
+    const int allocationFailureFallbacks = fallbacks;
+    PluginGlobal::runStartupWait("Wait failed", []() -> bool { throw std::runtime_error("Failed"); }, fallback);
+    base_set_log_handler(nullptr, nullptr);
+
+    CHECK(allocationFailureLogs == 0);
+    CHECK(allocationFailureFallbacks == 0);
+    CHECK(logs == 1);
+    CHECK(fallbacks == 1);
 }

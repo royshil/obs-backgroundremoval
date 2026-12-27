@@ -163,6 +163,16 @@ class MPLSOpsEffect final : public MPLSOps, public MPLSCompositorOps
     /// Draws image, of any size, scaled to the input of the network.
     void drawInput(gs_texture_t *image) noexcept;
 
+    void resetPassFailure() noexcept
+    {
+        failedTechnique_ = nullptr;
+    }
+
+    [[nodiscard]] auto failedTechnique() const noexcept -> const char *
+    {
+        return failedTechnique_;
+    }
+
     /// The input of the network as drawInput() drew it, kModelWidth x kModelHeight in 8-bit BGRA, which the inference
     /// gate reads back (SP-00023).
     [[nodiscard]] auto inputTexture() const noexcept -> gs_texture_t *
@@ -257,8 +267,10 @@ class MPLSOpsEffect final : public MPLSOps, public MPLSCompositorOps
     void draw(const char *technique, gs_texture_t *target, std::uint32_t width, std::uint32_t height,
               const PassTextures &textures) noexcept;
     void drawPass(const char *technique, const EffectTensor &output, const PassTextures &textures) noexcept;
+    auto beginPass(const char *technique) noexcept -> bool;
 
     const MPLSEffect &effect_;
+    const char *failedTechnique_ = nullptr;
     /// The weight and bias textures of the layers, indexed as MPLSLayers::kLayers, created once.
     std::vector<LayerTextures> layerTextures_;
     std::vector<MeanPass> meanPasses_;

@@ -72,7 +72,7 @@ framing prepares the image to the shape of the output.
 12. The image is sampled linearly and decoded from sRGB, as the OBS Studio image source draws it, so
     that its colors match the image source. Its alpha is kept.
 13. While replacement is enabled and the filter holds no usable image, a MediaPipe pipeline is
-    `crashed` and draws nothing at any blur strength (SP-00001, SP-00002). When a usable texture
+    `crashed` and draws nothing at any blur strength (SP-00031, SP-00002). When a usable texture
     becomes available or replacement is turned off, the filter recreates that pipeline before
     drawing again. The None pipeline draws nothing regardless of the image (SP-00025).
 

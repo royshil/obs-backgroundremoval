@@ -24,6 +24,8 @@ Feature: Still output for background removal settings
   Scenario: A missing replacement image stops drawing until recreation
     When Replace Background is on, the image file does not exist, and Blur Background is on at strength 0
     Then the pipeline is created once and every channel of every captured pixel is 0
+    When the blur strength changes to 8 and back to 0 while the image is missing
+    Then every channel of every captured pixel is still 0 and there is no recreation
     When the replacement image path is changed to the quadrant test image
     Then the pipeline is recreated once
     And the output is opaque and the upper corners show the red and green quadrants
