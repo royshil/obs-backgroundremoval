@@ -42,8 +42,7 @@ execution requirement or select a useful group of tests.
   Use it by default when a case asserts real elapsed time, sustained frame cadence, or
   continuity during rendering. An ordered change of state, a simulated frame sequence, or a
   timeout that bounds a test's wait does not by itself make a case a QA check.
-  PR and merge queue CI run QA on Ubuntu. Pushes to main and release tags also run QA on
-  Direct3D 11 and Metal.
+  PR and merge queue CI run QA on Ubuntu. Pushes to main also run QA on Direct3D 11 and Metal.
 - `no-ci` selects cases for verification on physical hardware only. Every CI test run
   excludes them. They may carry other labels, except `smoke`.
 

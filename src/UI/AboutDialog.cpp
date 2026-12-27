@@ -9,6 +9,7 @@
 
 #include <exception>
 #include <new>
+#include <optional>
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -26,7 +27,7 @@
 
 #include "logo.xpm"
 
-AboutDialog::AboutDialog(const QString &version, QWidget *parent, bool updateNotificationsEnabled)
+AboutDialog::AboutDialog(const QString &version, QWidget *parent, std::optional<bool> updateNotificationsEnabled)
     : QDialog(parent), logoLabel(new QLabel(this)), productNameLabel(new QLabel(this)), authorLabel(new QLabel(this)),
       versionLabel(new QLabel(this)), officialSiteLink(new QLabel(this)), officialSiteSeparator(new QLabel(this)),
       githubLink(new QLabel(this)), githubSeparator(new QLabel(this)), communityLink(new QLabel(this)),
@@ -54,7 +55,7 @@ bool AboutDialog::updateNotificationsEnabled() const
 // pointer.
 extern "C" const char *const kLegalAll[];
 
-void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnabled)
+void AboutDialog::setupUi(const QString &version, std::optional<bool> updateNotificationsEnabled)
 {
     setWindowTitle(tr("About obs-backgroundremoval"));
     setModal(true);
@@ -130,7 +131,7 @@ void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnable
     QFont updateNotificationHeadingFont = enableUpdateNotifications->font();
     updateNotificationHeadingFont.setBold(true);
     enableUpdateNotifications->setFont(updateNotificationHeadingFont);
-    enableUpdateNotifications->setChecked(updateNotificationsEnabled);
+    enableUpdateNotifications->setChecked(updateNotificationsEnabled.value_or(false));
     updateNotificationLayout->addWidget(enableUpdateNotifications);
 
     const QString updateCheckDescriptionText =
@@ -160,6 +161,7 @@ void AboutDialog::setupUi(const QString &version, bool updateNotificationsEnable
     updateCheckUrlLabel->setContentsMargins(24, 0, 0, 0);
     updateNotificationLayout->addWidget(updateCheckUrlLabel);
     rootLayout->addWidget(updateNotificationFrame);
+    updateNotificationFrame->setVisible(updateNotificationsEnabled.has_value());
 
     copyrightLabel->setText(tr("Copyright © 2021–2026 Roy Shilkrot and © 2023–2026 Kaito Udagawa."));
     copyrightLabel->setWordWrap(true);

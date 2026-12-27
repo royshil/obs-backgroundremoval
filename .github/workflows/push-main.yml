@@ -9,50 +9,10 @@ name: Push (main) CI
 on:
   push:
     branches: [main]
-  workflow_call:
-    inputs:
-      release-build:
-        description: Build in release mode.
-        required: false
-        type: boolean
-        default: false
-    outputs:
-      WINDOWS_X64_MSI_ARTIFACT:
-        value: ${{ jobs.build-windows-x64.outputs.msi-artifact }}
-      WINDOWS_X64_DEBUG_ARTIFACT:
-        value: ${{ jobs.build-windows-x64.outputs.debug-artifact }}
-      MACOS_DSYM_ARTIFACT:
-        value: ${{ jobs.build-macos.outputs.dsym-artifact }}
-      MACOS_PKG_ARTIFACT:
-        value: ${{ jobs.build-macos.outputs.pkg-artifact }}
 
 permissions: {}
 
 jobs:
-  build-windows-x64:
-    uses: $/.github/workflows/package-windows.yml
-    permissions:
-      artifact-metadata: write
-      attestations: write
-      contents: read
-      id-token: write
-    with:
-      attest-artifacts: true
-      release-build: ${{ inputs.release-build || false }}
-      runs-on: windows-2025-vs2026
-
-  build-macos:
-    uses: $/.github/workflows/package-macos.yml
-    secrets: inherit
-    permissions:
-      artifact-metadata: write
-      attestations: write
-      contents: read
-      id-token: write
-    with:
-      attest-artifacts: true
-      release-build: ${{ inputs.release-build || false }}
-
   build-deb:
     uses: $/.github/workflows/package-deb.yml
     permissions:
@@ -69,39 +29,12 @@ jobs:
       contents: read
       id-token: write
 
-  build-debian:
-    uses: $/.github/workflows/build-debian.yml
-    permissions:
-      contents: read
-
-  build-ubuntu:
-    uses: $/.github/workflows/build-ubuntu.yml
-    permissions:
-      contents: read
-
-  build-arch:
-    uses: $/.github/workflows/build-arch.yml
-    permissions:
-      contents: read
-
-  build-fedora:
-    uses: $/.github/workflows/build-fedora.yml
-    permissions:
-      contents: read
-
-  test-quality:
-    uses: $/.github/workflows/build-qa.yml
-    permissions:
-      contents: read
-
   test-windows:
     uses: $/.github/workflows/build-windows.yml
     permissions:
       contents: read
 
-  # The macOS package already runs Metal tests on main. Release packages omit tests.
   test-macos:
-    if: github.ref_type == 'tag'
     uses: $/.github/workflows/build-macos.yml
     permissions:
       contents: read

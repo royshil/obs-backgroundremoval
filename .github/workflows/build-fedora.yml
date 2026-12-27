@@ -10,7 +10,8 @@ on:
   merge_group:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_call:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -42,7 +43,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies (Fedora)
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
@@ -107,7 +108,7 @@ jobs:
     steps: *build-fedora-steps
 
   verify-fedora-x86_64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     container: quay.io/fedora/fedora:44 # unpinned
@@ -126,7 +127,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies (Fedora)
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
@@ -196,7 +197,7 @@ jobs:
           xvfb-run -a obs 2>&1 | wait_for_plugin
 
   verify-fedora-aarch64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     container: quay.io/fedora/fedora:44 # unpinned

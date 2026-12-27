@@ -10,7 +10,8 @@ on:
   merge_group:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_call:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -43,7 +44,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies (Debian)
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
@@ -109,7 +110,7 @@ jobs:
     steps: *build-debian-steps
 
   verify-debian-amd64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     container: mirror.gcr.io/library/debian:trixie-20261123 # unpinned
@@ -129,7 +130,7 @@ jobs:
         run: useradd -m -U runner
 
       - name: Install dependencies (Debian)
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: /bin/sh -eu {0}
         working-directory: /root
         run: |
@@ -199,7 +200,7 @@ jobs:
           xvfb-run -a obs 2>&1 | wait_for_plugin
 
   verify-debian-arm64:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     container: mirror.gcr.io/library/debian:trixie-20261123 # unpinned

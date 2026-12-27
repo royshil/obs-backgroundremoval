@@ -31,6 +31,8 @@ places it below CI packages while source-based packagers can keep the plain upst
 Release candidates share their package revision with stable tags of the same upstream version.
 The order among the packages of release candidates and a stable release of the same upstream
 version is outside this guarantee.
+Manual dispatch builds use `-alpha.dispatch` and `0~gh0~alpha.dispatch` for DEB and RPM.
+Their ordering is outside this guarantee.
 The pull request, merge queue and trunk workflow run numbers are positive decimal integers.
 Each series uses the same prerelease identifiers in the plugin SemVer and package revision.
 Within each series, a larger number must give a newer version. For the same upstream version
