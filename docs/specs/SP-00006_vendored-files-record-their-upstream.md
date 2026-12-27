@@ -26,12 +26,14 @@ the file itself.
 
 1. A vendored file `<name>` lives under a `vendor` directory, such as `vendor/<project>/` for the
    plugin or `tests/vendor/<project>/` for tests only, with `<name>.upstream` next to it. The file
-   is byte-identical to `Path` at `Commit` in `Repository`.
+   is byte-identical to `Path` at `Commit` in `Repository`, or to `Path` in the pinned release archive.
 2. `<name>.upstream` is plain text, one `Key: value` per line, with these keys:
     - `Repository`: the URL of the upstream repository. Required.
     - `Commit`: the full commit hash the file was taken from, followed by ` # <tag>` when the commit
-      is a release tag. Required.
-    - `Path`: the file's path in the upstream repository at that commit. Required.
+      is a release tag. Required for files taken from a repository tree.
+    - `Archive` and `Archive-SHA256`: the release archive URL and its SHA-256 digest. Use these
+      in place of `Commit` for files copied from a release archive.
+    - `Path`: the file's path in the upstream tree or archive. Required.
     - `License` and `Authors`: when the upstream terms require naming them and they are not recorded
       elsewhere. Optional.
 3. `Modifications` and `Scope` are forbidden. A modified file states its changes in the file itself,
@@ -42,7 +44,7 @@ the file itself.
    upstream license file in the same directory. The `.upstream` records themselves are covered by
    the `**/*.upstream` annotation of the root `REUSE.toml`.
 5. A vendored file with a `.upstream` file is never edited in place. Updating to a new upstream
-   release replaces the file and its `Commit` together.
+   release replaces the file and updates its provenance record together.
 
 ## Example
 
