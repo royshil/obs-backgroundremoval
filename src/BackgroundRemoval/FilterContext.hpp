@@ -66,8 +66,7 @@ class FilterContext final
         }
     };
 
-    /// Creates the pipeline that lifecycle_ selects, at its target size, and tells it when that threw.
-    /// The handler of std::bad_alloc does nothing else (SP-00020).
+    /// Creates the pipeline that lifecycle_ selects, at its target size.
     /// Call it inside the graphics context.
     /// @return The pipeline, or null when the ID is unknown or creating it threw.
     auto createPipeline() noexcept -> std::unique_ptr<IRenderingPipeline>;

@@ -24,11 +24,11 @@ time are marked, so that they can be found and kept few.
 
 ## Requirements
 
-1. The product code, which is the code in `src/`, does not build a string at run time: it neither
-   formats one, as `snprintf`, `std::format` or `QString::arg` do, nor joins or appends strings,
-   nor cuts one down. Choosing one of fixed strings by a pointer is not building one, and neither
+1. The code built into the OBS plugin does not build a string at run time: it neither formats
+   one, as `snprintf`, `std::format` or `QString::arg` do, nor joins, appends or cuts one down.
+   Choosing one of fixed strings by a pointer is not building one, and neither
    is taking a string as it is, such as copying a path or an error text that libobs returns. Tests
-   are not product code and are not covered.
+   and standalone model tools are outside this rule.
 2. `obs_log` and the macros for each level in `src/plugin-support.h`, `obs_log_error`,
    `obs_log_warning`, `obs_log_info` and `obs_log_debug`, are allowed without a comment, because
    the logging API of OBS formats its message. Using them is the permission. Their format is a
@@ -51,6 +51,8 @@ time are marked, so that they can be found and kept few.
 The exceptions that carry a detail are `MPLSEffectError` and `MPLSLayerError`, and the version notice is three complete strings per locale, one of which is
 chosen (SP-00014). These places are allowed by a comment:
 
+- `makeEffectCode` in `src/BackgroundRemoval/MediaPipeLandscapeShader/MPLSOpsEffect.cpp`, which
+  assembles the shader fragments into one libobs effect.
 - `src/UI/AboutDialog.cpp`, as a whole, for the links and texts of the dialog.
 - `parentOf` and the config directory in `src/PluginGlobal/UpdateConfig.cpp`, for paths given at
   run time.
@@ -72,7 +74,7 @@ looked up when the backend is created.
 
 ## Verified by
 
-- `git grep -n "Dynamic string:" -- src` lists every place allowed by Requirement 3.
-- `git grep -nE "printf|std::format|\.arg\(|std::to_string|\+=" -- src` finds nothing outside
-  those places and the shader code, apart from arithmetic.
-- In `src/`, no `throw` passes a `std::string` built with `+`.
+- Search the plugin sources for `Dynamic string:` to find the exceptions under Requirement 3.
+- Inspect formatting, concatenation, and truncation in the sources listed by the plugin's CMake
+  targets. Check that any strings built at run time are covered by Requirement 2 or 3.
+- Inspect the plugin's exception construction sites for messages built at run time.

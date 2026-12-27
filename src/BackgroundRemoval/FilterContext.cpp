@@ -110,6 +110,10 @@ void FilterContext::videoTick(float seconds) noexcept
     obs_enter_graphics();
     pipeline_.reset();
     pipeline_ = createPipeline();
+    if (!pipeline_ && pipelineKindOf(lifecycle_.pipelineId()) != PipelineKind::Unknown)
+    {
+        lifecycle_.fail();
+    }
     pipelineCrashedForMissingImage_ = pipeline_ && missingRequiredImage;
     obs_leave_graphics();
 }
@@ -157,31 +161,26 @@ try
 }
 catch (const std::bad_alloc &)
 {
-    lifecycle_.fail();
     return nullptr;
 }
 catch (const MPLSEffectError &error)
 {
-    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.name());
-    lifecycle_.fail();
+    obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.detail());
     return nullptr;
 }
 catch (const MPLSLayerError &error)
 {
     obs_log_error("Failed to create the rendering pipeline: %s: %s", error.what(), error.layerName());
-    lifecycle_.fail();
     return nullptr;
 }
 catch (const std::exception &exception)
 {
     obs_log_error("Failed to create the rendering pipeline: %s", exception.what());
-    lifecycle_.fail();
     return nullptr;
 }
 catch (...)
 {
     obs_log_error("Failed to create the rendering pipeline: Unknown error");
-    lifecycle_.fail();
     return nullptr;
 }
 

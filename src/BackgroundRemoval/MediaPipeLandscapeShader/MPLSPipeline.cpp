@@ -242,7 +242,7 @@ void MPLSPipeline::videoRender() noexcept
     }
     catch (const MPLSEffectError &error)
     {
-        obs_log(LOG_ERROR, "MPLSPipeline failed: %s: %s", error.what(), error.name());
+        obs_log(LOG_ERROR, "MPLSPipeline failed: %s: %s", error.what(), error.detail());
         failed_ = true;
         return;
     }

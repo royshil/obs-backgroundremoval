@@ -168,7 +168,7 @@ constexpr const char *kCompositorTechniqueNames[] = {"RefineMask",          "Cop
                                                      "Downsample",          "Upsample",          "DrawFrame",
                                                      "DrawBlurred"};
 
-// The effect source, joined once.
+// Dynamic string: joins the shared shader fragments once for libobs to compile as a single effect.
 auto makeEffectCode() -> std::string
 {
     std::string code(kDeclarations);
@@ -184,7 +184,7 @@ auto requireParam(gs_effect_t *effect, const char *name) -> gs_eparam_t *
     gs_eparam_t *const param = gs_effect_get_param_by_name(effect, name);
     if (!param)
     {
-        throw MPLSEffectError(MPLSEffectError::Missing::kParameter, name);
+        throw MPLSEffectError(MPLSEffectError::Reason::kParameter, name);
     }
     return param;
 }
@@ -210,13 +210,13 @@ MPLSEffect::MPLSEffect(gs_effect_t *effect)
     // checked by MPLSOpsEffect.
     if (!gs_effect_get_technique(effect, "Draw"))
     {
-        throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, "Draw");
+        throw MPLSEffectError(MPLSEffectError::Reason::kTechnique, "Draw");
     }
     for (const char *technique : kCompositorTechniqueNames)
     {
         if (!gs_effect_get_technique(effect, technique))
         {
-            throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, technique);
+            throw MPLSEffectError(MPLSEffectError::Reason::kTechnique, technique);
         }
     }
 }
@@ -229,7 +229,8 @@ const MPLSEffect &makeMPLSEffect()
     static std::unique_ptr<char, void (*)(void *)> s_errorString(s_pErrorString, &bfree);
     if (!s_effect)
     {
-        throw std::runtime_error(s_pErrorString ? s_pErrorString : "Unknown error");
+        throw MPLSEffectError(MPLSEffectError::Reason::kCompilation,
+                              s_errorString ? s_errorString.get() : "No compiler diagnostic");
     }
     static const MPLSEffect s_mplsEffect(s_effect);
     return s_mplsEffect;
@@ -258,7 +259,7 @@ auto requireTechnique(gs_effect_t *effect, const char *name) -> const char *
 {
     if (!gs_effect_get_technique(effect, name))
     {
-        throw MPLSEffectError(MPLSEffectError::Missing::kTechnique, name);
+        throw MPLSEffectError(MPLSEffectError::Reason::kTechnique, name);
     }
     return name;
 }

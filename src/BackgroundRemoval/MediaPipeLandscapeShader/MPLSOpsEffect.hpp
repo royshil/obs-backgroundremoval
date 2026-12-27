@@ -19,41 +19,44 @@
 namespace BackgroundRemoval
 {
 
-/// The effect of MPLSOpsEffect lacks a parameter or a technique, which only a broken build causes. The message is fixed
-/// and the name of what is missing is kept apart (SP-00021). The name is a string literal: the name of a parameter, of
-/// a layer, or of a technique, all of static storage.
+/// The effect failed to compile or lacks a parameter or technique. The fixed message and the
+/// compiler diagnostic or missing name are kept apart (SP-00021).
 class MPLSEffectError final : public std::exception
 {
   public:
-    enum class Missing
+    enum class Reason
     {
         kParameter,
         kTechnique,
+        kCompilation,
     };
 
-    MPLSEffectError(const Missing missing, const char *const name) noexcept : missing_{missing}, name_{name}
+    MPLSEffectError(Reason reason, const char *detail) noexcept : reason_{reason}, detail_{detail}
     {
     }
 
     [[nodiscard]] auto what() const noexcept -> const char * override
     {
-        return missing_ == Missing::kParameter ? "MediaPipeLandscape effect parameter is missing"
-                                               : "MediaPipeLandscape effect technique is missing";
+        switch (reason_)
+        {
+        case Reason::kParameter:
+            return "MediaPipeLandscape effect parameter is missing";
+        case Reason::kTechnique:
+            return "MediaPipeLandscape effect technique is missing";
+        case Reason::kCompilation:
+            return "MediaPipeLandscape effect compilation failed";
+        }
+        return "MediaPipeLandscape effect failed";
     }
 
-    [[nodiscard]] auto missing() const noexcept -> Missing
+    [[nodiscard]] auto detail() const noexcept -> const char *
     {
-        return missing_;
-    }
-
-    [[nodiscard]] auto name() const noexcept -> const char *
-    {
-        return name_;
+        return detail_;
     }
 
   private:
-    Missing missing_;
-    const char *name_;
+    Reason reason_;
+    const char *detail_;
 };
 
 /// The effect that evaluates the network and composites the frame with its output, and its parameters.

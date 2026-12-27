@@ -45,8 +45,8 @@ is done in an unspecified way and not by a global allocation function ([except.t
    that has a failure value, such as `false` or `nullptr`, the handler returns it at once. In a
    function that returns nothing, the handler is empty, or holds only `return;` where the handler
    of `std::exception` for the same `try` block returns too. The one thing it may do before that
-   is to assign `true` to a `bool` member that marks the object as failed for good, such as
-   `isCrashed_` of `FilterContext`, without reading it. Only a member function of that object
+   is to assign `true` to a `bool` member that marks the object as failed for good, without
+   reading it. Only a member function of that object
    assigns it, to its own member; a static callback never sets it through a pointer to the
    object, such as the data pointer that libobs holds. It is never assigned in the
    function-try-block of a constructor or a destructor, where referring to a member is undefined
