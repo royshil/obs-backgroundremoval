@@ -209,6 +209,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-01009.1
         SP-01010.1
         SP-01011.1
+        SP-01011.2
         SP-01012.1
         SP-01012.2
         SP-01012.3

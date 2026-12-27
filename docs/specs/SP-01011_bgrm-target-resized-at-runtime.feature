@@ -20,3 +20,12 @@ Feature: Target resized at runtime
     Then the source size is 1280 x 720
     And the plugin logs "[obs-backgroundremoval] Creating the MediaPipe (Landscape) shader pipeline (1280x720)"
     And the background is removed
+
+  @SP-01011.2 @xvfb
+  Scenario: A pipeline draws nothing at the wrong target size
+    Given a MediaPipe pipeline held at its original size of 640 x 360 and rendered directly through libobs
+    And the pipeline has processed one frame and removed its background
+    When the Scaling/Aspect Ratio filter is set to 1280 x 720
+    And the original pipeline renders against that target
+    Then every channel of every captured pixel is 0
+    And the pipeline has still processed only one frame

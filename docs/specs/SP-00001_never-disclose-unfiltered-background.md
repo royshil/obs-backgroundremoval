@@ -33,6 +33,8 @@ hide, at the moment they are least likely to notice.
 
 ## Verified by
 
+- SP-01011.2: A pipeline draws nothing at the wrong target size
+- SP-01012: Disabled filter
 - SP-01013: Shown outside the program output
 - SP-01014: Unknown pipeline
 - SP-01028: Null pipeline
@@ -40,6 +42,6 @@ hide, at the moment they are least likely to notice.
 - SP-02003.4: A missing replacement image stops drawing until recreation
 - SP-03008.2: Nothing is drawn while there is no replacement image
 
-Not tested under Requirement 3: the frame in which the target's size changes, or a frame
-after the pipeline crashes from a GPU failure. SP-01011 checks the output only after the pipeline
-is recreated following a size change. Review checks these paths.
+Not tested under Requirement 3: a frame after the pipeline crashes from a GPU failure.
+SP-01011.2 renders the old pipeline directly after a size change. SP-01011.1 checks the
+filter output after recreation.

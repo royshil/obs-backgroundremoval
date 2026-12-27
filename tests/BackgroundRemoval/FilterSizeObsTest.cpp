@@ -7,11 +7,13 @@
 
 #include <doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "ObsHarness.hpp"
+#include "PipelineHarness.hpp"
 
 using namespace ObsHarness;
 
@@ -102,6 +104,24 @@ TEST_CASE("SP-01011.1 Resizing the preceding filter recreates the pipeline")
     CHECK(scene.height() == 720);
     CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 1);
     CHECK(backgroundIsRemoved(scene.capture()));
+}
+
+TEST_CASE("SP-01011.2 A pipeline draws nothing at the wrong target size")
+{
+    Scene scene(kPortrait, {{"scale_filter", R"({"resolution": "640x360"})"}, {"color_filter_v2", "{}"}});
+    REQUIRE(scene.width() == 640);
+    REQUIRE(scene.height() == 360);
+    PipelineHarness pipeline(scene, 1);
+    pipeline.startFrame();
+    REQUIRE(backgroundIsRemoved(pipeline.render()));
+
+    scene.update(scene.filter(0), R"({"resolution": "1280x720"})");
+    REQUIRE(scene.width() == 1280);
+    REQUIRE(scene.height() == 720);
+    pipeline.startFrame();
+    const Image output = pipeline.render();
+    CHECK(std::ranges::all_of(output.rgba, [](std::uint8_t value) { return value == 0; }));
+    CHECK(pipeline.processedFrames() == 1);
 }
 
 // MARK: SP-01012 Disabled filter
