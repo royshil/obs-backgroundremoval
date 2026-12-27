@@ -31,6 +31,9 @@ recommended pipeline.
 A removed pipeline keeps its row, so that its ID is not assigned again. The filter treats it as
 unknown (SP-00001).
 
+The table records allocation dates. Allocation can precede the commit that first records it in
+Git, and the commit date does not change the assigned ID.
+
 ## Rationale
 
 The ID is stored in the settings of every scene that has the filter, so it must keep its meaning
