@@ -51,6 +51,7 @@ void checkModalDialog(QObject *waiter, void (*callback)() noexcept)
         {
             QObject::disconnect(modal, nullptr, waiter, nullptr);
             scheduleModalDialogCheck(waiter, callback);
+            return;
         }
         catch (const std::bad_alloc &)
         {
@@ -63,6 +64,7 @@ void checkModalDialog(QObject *waiter, void (*callback)() noexcept)
         {
             obs_log_warning("Failed to wait for modal dialogs: Unknown error");
         }
+        PluginGlobal::fetchRemoteLatestVersionAsync();
     };
     QObject::connect(modal, &QObject::destroyed, waiter, recheck);
     if (auto *const dialog = qobject_cast<QDialog *>(modal))
@@ -80,6 +82,7 @@ void scheduleModalDialogCheck(QObject *waiter, void (*callback)() noexcept)
         try
         {
             checkModalDialog(waiter, callback);
+            return;
         }
         catch (const std::bad_alloc &)
         {
@@ -92,6 +95,12 @@ void scheduleModalDialogCheck(QObject *waiter, void (*callback)() noexcept)
         {
             obs_log_warning("Failed to check for modal dialogs: Unknown error");
         }
+        // A partially installed wait must not open the startup dialog later.
+        if (auto *const modal = QApplication::activeModalWidget())
+        {
+            QObject::disconnect(modal, nullptr, waiter, nullptr);
+        }
+        PluginGlobal::fetchRemoteLatestVersionAsync();
     });
 }
 

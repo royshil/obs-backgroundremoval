@@ -12,7 +12,8 @@ platforms: All
 
 When update checks are enabled, the plugin fetches the version number of its latest release once per
 session and tells the user in the filter's properties whether a newer version exists. It never
-downloads or installs anything, and the check never delays or fails OBS Studio.
+downloads or installs anything. The check runs off the OBS startup path. On unload the plugin
+waits for any running check before releasing its resources.
 
 ## Rationale
 
@@ -39,13 +40,15 @@ on it, would make the plugin a software updater, with the security and trust tha
    tabs, carriage returns and line feeds at its end are ignored, and the rest is parsed whole as a
    semantic version (SP-01021).
 5. On any failure the plugin logs a warning and keeps no version. It does not try again in the
-   session. A `std::bad_alloc` is not logged (SP-00020).
+   session, including when starting the fetch thread fails. A `std::bad_alloc` is not logged
+   (SP-00020).
 6. The fetched version is kept in memory only, never in `update.ini`.
 7. The fetch thread calls `curl_global_init` and `curl_global_cleanup` itself, while OBS runs
    other threads. libcurl allows that only where `curl_global_init` is thread-safe: from 7.84.0,
    in a libcurl built with atomics or SRWLOCK, which `curl_version_info` reports as the
-   `threadsafe` feature. The plugin requires libcurl 7.84.0 or later to build, and the DEB package
-   depends on it.
+   `threadsafe` feature. Builds must use a libcurl with this feature. The build checks the
+   libcurl version where CMake discovers the dependency, and the DEB package depends on
+   libcurl 7.84.0 or later. The plugin relies on the supplied libcurl build for thread safety.
 
 ### What the user sees
 
