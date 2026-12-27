@@ -263,6 +263,31 @@ TEST_CASE("SP-02003.11 A replacement path changed after tick recovers on the nex
     checkUpperQuadrants(recovered);
 }
 
+TEST_CASE("SP-02003.12 A pipeline selection changed after tick suppresses the old output")
+{
+    constexpr auto unprocessed = R"({"v2_PipelineId": 0, "v2_BlurBg": true, "v2_BlurBg_Factor": 0})";
+    Scene scene(kPortrait, {{kBackgroundRemovalId, unprocessed}});
+    REQUIRE(opaque(scene.capture()));
+    clearLog();
+
+    const OBSDataAutoRelease settings = obs_data_create_from_json(R"({"v2_PipelineId": 5318912, "v2_BlurBg": false})");
+    REQUIRE(settings.Get() != nullptr);
+    auto *const context = obs_obj_get_data(scene.backgroundRemoval());
+    REQUIRE(context != nullptr);
+    const Image stopped = capture(scene.source(), [&] {
+        // Start a frame and apply the setting before the next draw, without libobs deferring it.
+        BackgroundRemoval::videoTick(context, 1.0f / 30.0f);
+        BackgroundRemoval::update(context, settings);
+    });
+    checkFrameSize(stopped);
+    CHECK(std::ranges::all_of(stopped.rgba, [](std::uint8_t value) { return value == 0; }));
+
+    const Image recovered = scene.capture();
+    CHECK(countLogLines(pipelineCreatedLine(1280, 720)) == 1);
+    checkFrameSize(recovered);
+    CHECK(backgroundIsRemoved(recovered));
+}
+
 TEST_CASE("SP-02003.5 The replacement image is visible")
 {
     const Scene scene(kPortrait, {{kBackgroundRemovalId, replacement(kQuadrants)}});

@@ -69,3 +69,10 @@ Feature: Still output for background removal settings
     When the replacement path changes after tick and before drawing
     Then the filter draws nothing in that frame
     And the next tick loads the new image and recreates the pipeline before drawing resumes
+
+  @SP-02003.12 @xvfb
+  Scenario: A pipeline selection changed after tick suppresses the old output
+    Given Auto draws an opaque frame with blur enabled at strength 0
+    When the selection changes to MediaPipe Landscape and blur is disabled after tick and before drawing
+    Then the filter draws nothing in that frame
+    And drawing resumes with the background removed after the pipeline is recreated

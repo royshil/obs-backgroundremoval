@@ -71,13 +71,11 @@ try
         obs_log_warning("The background image could not be loaded: no image is chosen");
     }
 
-    if (!lifecycle_.update(settings_.get()) && pipeline_ && !pipeline_->update())
+    if (lifecycle_.update(settings_.get()) || (pipeline_ && !pipeline_->update()) ||
+        settingsState_ == SettingsState::Failed)
     {
         lifecycle_.request();
-    }
-    if (settingsState_ == SettingsState::Failed)
-    {
-        lifecycle_.request();
+        // The old pipeline may still hold settings that expose the background.
         settingsState_ = SettingsState::AwaitingRecreation;
     }
 }
@@ -140,7 +138,10 @@ void FilterContext::videoTick(float seconds) noexcept
         lifecycle_.fail();
     }
     pipelineCrashedForMissingImage_ = pipeline_ && imageMissing;
-    settingsState_ = SettingsState::Ready;
+    if (pipeline_)
+    {
+        settingsState_ = SettingsState::Ready;
+    }
     obs_leave_graphics();
 }
 

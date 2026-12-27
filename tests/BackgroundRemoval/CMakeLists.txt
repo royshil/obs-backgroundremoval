@@ -247,6 +247,7 @@ if(OBS_TEST_MODULE_DIR AND OBS_TEST_MODULE_DATA_DIR)
         SP-02003.9
         SP-02003.10
         SP-02003.11
+        SP-02003.12
     )
     # QA reference comparisons, run by CI on the configured renderer.
     set(OBS_QUALITY_CASES
