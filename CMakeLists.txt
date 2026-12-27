@@ -86,6 +86,7 @@ if(WIN32 OR APPLE)
 
         FetchContent_MakeAvailable(obs-deps-qt6)
         list(PREPEND CMAKE_PREFIX_PATH "${obs-deps-qt6_SOURCE_DIR}")
+        find_package(Qt6 CONFIG REQUIRED COMPONENTS Widgets PATHS "${obs-deps-qt6_SOURCE_DIR}" NO_DEFAULT_PATH)
 
         set(libobs_FOUND TRUE)
         set(obs-frontend-api_FOUND TRUE)
@@ -103,7 +104,9 @@ else()
     find_package(obs-frontend-api REQUIRED)
 endif()
 
-find_package(Qt6 COMPONENTS Widgets REQUIRED)
+if(NOT TARGET Qt6::Widgets)
+    find_package(Qt6 COMPONENTS Widgets REQUIRED)
+endif()
 
 if(ENABLE_UPDATE_CHECKER AND NOT TARGET CURL::libcurl)
     find_package(CURL 7.84.0 REQUIRED)

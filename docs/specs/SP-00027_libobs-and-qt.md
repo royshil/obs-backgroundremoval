@@ -16,7 +16,7 @@ it or as a distribution or Nix packages it. The tests are not governed by it.
 On Windows the plugin is built against the libobs, obs-frontend-api and Qt of the oldest supported
 OBS Studio, which the repository carries. On macOS it is built against them too, unless the system
 provides its own as CMake packages, as Nix does, which then take precedence. On Linux it is built
-against those of the system only. libobs and Qt always come from the same place. Each platform has a
+against those of the system only. Use libobs and Qt from the same dependency set. Each platform has a
 recommended lower bound for their versions, which the build does not check: a build against older
 ones is at the risk of whoever makes it.
 
@@ -66,9 +66,9 @@ builder's intent.
 6. The configuration reports where libobs and obs-frontend-api come from, in words that tell it
    apart from the output of `find_package`: `Using system <package> <version>: <location>` for each
    package found on macOS, or `Using vendored libobs and obs-frontend-api`.
-7. The Qt of obs-deps is downloaded and put at the front of `CMAKE_PREFIX_PATH` only when the libobs
-   of the repository is used. With the packages of the system, Qt is found as the system provides
-   it.
+7. The build searches the Qt of obs-deps when it uses the libobs of the repository. With system
+   libobs, Qt is found through the normal package search. The builder must supply a matching
+   libobs and Qt when using system packages or overriding CMake's package locations.
 8. On Windows, the update check links the libcurl of obs-deps (SP-00019).
 
 ## Rejected alternatives
